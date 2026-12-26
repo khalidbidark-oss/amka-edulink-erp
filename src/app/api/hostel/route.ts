@@ -1,18 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requirePermission } from "@/lib/auth";
+import { getRequestIp, requirePermission } from "@/lib/auth";
+import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess, getAccessibleCollegeIds } from "@/lib/tenant";
 import { hostelRoomSchema, hostelSchema } from "@/lib/validators/phase6";
+import { getFeeSummaryMap } from "@/lib/hostel-transport-helpers";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("hostel:read");
     const requestedCollegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
+    const includeInactive = req.nextUrl.searchParams.get("includeInactive") === "true";
     const allowed = getAccessibleCollegeIds(ctx);
 
-    // Common hostels (collegeId = null) appear in BOTH All Colleges view
-    // and individual college views!
     let hostelWhere: Record<string, unknown> = {};
     let allocCollegeFilter: Record<string, unknown> = {};
 
@@ -32,9 +35,13 @@ export async function GET(req: NextRequest) {
       allocCollegeFilter = { collegeId: targetCollegeId };
     }
 
+    if (!includeInactive && ctx.role !== "SUPER_ADMIN") {
+      hostelWhere = { ...hostelWhere, isActive: true };
+    }
+
     const hostels = await db.hostel.findMany({
       where: hostelWhere,
-      orderBy: { name: "asc" },
+      orderBy: [{ isActive: "desc" }, { name: "asc" }],
       include: {
         college: { select: { id: true, name: true, code: true } },
         rooms: {
@@ -42,16 +49,21 @@ export async function GET(req: NextRequest) {
           include: {
             allocations: {
               where: {
-                isActive: true,
                 ...allocCollegeFilter,
                 ...(ctx.role === "STUDENT" ? { studentId: ctx.studentProfileId ?? "__none__" } : {}),
               },
+              orderBy: [{ isActive: "desc" }, { bedNo: "asc" }],
               include: {
                 student: {
                   select: {
+                    id: true,
                     fullName: true,
                     enrollmentNo: true,
-                    college: { select: { code: true } },
+                    phone: true,
+                    gender: true,
+                    collegeId: true,
+                    college: { select: { code: true, name: true } },
+                    course: { select: { name: true, code: true } },
                   },
                 },
               },
@@ -60,7 +72,40 @@ export async function GET(req: NextRequest) {
         },
       },
     });
-    return NextResponse.json({ data: hostels });
+
+    const feeIds: Array<string | null> = [];
+    for (const h of hostels) {
+      for (const r of h.rooms) {
+        for (const a of r.allocations) {
+          if (a.feeAssignmentId) feeIds.push(a.feeAssignmentId);
+        }
+      }
+    }
+    const feeMap = await getFeeSummaryMap(feeIds);
+
+    const enriched = hostels.map((h) => ({
+      ...h,
+      rooms: h.rooms.map((r) => ({
+        ...r,
+        allocations: r.allocations
+          .filter((a) => a.isActive)
+          .map((a) => ({
+            ...a,
+            linkedFee: a.feeAssignmentId ? feeMap.get(a.feeAssignmentId) ?? null : null,
+          })),
+        historyAllocations: r.allocations
+          .filter((a) => !a.isActive)
+          .map((a) => ({
+            ...a,
+            linkedFee: a.feeAssignmentId ? feeMap.get(a.feeAssignmentId) ?? null : null,
+          })),
+      })),
+    }));
+
+    return NextResponse.json(
+      { data: enriched },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }
@@ -77,7 +122,6 @@ export async function POST(req: NextRequest) {
       if (!hostel) {
         return NextResponse.json({ error: "Hostel not found." }, { status: 404 });
       }
-      // Common hostels (collegeId === null) may only be modified by SUPER_ADMIN
       if (hostel.collegeId === null) {
         if (ctx.role !== "SUPER_ADMIN") {
           return NextResponse.json(
@@ -105,10 +149,27 @@ export async function POST(req: NextRequest) {
           collegeId: hostel.collegeId,
           hostelId: hostel.id,
           roomNo: parsed.roomNo,
+          floor: parsed.floor || null,
+          roomType: parsed.roomType,
+          acType: parsed.acType,
           capacity: parsed.capacity,
           monthlyFee: parsed.monthlyFee,
+          billingCycle: parsed.billingCycle,
+          isActive: parsed.isActive,
         },
       });
+
+      await writeAuditLog({
+        ctx,
+        collegeId: hostel.collegeId,
+        module: "HOSTEL",
+        action: "CREATE_ROOM",
+        entityType: "HostelRoom",
+        entityId: room.id,
+        newValue: { hostel: hostel.name, roomNo: room.roomNo, fee: parsed.monthlyFee, billingCycle: parsed.billingCycle },
+        ipAddress: await getRequestIp(),
+      });
+
       return NextResponse.json({ data: room }, { status: 201 });
     }
 
@@ -124,20 +185,14 @@ export async function POST(req: NextRequest) {
         }
         collegeId = col.id;
       } else {
-        collegeId = null; // Common / Multi-college hostel (AMKA EduLink)
+        collegeId = null;
       }
     } else {
       if (!ctx.collegeId) {
-        return NextResponse.json(
-          { error: "Your account is not assigned to a college." },
-          { status: 403 }
-        );
+        return NextResponse.json({ error: "Account is not assigned to a college." }, { status: 403 });
       }
       if (parsed.collegeId && parsed.collegeId !== ctx.collegeId) {
-        return NextResponse.json(
-          { error: "Forbidden: you cannot create hostels for another college." },
-          { status: 403 }
-        );
+        return NextResponse.json({ error: "Forbidden: cross-college access denied." }, { status: 403 });
       }
       collegeId = ctx.collegeId;
     }
@@ -162,9 +217,29 @@ export async function POST(req: NextRequest) {
         name: parsed.name,
         type: parsed.type,
         address: parsed.address || null,
+        wardenName: parsed.wardenName || null,
+        wardenPhone: parsed.wardenPhone || null,
+        messFacility: parsed.messFacility,
+        defaultHostelFee: parsed.defaultHostelFee,
+        defaultMessFee: parsed.defaultMessFee,
+        securityDeposit: parsed.securityDeposit,
+        billingCycle: parsed.billingCycle,
+        isActive: parsed.isActive,
       },
       include: { college: { select: { id: true, name: true, code: true } }, rooms: true },
     });
+
+    await writeAuditLog({
+      ctx,
+      collegeId,
+      module: "HOSTEL",
+      action: "CREATE_HOSTEL",
+      entityType: "Hostel",
+      entityId: hostel.id,
+      newValue: { name: hostel.name, type: hostel.type, billingCycle: hostel.billingCycle },
+      ipAddress: await getRequestIp(),
+    });
+
     return NextResponse.json({ data: hostel }, { status: 201 });
   } catch (err) {
     return handleApiError(err);

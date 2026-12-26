@@ -315,6 +315,7 @@ model College {
   hostels              Hostel[]
   hostelRooms          HostelRoom[]
   hostelAllocations    HostelAllocation[]
+  transportVehicles    TransportVehicle[]
   transportRoutes      TransportRoute[]
   transportStops       TransportStop[]
   transportAllocations TransportAllocation[]
@@ -1521,14 +1522,41 @@ model Payslip {
   @@index([staffId])
 }
 
+enum BillingCycle {
+  YEAR
+  SEMESTER
+  MONTH
+}
+
+enum MessFacility {
+  INCLUDED
+  OPTIONAL
+  NOT_INCLUDED
+}
+
+enum VehicleType {
+  BUS
+  MINI_BUS
+  VAN
+  TEMPO
+}
+
 model Hostel {
-  id        String     @id @default(cuid())
+  id               String       @id @default(cuid())
   /// NULL = shared/common hostel across all affiliated colleges (AMKA EduLink)
-  collegeId String?
-  name      String
-  type      HostelType @default(BOYS)
-  address   String?
-  createdAt DateTime   @default(now())
+  collegeId        String?
+  name             String
+  type             HostelType   @default(BOYS)
+  address          String?
+  wardenName       String?
+  wardenPhone      String?
+  messFacility     MessFacility @default(OPTIONAL)
+  defaultHostelFee Decimal      @default(0) @db.Decimal(10, 2)
+  defaultMessFee   Decimal      @default(0) @db.Decimal(10, 2)
+  securityDeposit  Decimal      @default(0) @db.Decimal(10, 2)
+  billingCycle     BillingCycle @default(YEAR)
+  isActive         Boolean      @default(true)
+  createdAt        DateTime     @default(now())
 
   college College?     @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   rooms   HostelRoom[]
@@ -1538,14 +1566,19 @@ model Hostel {
 }
 
 model HostelRoom {
-  id         String   @id @default(cuid())
+  id           String       @id @default(cuid())
   /// NULL when belonging to a shared/common hostel
-  collegeId  String?
-  hostelId   String
-  roomNo     String
-  capacity   Int      @default(2)
-  monthlyFee Decimal  @db.Decimal(10, 2)
-  createdAt  DateTime @default(now())
+  collegeId    String?
+  hostelId     String
+  roomNo       String
+  floor        String?
+  roomType     String       @default("2-Sharing")
+  acType       String       @default("Non-AC")
+  capacity     Int          @default(2)
+  monthlyFee   Decimal      @db.Decimal(10, 2)
+  billingCycle BillingCycle @default(YEAR)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
 
   college     College?           @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   hostel      Hostel             @relation(fields: [hostelId], references: [id], onDelete: Cascade)
@@ -1556,14 +1589,21 @@ model HostelRoom {
 }
 
 model HostelAllocation {
-  id        String   @id @default(cuid())
-  collegeId String
-  roomId    String
-  studentId String
-  bedNo     Int
-  startDate DateTime @db.Date
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id              String    @id @default(cuid())
+  collegeId       String
+  roomId          String
+  studentId       String
+  bedNo           Int
+  startDate       DateTime  @db.Date
+  feeAssignmentId String?
+  feeAmount       Decimal   @default(0) @db.Decimal(10, 2)
+  messFee         Decimal   @default(0) @db.Decimal(10, 2)
+  guardianPhone   String?
+  remarks         String?
+  vacatedAt       DateTime?
+  vacateReason    String?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
 
   college College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   room    HostelRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -1572,24 +1612,58 @@ model HostelAllocation {
   @@index([collegeId])
   @@index([roomId, isActive])
   @@index([studentId])
+  @@index([studentId, isActive])
+}
+
+model TransportVehicle {
+  id              String      @id @default(cuid())
+  collegeId       String?
+  vehicleNo       String
+  vehicleType     VehicleType @default(BUS)
+  seatingCapacity Int         @default(40)
+  driverName      String
+  driverPhone     String
+  driverLicenseNo String?
+  conductorName   String?
+  conductorPhone  String?
+  insuranceExpiry DateTime?   @db.Date
+  fitnessExpiry   DateTime?   @db.Date
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  college College?         @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  routes  TransportRoute[]
+
+  @@index([collegeId])
 }
 
 model TransportRoute {
-  id          String   @id @default(cuid())
+  id                String       @id @default(cuid())
   /// NULL = shared/common route across all affiliated colleges (AMKA EduLink)
-  collegeId   String?
-  routeName   String
-  vehicleNo   String
-  driverName  String
-  driverPhone String
-  createdAt   DateTime @default(now())
+  collegeId         String?
+  vehicleId         String?
+  routeCode         String?
+  routeName         String
+  vehicleNo         String
+  driverName        String
+  driverPhone       String
+  startPoint        String?
+  endPoint          String?
+  morningPickupTime String?
+  eveningDropTime   String?
+  billingCycle      BillingCycle @default(YEAR)
+  isActive          Boolean      @default(true)
+  createdAt         DateTime     @default(now())
 
   college     College?              @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  vehicle     TransportVehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   stops       TransportStop[]
   allocations TransportAllocation[]
 
   @@unique([collegeId, routeName])
   @@index([collegeId])
+  @@index([vehicleId])
 }
 
 model TransportStop {
@@ -1598,6 +1672,9 @@ model TransportStop {
   collegeId  String?
   routeId    String
   stopName   String
+  pickupTime String?
+  dropTime   String?
+  distanceKm Decimal? @db.Decimal(6, 2)
   monthlyFee Decimal  @db.Decimal(10, 2)
   sequence   Int      @default(1)
 
@@ -1610,14 +1687,20 @@ model TransportStop {
 }
 
 model TransportAllocation {
-  id        String   @id @default(cuid())
-  collegeId String
-  routeId   String
-  stopId    String
-  studentId String
-  startDate DateTime @db.Date
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id              String    @id @default(cuid())
+  collegeId       String
+  routeId         String
+  stopId          String
+  studentId       String
+  startDate       DateTime  @db.Date
+  feeAssignmentId String?
+  feeAmount       Decimal   @default(0) @db.Decimal(10, 2)
+  passNo          String?
+  remarks         String?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
 
   college College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   route   TransportRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
@@ -1626,6 +1709,7 @@ model TransportAllocation {
 
   @@index([collegeId])
   @@index([studentId])
+  @@index([studentId, isActive])
 }
 
 // ============================================================

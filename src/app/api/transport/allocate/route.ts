@@ -1,11 +1,12 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
-import { transportAllocateSchema } from "@/lib/validators/phase6";
-import { InstallmentStatus } from "@prisma/client";
+import { formatBillingCycleShort, transportAllocateSchema } from "@/lib/validators/phase6";
+import { createFlexibleLinkedFee } from "@/lib/hostel-transport-helpers";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,11 +14,22 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = transportAllocateSchema.parse(body);
 
-    const [route, stop, student] = await Promise.all([
-      db.transportRoute.findUnique({ where: { id: parsed.routeId } }),
+    const [route, stop, student, existingActive] = await Promise.all([
+      db.transportRoute.findUnique({
+        where: { id: parsed.routeId },
+        include: {
+          vehicle: true,
+          _count: { select: { allocations: { where: { isActive: true } } } },
+        },
+      }),
       db.transportStop.findUnique({ where: { id: parsed.stopId } }),
       db.student.findUnique({ where: { id: parsed.studentId } }),
+      db.transportAllocation.findFirst({
+        where: { studentId: parsed.studentId, isActive: true },
+        include: { route: true, stop: true },
+      }),
     ]);
+
     if (!route || !stop || !student) {
       return NextResponse.json({ error: "Route, stop, or student not found." }, { status: 404 });
     }
@@ -32,39 +44,58 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const totalFee = Math.round(Number(stop.monthlyFee) * parsed.linkFeeMonths);
+    if (existingActive) {
+      return NextResponse.json(
+        {
+          error: `${student.fullName} already has an active bus pass on ${existingActive.route.routeName} (${existingActive.stop.stopName}). Use "Switch Route" or cancel the current allocation first.`,
+          existingAllocationId: existingActive.id,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (route.vehicle && route._count.allocations >= route.vehicle.seatingCapacity) {
+      return NextResponse.json(
+        {
+          error: `Bus ${route.vehicle.vehicleNo} is full (${route._count.allocations}/${route.vehicle.seatingCapacity} seats occupied).`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const totalFee =
+      parsed.customFeeAmount !== null && parsed.customFeeAmount !== undefined
+        ? Math.round(parsed.customFeeAmount)
+        : Math.round(Number(stop.monthlyFee) * parsed.linkFeeUnits);
+    const cycleShort = formatBillingCycleShort(route.billingCycle);
+    const passNo = `BUS-${new Date().getFullYear()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
 
     const result = await db.$transaction(async (tx) => {
-      const alloc = await tx.transportAllocation.create({
+      let feeAssignmentId: string | null = null;
+      if (parsed.createLinkedFee && totalFee > 0) {
+        const fee = await createFlexibleLinkedFee(tx, {
+          collegeId: student.collegeId,
+          studentId: student.id,
+          title: `Transport Fee — ${route.routeName} / ${stop.stopName} (${parsed.linkFeeUnits} ${cycleShort}${parsed.linkFeeUnits > 1 ? "s" : ""})`,
+          amount: totalFee,
+          dueDate: new Date(parsed.startDate),
+          label: "Flexible Transport Fee Balance",
+        });
+        feeAssignmentId = fee.id;
+      }
+      return tx.transportAllocation.create({
         data: {
           collegeId: student.collegeId,
           routeId: route.id,
           stopId: stop.id,
           studentId: student.id,
           startDate: new Date(parsed.startDate),
+          feeAssignmentId,
+          feeAmount: totalFee,
+          passNo,
+          remarks: parsed.remarks || null,
         },
       });
-      await tx.studentFeeAssignment.create({
-        data: {
-          collegeId: student.collegeId,
-          studentId: student.id,
-          title: `Transport Fee — ${route.routeName} / ${stop.stopName} (${parsed.linkFeeMonths} mo)`,
-          grossAmount: totalFee,
-          discountAmount: 0,
-          netAmount: totalFee,
-          installments: {
-            create: {
-              collegeId: student.collegeId,
-              installmentNo: 1,
-              label: "Transport Fee Installment",
-              dueDate: new Date(parsed.startDate),
-              amountDue: totalFee,
-              status: InstallmentStatus.PENDING,
-            },
-          },
-        },
-      });
-      return alloc;
     });
 
     await writeAuditLog({
@@ -74,11 +105,20 @@ export async function POST(req: NextRequest) {
       action: "ALLOCATE_TRANSPORT_WITH_FEE",
       entityType: "TransportAllocation",
       entityId: result.id,
-      newValue: { route: route.routeName, stop: stop.stopName, linkedFeeAmount: totalFee, commonRoute: route.collegeId === null },
+      newValue: {
+        student: student.fullName,
+        route: route.routeName,
+        stop: stop.stopName,
+        passNo,
+        linkedFeeAmount: parsed.createLinkedFee ? totalFee : 0,
+      },
       ipAddress: await getRequestIp(),
     });
 
-    return NextResponse.json({ data: result, linkedFeeAmount: totalFee }, { status: 201 });
+    return NextResponse.json(
+      { data: result, linkedFeeAmount: parsed.createLinkedFee ? totalFee : 0 },
+      { status: 201 }
+    );
   } catch (err) {
     return handleApiError(err);
   }

@@ -3002,3 +3002,95 @@ END $$;
 -- audited password viewing. Never exposed in public/list APIs.
 -- ============================================================================
 ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "encrypted_password" TEXT;
+
+-- ============================================================================
+-- Upgrade: Full Hostel & Transport Management Suite
+-- Adds billingCycle (default YEAR), Mess/Warden/Deposit fields, Room metadata,
+-- TransportVehicle master, Stop timings/distance, and Allocation fee/shift tracking.
+-- (100% idempotent — safe to re-run without deleting any existing data)
+-- ============================================================================
+DO $$ BEGIN
+  CREATE TYPE "BillingCycle" AS ENUM ('YEAR', 'SEMESTER', 'MONTH');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE "MessFacility" AS ENUM ('INCLUDED', 'OPTIONAL', 'NOT_INCLUDED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE "VehicleType" AS ENUM ('BUS', 'MINI_BUS', 'VAN', 'TEMPO');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "wardenName" TEXT;
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "wardenPhone" TEXT;
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "messFacility" "MessFacility" NOT NULL DEFAULT 'OPTIONAL';
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "defaultHostelFee" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "defaultMessFee" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "securityDeposit" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "billingCycle" "BillingCycle" NOT NULL DEFAULT 'YEAR';
+ALTER TABLE "public"."Hostel" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TABLE "public"."HostelRoom" ADD COLUMN IF NOT EXISTS "floor" TEXT;
+ALTER TABLE "public"."HostelRoom" ADD COLUMN IF NOT EXISTS "roomType" TEXT NOT NULL DEFAULT '2-Sharing';
+ALTER TABLE "public"."HostelRoom" ADD COLUMN IF NOT EXISTS "acType" TEXT NOT NULL DEFAULT 'Non-AC';
+ALTER TABLE "public"."HostelRoom" ADD COLUMN IF NOT EXISTS "billingCycle" "BillingCycle" NOT NULL DEFAULT 'YEAR';
+ALTER TABLE "public"."HostelRoom" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TABLE "public"."HostelAllocation" ADD COLUMN IF NOT EXISTS "feeAssignmentId" TEXT;
+ALTER TABLE "public"."HostelAllocation" ADD COLUMN IF NOT EXISTS "feeAmount" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "public"."HostelAllocation" ADD COLUMN IF NOT EXISTS "messFee" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "public"."HostelAllocation" ADD COLUMN IF NOT EXISTS "guardianPhone" TEXT;
+ALTER TABLE "public"."HostelAllocation" ADD COLUMN IF NOT EXISTS "remarks" TEXT;
+ALTER TABLE "public"."HostelAllocation" ADD COLUMN IF NOT EXISTS "vacatedAt" TIMESTAMP(3);
+ALTER TABLE "public"."HostelAllocation" ADD COLUMN IF NOT EXISTS "vacateReason" TEXT;
+
+CREATE INDEX IF NOT EXISTS "HostelAllocation_studentId_isActive_idx" ON "public"."HostelAllocation"("studentId", "isActive");
+
+CREATE TABLE IF NOT EXISTS "public"."TransportVehicle" (
+    "id" TEXT NOT NULL,
+    "collegeId" TEXT,
+    "vehicleNo" TEXT NOT NULL,
+    "vehicleType" "VehicleType" NOT NULL DEFAULT 'BUS',
+    "seatingCapacity" INTEGER NOT NULL DEFAULT 40,
+    "driverName" TEXT NOT NULL,
+    "driverPhone" TEXT NOT NULL,
+    "driverLicenseNo" TEXT,
+    "conductorName" TEXT,
+    "conductorPhone" TEXT,
+    "insuranceExpiry" DATE,
+    "fitnessExpiry" DATE,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "TransportVehicle_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "TransportVehicle_collegeId_idx" ON "public"."TransportVehicle"("collegeId");
+DO $$ BEGIN
+  ALTER TABLE "public"."TransportVehicle" ADD CONSTRAINT "TransportVehicle_collegeId_fkey" FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+ALTER TABLE "public"."TransportVehicle" ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "vehicleId" TEXT;
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "routeCode" TEXT;
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "startPoint" TEXT;
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "endPoint" TEXT;
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "morningPickupTime" TEXT;
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "eveningDropTime" TEXT;
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "billingCycle" "BillingCycle" NOT NULL DEFAULT 'YEAR';
+ALTER TABLE "public"."TransportRoute" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;
+CREATE INDEX IF NOT EXISTS "TransportRoute_vehicleId_idx" ON "public"."TransportRoute"("vehicleId");
+DO $$ BEGIN
+  ALTER TABLE "public"."TransportRoute" ADD CONSTRAINT "TransportRoute_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "public"."TransportVehicle"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+ALTER TABLE "public"."TransportStop" ADD COLUMN IF NOT EXISTS "pickupTime" TEXT;
+ALTER TABLE "public"."TransportStop" ADD COLUMN IF NOT EXISTS "dropTime" TEXT;
+ALTER TABLE "public"."TransportStop" ADD COLUMN IF NOT EXISTS "distanceKm" DECIMAL(6,2);
+
+ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "feeAssignmentId" TEXT;
+ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "feeAmount" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "passNo" TEXT;
+ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "remarks" TEXT;
+ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "cancelledAt" TIMESTAMP(3);
+ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "cancelReason" TEXT;
+CREATE INDEX IF NOT EXISTS "TransportAllocation_studentId_isActive_idx" ON "public"."TransportAllocation"("studentId", "isActive");

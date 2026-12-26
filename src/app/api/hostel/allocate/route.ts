@@ -4,8 +4,8 @@ import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
-import { hostelAllocateSchema } from "@/lib/validators/phase6";
-import { InstallmentStatus } from "@prisma/client";
+import { formatBillingCycleShort, hostelAllocateSchema } from "@/lib/validators/phase6";
+import { checkGenderHostelMismatch, createFlexibleLinkedFee } from "@/lib/hostel-transport-helpers";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,27 +13,53 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = hostelAllocateSchema.parse(body);
 
-    const [room, student] = await Promise.all([
+    const [room, student, existingActive] = await Promise.all([
       db.hostelRoom.findUnique({
         where: { id: parsed.roomId },
         include: { hostel: true, allocations: { where: { isActive: true } } },
       }),
       db.student.findUnique({ where: { id: parsed.studentId } }),
+      db.hostelAllocation.findFirst({
+        where: { studentId: parsed.studentId, isActive: true },
+        include: { room: { include: { hostel: true } } },
+      }),
     ]);
 
     if (!room || !student) {
       return NextResponse.json({ error: "Room or student not found." }, { status: 404 });
     }
 
-    // Strict tenant check on the student being allocated
     assertCollegeAccess(ctx, student.collegeId);
-    // Allow shared/common hostels (collegeId === null) for students of ANY college;
-    // otherwise require matching collegeId.
     if (room.collegeId !== null && student.collegeId !== room.collegeId) {
       return NextResponse.json(
         { error: "This hostel belongs to a different college than the selected student." },
         { status: 400 }
       );
+    }
+
+    // Strict ONE active hostel bed per student!
+    if (existingActive) {
+      return NextResponse.json(
+        {
+          error: `${student.fullName} already holds an active bed: ${existingActive.room.hostel.name} — Room ${existingActive.room.roomNo}, Bed ${existingActive.bedNo}. Use "Shift / Transfer Room" or vacate their current bed first.`,
+          existingAllocationId: existingActive.id,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Gender vs Hostel Type guard
+    const mismatch = checkGenderHostelMismatch(student.gender, room.hostel.type);
+    if (mismatch) {
+      if (ctx.role !== "SUPER_ADMIN") {
+        return NextResponse.json({ error: mismatch }, { status: 400 });
+      }
+      if (!parsed.confirmGenderMismatch) {
+        return NextResponse.json(
+          { error: mismatch, requiresConfirm: true },
+          { status: 422 }
+        );
+      }
     }
 
     if (room.allocations.length >= room.capacity) {
@@ -43,10 +69,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bedNo = room.allocations.length + 1;
-    const totalFee = Math.round(Number(room.monthlyFee) * parsed.linkFeeMonths);
+    // Pick lowest free bed number (or validated requested bedNo)
+    const takenBeds = new Set(room.allocations.map((a) => a.bedNo));
+    let bedNo = parsed.bedNo ?? 1;
+    if (parsed.bedNo) {
+      if (takenBeds.has(parsed.bedNo)) {
+        return NextResponse.json({ error: `Bed ${parsed.bedNo} is already occupied.` }, { status: 409 });
+      }
+    } else {
+      while (takenBeds.has(bedNo)) bedNo += 1;
+    }
+
+    const baseFee =
+      parsed.customFeeAmount !== null && parsed.customFeeAmount !== undefined
+        ? Math.round(parsed.customFeeAmount)
+        : Math.round(Number(room.monthlyFee) * parsed.linkFeeUnits);
+    const messFee = Math.round(parsed.messFee ?? 0);
+    const totalFee = baseFee + messFee;
+    const cycleShort = formatBillingCycleShort(room.billingCycle);
 
     const result = await db.$transaction(async (tx) => {
+      let feeAssignmentId: string | null = null;
+      if (parsed.createLinkedFee && totalFee > 0) {
+        const fee = await createFlexibleLinkedFee(tx, {
+          collegeId: student.collegeId,
+          studentId: student.id,
+          title: `Hostel Fee — ${room.hostel.name} Room ${room.roomNo} (${parsed.linkFeeUnits} ${cycleShort}${parsed.linkFeeUnits > 1 ? "s" : ""})`,
+          amount: totalFee,
+          dueDate: new Date(parsed.startDate),
+          label: "Flexible Hostel Fee Balance",
+        });
+        feeAssignmentId = fee.id;
+      }
+
       const alloc = await tx.hostelAllocation.create({
         data: {
           collegeId: student.collegeId,
@@ -54,31 +109,14 @@ export async function POST(req: NextRequest) {
           studentId: student.id,
           bedNo,
           startDate: new Date(parsed.startDate),
+          feeAssignmentId,
+          feeAmount: baseFee,
+          messFee,
+          guardianPhone: parsed.guardianPhone || null,
+          remarks: parsed.remarks || null,
         },
       });
-
-      const feeAssignment = await tx.studentFeeAssignment.create({
-        data: {
-          collegeId: student.collegeId,
-          studentId: student.id,
-          title: `Hostel Fee — ${room.hostel.name} Room ${room.roomNo} (${parsed.linkFeeMonths} mo)`,
-          grossAmount: totalFee,
-          discountAmount: 0,
-          netAmount: totalFee,
-          installments: {
-            create: {
-              collegeId: student.collegeId,
-              installmentNo: 1,
-              label: "Hostel Fee Installment",
-              dueDate: new Date(parsed.startDate),
-              amountDue: totalFee,
-              status: InstallmentStatus.PENDING,
-            },
-          },
-        },
-      });
-
-      return { alloc, feeAssignment };
+      return { alloc, feeAssignmentId };
     });
 
     await writeAuditLog({
@@ -88,11 +126,20 @@ export async function POST(req: NextRequest) {
       action: "ALLOCATE_BED_WITH_FEE",
       entityType: "HostelAllocation",
       entityId: result.alloc.id,
-      newValue: { room: room.roomNo, bedNo, linkedFeeAmount: totalFee, commonHostel: room.collegeId === null },
+      newValue: {
+        student: student.fullName,
+        hostel: room.hostel.name,
+        room: room.roomNo,
+        bedNo,
+        linkedFeeAmount: totalFee,
+      },
       ipAddress: await getRequestIp(),
     });
 
-    return NextResponse.json({ data: result.alloc, linkedFeeAmount: totalFee }, { status: 201 });
+    return NextResponse.json(
+      { data: result.alloc, linkedFeeAmount: parsed.createLinkedFee ? totalFee : 0 },
+      { status: 201 }
+    );
   } catch (err) {
     return handleApiError(err);
   }
