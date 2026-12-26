@@ -7,6 +7,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { get as blobGet, put as blobPut } from "@vercel/blob";
 import { safeEqual } from "@/lib/crypto";
 
 export const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -38,6 +39,12 @@ function getSigningSecret(): string {
     return "amka-edulink-dev-file-signing-secret";
   }
   return secret;
+}
+
+function isBlobConfigured(): boolean {
+  const driver = process.env.STORAGE_DRIVER || "local";
+  if (driver !== "blob") return false;
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 
 function getS3Client(): S3Client | null {
@@ -123,7 +130,16 @@ export async function putPrivateObject(
   storageKey: string,
   body: Buffer,
   mimeType: string
-): Promise<{ driver: "s3" | "local"; storageKey: string }> {
+): Promise<{ driver: "blob" | "s3" | "local"; storageKey: string }> {
+  if (isBlobConfigured()) {
+    await blobPut(storageKey, body, {
+      access: "private",
+      contentType: mimeType,
+      addRandomSuffix: false,
+    });
+    return { driver: "blob", storageKey };
+  }
+
   const s3 = getS3Client();
   if (s3 && process.env.S3_BUCKET) {
     await s3.send(
@@ -137,9 +153,13 @@ export async function putPrivateObject(
     return { driver: "s3", storageKey };
   }
 
-  if (process.env.VERCEL === "1" || process.env.STORAGE_DRIVER === "s3") {
+  if (
+    process.env.VERCEL === "1" ||
+    process.env.STORAGE_DRIVER === "s3" ||
+    process.env.STORAGE_DRIVER === "blob"
+  ) {
     throw new Error(
-      "S3 object storage is required in serverless/production mode. Configure S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY."
+      "Cloud object storage is required in serverless/production mode. Configure Vercel Blob (BLOB_READ_WRITE_TOKEN) with STORAGE_DRIVER=blob, or S3 keys with STORAGE_DRIVER=s3."
     );
   }
 
@@ -151,6 +171,10 @@ export async function putPrivateObject(
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
   await fs.writeFile(fullPath, body);
   return { driver: "local", storageKey };
+}
+
+export async function readPrivateBlobObject(storageKey: string) {
+  return blobGet(storageKey, { access: "private" });
 }
 
 export async function readLocalPrivateObject(storageKey: string): Promise<Buffer> {
@@ -197,6 +221,16 @@ export async function createSignedDownloadUrl(params: {
     });
     const url = await getSignedUrl(s3, command, { expiresIn });
     return { url, expiresIn, driver: "s3" };
+  }
+
+  if (params.driver === "blob") {
+    const expUnix = Math.floor(Date.now() / 1000) + expiresIn;
+    const sig = signLocalDownloadToken(params.documentId, expUnix);
+    return {
+      url: `/api/documents/${params.documentId}/download?exp=${expUnix}&sig=${sig}`,
+      expiresIn,
+      driver: "blob",
+    };
   }
 
   const expUnix = Math.floor(Date.now() / 1000) + expiresIn;
