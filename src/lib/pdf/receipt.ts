@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
 
 export interface ReceiptPdfData {
   receiptNo: string;
@@ -45,12 +46,14 @@ export async function generateFeeReceiptPdf(data: ReceiptPdfData): Promise<Buffe
 
     // Header Banner
     doc.rect(0, 0, doc.page.width, 108).fill("#1e3a8a");
-    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(20).text("AMKA EDULINK", 48, 30);
-    doc.font("Helvetica").fontSize(11).fillColor("#bfdbfe").text(data.collegeName, 48, 56);
+    drawAmkaPdfEmblem(doc, 48, 28, 48);
+    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(20).text("AMKA EDULINK", 108, 30);
+    doc.font("Helvetica").fontSize(11).fillColor("#bfdbfe").text(data.collegeName, 108, 55);
     doc.fontSize(9).fillColor("#dbeafe").text(
       `${data.collegeAddress}  |  ${data.collegePhone}  |  ${data.collegeEmail}`,
-      48,
-      74
+      108,
+      73,
+      { width: 340 }
     );
 
     if (data.isTestMode) {

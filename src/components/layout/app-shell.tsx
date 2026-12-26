@@ -19,6 +19,7 @@ import {
   GraduationCap,
   Handshake,
   IdCard,
+  Images,
   IndianRupee,
   KeyRound,
   Landmark,
@@ -28,6 +29,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  Settings,
   ShieldCheck,
   UserPlus,
   Users,
@@ -68,15 +70,19 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Bus,
   MessageCircle,
   BarChart3,
+  Images,
+  Settings,
   Users,
   ShieldCheck,
 };
 
 export function AppShell({
   user,
+  customLogoUrl,
   children,
 }: {
   user: AuthContext;
+  customLogoUrl?: string | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -140,19 +146,13 @@ export function AppShell({
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white border-r border-slate-200">
       {/* Brand */}
-      <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
-        <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 text-white font-bold shadow-xs">
-            A
-          </div>
-          <div>
-            <p className="text-sm font-bold tracking-tight text-slate-900">
-              Amka EduLink
-            </p>
-            <p className="text-[11px] font-medium text-slate-500">
-              Multi-College ERP
-            </p>
-          </div>
+      <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
+        <Link href="/dashboard" className="flex items-center min-w-0">
+          <img
+            src={customLogoUrl || "/logo.svg"}
+            alt="AMKA EduLink"
+            className="h-9 w-auto max-w-[175px] object-contain"
+          />
         </Link>
         <button
           type="button"

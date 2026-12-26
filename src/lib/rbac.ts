@@ -66,7 +66,11 @@ export type Permission =
   | "hostel:manage"
   // Phase 7
   | "whatsapp:read"
-  | "whatsapp:manage";
+  | "whatsapp:manage"
+  // Website Gallery & Branding
+  | "gallery:read"
+  | "gallery:manage"
+  | "settings:manage";
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   SUPER_ADMIN: "Super Admin",
@@ -152,6 +156,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "hostel:manage",
     "whatsapp:read",
     "whatsapp:manage",
+    "gallery:read",
+    "gallery:manage",
+    "settings:manage",
   ],
   COLLEGE_ADMIN: [
     "universities:read",
@@ -210,6 +217,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "hostel:manage",
     "whatsapp:read",
     "whatsapp:manage",
+    "gallery:read",
+    "gallery:manage",
   ],
   ADMISSION_STAFF: [
     "universities:read",
@@ -233,6 +242,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "idcards:read",
     "idcards:manage",
     "whatsapp:read",
+    "gallery:read",
+    "gallery:manage",
   ],
   ACCOUNTANT: [
     "universities:read",
@@ -290,6 +301,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "library:read",
     "payroll:read",
     "leaves:apply",
+    "gallery:read",
+    "gallery:manage",
   ],
   LIBRARIAN: [
     "universities:read",
@@ -301,6 +314,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "library:manage",
     "payroll:read",
     "leaves:apply",
+    "gallery:read",
+    "gallery:manage",
   ],
   HOSTEL_TRANSPORT_MANAGER: [
     "universities:read",
@@ -312,6 +327,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "leaves:apply",
     "hostel:read",
     "hostel:manage",
+    "gallery:read",
+    "gallery:manage",
   ],
   STUDENT: [
     "universities:read",
@@ -542,6 +559,27 @@ export const SIDEBAR_NAV: NavItem[] = [
     icon: "BarChart3",
     group: "operations",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "LIBRARIAN"],
+  },
+  {
+    label: "Gallery / Photos",
+    href: "/gallery",
+    icon: "Images",
+    group: "operations",
+    roles: [
+      "SUPER_ADMIN",
+      "COLLEGE_ADMIN",
+      "ADMISSION_STAFF",
+      "TEACHER_STAFF",
+      "LIBRARIAN",
+      "HOSTEL_TRANSPORT_MANAGER",
+    ],
+  },
+  {
+    label: "Website Settings",
+    href: "/settings",
+    icon: "Settings",
+    group: "core",
+    roles: ["SUPER_ADMIN"],
   },
   {
     label: "Users & Roles",

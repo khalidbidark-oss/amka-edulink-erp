@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 56" fill="none" role="img" aria-label="AMKA EduLink Logo">
+  <defs>
+    <linearGradient id="amkaBg" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="60%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="amkaCap" x1="12" y1="14" x2="36" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+  </defs>
+  <!-- Emblem Shield -->
+  <rect x="4" y="4" width="48" height="48" rx="13" fill="url(#amkaBg)"/>
+  <!-- Academic Graduation Cap -->
+  <path d="M28 13L11.5 21L28 29L44.5 21L28 13Z" fill="url(#amkaCap)"/>
+  <path d="M18 25.5V31.5C18 34.5 22.5 37 28 37C33.5 37 38 34.5 38 31.5V25.5L28 30.5L18 25.5Z" fill="#dbeafe" fill-opacity="0.9"/>
+  <!-- Tassel -->
+  <path d="M41.5 22.5V31" stroke="#34d399" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="41.5" cy="32.2" r="1.8" fill="#34d399"/>
+  <!-- Subtle Healthcare Pulse Line across Cap Base -->
+  <path d="M17.5 41.5H23L25 38.5L27.5 44L30 40L32 41.5H38.5" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Typography -->
+  <text x="64" y="29" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="800" letter-spacing="-0.4" fill="#0f172a">
+    AMKA <tspan fill="#1d4ed8">EduLink</tspan>
+  </text>
+  <text x="65" y="44" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="9.5" font-weight="600" letter-spacing="1.4" fill="#64748b">
+    COLLEGES &amp; ADMISSIONS
+  </text>
+</svg>

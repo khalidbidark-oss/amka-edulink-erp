@@ -308,6 +308,7 @@ model College {
   // Phase 6 relations
   salaryStructures     SalaryStructure[]
   leaveTypes           LeaveType[]
+  galleryPhotos        GalleryPhoto[]
   leaveRequests        LeaveRequest[]
   payrollRuns          PayrollRun[]
   payslips             Payslip[]
@@ -441,6 +442,7 @@ model User {
   verifiedDocuments   Document[]           @relation("DocumentVerifier")
   // Phase 4 relations
   staffProfile        StaffProfile?
+  galleryUploads      GalleryPhoto[]
 
   @@index([collegeId])
   @@index([role])
@@ -569,6 +571,21 @@ model Lead {
   status         LeadStatus @default(NEW)
   notes          String?
   nextFollowUpAt DateTime?
+  // Extended Student Registration & Eligibility fields
+  fatherName        String?
+  motherName        String?
+  dob               DateTime? @db.Date
+  tenthPercent      Decimal?  @db.Decimal(5, 2)
+  englishMarks      Decimal?  @db.Decimal(5, 2)
+  physicsMarks      Decimal?  @db.Decimal(5, 2)
+  chemistryMarks    Decimal?  @db.Decimal(5, 2)
+  biologyMarks      Decimal?  @db.Decimal(5, 2)
+  twelfthPercent    Decimal?  @db.Decimal(5, 2)
+  eligibilityStatus String?
+  neetRank          String?
+  aadhaarEncrypted  String?
+  aadhaarLast4      String?
+  aadhaarAddress    String?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
@@ -1660,4 +1677,46 @@ model WhatsAppMessageLog {
 
   @@index([collegeId, createdAt])
   @@index([collegeId, status])
+}
+
+// ============================================================
+// Public Website Gallery & Branding Settings
+// ============================================================
+
+enum GalleryCategory {
+  COLLEGE_PHOTO
+  PROGRAM_PHOTO
+}
+
+model GalleryPhoto {
+  id            String          @id @default(cuid())
+  collegeId     String?
+  uploadedById  String?
+  title         String
+  caption       String?
+  category      GalleryCategory @default(COLLEGE_PHOTO)
+  eventDate     DateTime?       @db.Date
+  storageDriver String          @default("blob")
+  storageKey    String
+  mimeType      String
+  sizeBytes     Int
+  isPublished   Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  college    College? @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  uploadedBy User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([category, isPublished])
+  @@index([collegeId])
+  @@index([isPublished, createdAt])
+}
+
+model SiteSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  mimeType  String?
+  driver    String?
+  updatedAt DateTime @updatedAt
 }

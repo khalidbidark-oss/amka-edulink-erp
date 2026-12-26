@@ -8,6 +8,7 @@ import {
   PhoneCall,
   ArrowRightCircle,
   CalendarClock,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,9 @@ interface LeadRow {
   collegeId: string;
   courseId: string | null;
   fullName: string;
+  fatherName?: string | null;
+  motherName?: string | null;
+  dob?: string | null;
   phone: string;
   email: string | null;
   city: string | null;
@@ -36,6 +40,16 @@ interface LeadRow {
   status: LeadStatus;
   notes: string | null;
   nextFollowUpAt: string | null;
+  tenthPercent?: string | number | null;
+  englishMarks?: string | number | null;
+  physicsMarks?: string | number | null;
+  chemistryMarks?: string | number | null;
+  biologyMarks?: string | number | null;
+  twelfthPercent?: string | number | null;
+  eligibilityStatus?: string | null;
+  neetRank?: string | null;
+  aadhaarMasked?: string | null;
+  aadhaarAddress?: string | null;
   college: { id: string; name: string; code: string; slug: string };
   course: { id: string; name: string; code: string } | null;
   agent: { id: string; agentCode: string; agencyName: string } | null;
@@ -106,6 +120,7 @@ export function LeadsClient({
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [followUpLead, setFollowUpLead] = React.useState<LeadRow | null>(null);
+  const [detailLead, setDetailLead] = React.useState<LeadRow | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [form, setForm] = React.useState({
     collegeId: "",
@@ -380,8 +395,18 @@ export function LeadsClient({
                     </td>
                     <td className="px-5 py-3.5 text-xs">
                       <p className="font-medium text-slate-700">{l.source}</p>
+                      {l.eligibilityStatus && (
+                        <div className="mt-1">
+                          <Badge variant={l.eligibilityStatus === "Eligible" ? "success" : "danger"}>
+                            {l.eligibilityStatus}
+                            {l.twelfthPercent !== null && l.twelfthPercent !== undefined
+                              ? ` (${Number(l.twelfthPercent).toFixed(1)}%)`
+                              : ""}
+                          </Badge>
+                        </div>
+                      )}
                       {l.agent && (
-                        <p className="text-amber-700">{l.agent.agentCode}</p>
+                        <p className="text-amber-700 mt-0.5">{l.agent.agentCode}</p>
                       )}
                     </td>
                     <td className="px-5 py-3.5">
@@ -406,6 +431,14 @@ export function LeadsClient({
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setDetailLead(l)}
+                          title="View full registration details"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </Button>
                         {canWrite && (
                           <Button
                             variant="outline"
@@ -444,6 +477,69 @@ export function LeadsClient({
           onPageChange={setPage}
         />
       </Card>
+
+      {/* Registration Details Modal */}
+      <Modal
+        open={Boolean(detailLead)}
+        onClose={() => setDetailLead(null)}
+        title={`Registration Details — ${detailLead?.fullName ?? ""}`}
+        description={detailLead ? `${detailLead.college.name} · ${detailLead.course?.name ?? "No course"}` : ""}
+        size="lg"
+      >
+        {detailLead && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+                <p className="font-bold text-slate-600 uppercase text-[10px]">Student &amp; Parents</p>
+                <p><span className="text-slate-500">Name:</span> <strong>{detailLead.fullName}</strong></p>
+                <p><span className="text-slate-500">Father:</span> {detailLead.fatherName || "—"}</p>
+                <p><span className="text-slate-500">Mother:</span> {detailLead.motherName || "—"}</p>
+                <p><span className="text-slate-500">DOB:</span> {detailLead.dob ? String(detailLead.dob).slice(0, 10) : "—"}</p>
+                <p><span className="text-slate-500">Mobile:</span> {detailLead.phone}</p>
+                <p><span className="text-slate-500">Email:</span> {detailLead.email || "—"}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+                <p className="font-bold text-slate-600 uppercase text-[10px]">Academic &amp; Eligibility</p>
+                <p><span className="text-slate-500">10th %:</span> {detailLead.tenthPercent ?? "—"}</p>
+                <p>
+                  <span className="text-slate-500">12th Marks (E/P/C/B):</span>{" "}
+                  {[detailLead.englishMarks, detailLead.physicsMarks, detailLead.chemistryMarks, detailLead.biologyMarks]
+                    .map((v) => (v !== null && v !== undefined ? Number(v) : "—"))
+                    .join(" / ")}
+                </p>
+                <p>
+                  <span className="text-slate-500">12th %:</span>{" "}
+                  <strong>{detailLead.twelfthPercent !== null && detailLead.twelfthPercent !== undefined ? `${Number(detailLead.twelfthPercent).toFixed(2)}%` : "—"}</strong>
+                </p>
+                {detailLead.eligibilityStatus && (
+                  <p>
+                    <Badge variant={detailLead.eligibilityStatus === "Eligible" ? "success" : "danger"}>
+                      {detailLead.eligibilityStatus === "Eligible"
+                        ? "Eligible (50% & Above)"
+                        : "Not Eligible (Below 50%)"}
+                    </Badge>
+                  </p>
+                )}
+                <p><span className="text-slate-500">NEET Rank:</span> {detailLead.neetRank || "—"}</p>
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+              <p className="font-bold text-slate-600 uppercase text-[10px]">Aadhaar &amp; Address (Authorized ERP View Only)</p>
+              <p><span className="text-slate-500">Aadhaar:</span> <strong className="font-mono">{detailLead.aadhaarMasked || "—"}</strong></p>
+              <p><span className="text-slate-500">Address:</span> {detailLead.aadhaarAddress || "—"}</p>
+            </div>
+            {detailLead.notes && (
+              <div className="rounded-lg border border-slate-200 p-3">
+                <p className="font-bold text-slate-600 uppercase text-[10px] mb-1">Notes</p>
+                <pre className="whitespace-pre-wrap font-sans text-slate-700">{detailLead.notes}</pre>
+              </div>
+            )}
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setDetailLead(null)}>Close</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Add Lead Modal */}
       <Modal

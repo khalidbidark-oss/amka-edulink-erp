@@ -22,6 +22,8 @@ const PROTECTED_PREFIXES = [
   "/hostel-transport",
   "/whatsapp",
   "/reports",
+  "/gallery",
+  "/settings",
   "/users",
   "/audit-logs",
 ];
@@ -66,6 +68,8 @@ export const config = {
     "/hostel-transport/:path*",
     "/whatsapp/:path*",
     "/reports/:path*",
+    "/gallery/:path*",
+    "/settings/:path*",
     "/users/:path*",
     "/audit-logs/:path*",
   ],

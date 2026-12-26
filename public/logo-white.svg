@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 56" fill="none" role="img" aria-label="AMKA EduLink Logo">
+  <defs>
+    <linearGradient id="amkaBgDark" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#0d9488"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="48" height="48" rx="13" fill="url(#amkaBgDark)"/>
+  <path d="M28 13L11.5 21L28 29L44.5 21L28 13Z" fill="#ffffff"/>
+  <path d="M18 25.5V31.5C18 34.5 22.5 37 28 37C33.5 37 38 34.5 38 31.5V25.5L28 30.5L18 25.5Z" fill="#dbeafe" fill-opacity="0.9"/>
+  <path d="M41.5 22.5V31" stroke="#34d399" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="41.5" cy="32.2" r="1.8" fill="#34d399"/>
+  <path d="M17.5 41.5H23L25 38.5L27.5 44L30 40L32 41.5H38.5" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="64" y="29" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="800" letter-spacing="-0.4" fill="#ffffff">
+    AMKA <tspan fill="#93c5fd">EduLink</tspan>
+  </text>
+  <text x="65" y="44" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="9.5" font-weight="600" letter-spacing="1.4" fill="#94a3b8">
+    COLLEGES &amp; ADMISSIONS
+  </text>
+</svg>

@@ -7,11 +7,13 @@ import {
   Award,
   BookOpen,
   Building2,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   Clock,
   GraduationCap,
   HeartPulse,
+  Images,
   Landmark,
   Mail,
   MapPin,
@@ -26,11 +28,13 @@ import {
   Users,
   Wallet,
   X,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import type {
   PublicCatalogData,
   PublicCollegeItem,
+  PublicGalleryItem,
 } from "@/lib/public-catalog";
 import { PORTAL_ROLES } from "@/lib/auth-portal";
 
@@ -39,6 +43,7 @@ const NAV_LINKS = [
   { label: "About Us", href: "#about" },
   { label: "Colleges", href: "#colleges" },
   { label: "Courses", href: "#courses" },
+  { label: "Gallery", href: "#gallery" },
   { label: "Student Registration", href: "#register" },
   { label: "Contact", href: "#contact" },
 ];
@@ -81,31 +86,46 @@ export function PublicSiteClient({
   initialCatalog: PublicCatalogData;
   isAuthenticated: boolean;
 }) {
-  const { colleges, courses, stats } = initialCatalog;
+  const { colleges, courses, gallery, customLogoUrl, stats } = initialCatalog;
+  const headerLogoSrc = customLogoUrl || "/logo.svg";
+  const footerLogoSrc = customLogoUrl || "/logo-white.svg";
 
   // Navbar dropdown & mobile drawer
   const [loginOpen, setLoginOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const loginRef = React.useRef<HTMLDivElement>(null);
 
-  // College detail modal
+  // Modals
   const [selectedCollege, setSelectedCollege] = React.useState<PublicCollegeItem | null>(
     null
   );
+  const [lightboxPhoto, setLightboxPhoto] = React.useState<PublicGalleryItem | null>(null);
 
   // Courses filter
   const [courseSearch, setCourseSearch] = React.useState("");
   const [courseCollegeFilter, setCourseCollegeFilter] = React.useState("ALL");
   const [courseLevelFilter, setCourseLevelFilter] = React.useState("ALL");
 
-  // Registration form
+  // Gallery filter
+  const [galleryTab, setGalleryTab] = React.useState<"ALL" | "COLLEGE_PHOTO" | "PROGRAM_PHOTO">("ALL");
+  const [galleryCollegeFilter, setGalleryCollegeFilter] = React.useState("ALL");
+
+  // Student Registration Form
   const [fullName, setFullName] = React.useState("");
+  const [fatherName, setFatherName] = React.useState("");
+  const [motherName, setMotherName] = React.useState("");
+  const [dob, setDob] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
-  const [cityState, setCityState] = React.useState("");
-  const [collegeId, setCollegeId] = React.useState(colleges[0]?.id ?? "");
-  const [courseId, setCourseId] = React.useState("");
-  const [qualification, setQualification] = React.useState("");
+  const [tenthPercent, setTenthPercent] = React.useState("");
+  const [englishMarks, setEnglishMarks] = React.useState("");
+  const [physicsMarks, setPhysicsMarks] = React.useState("");
+  const [chemistryMarks, setChemistryMarks] = React.useState("");
+  const [biologyMarks, setBiologyMarks] = React.useState("");
+  const [neetRank, setNeetRank] = React.useState("");
+  const [aadhaarNumber, setAadhaarNumber] = React.useState("");
+  const [aadhaarAddress, setAadhaarAddress] = React.useState("");
+  const [courseId, setCourseId] = React.useState(courses[0]?.id ?? "");
   const [notes, setNotes] = React.useState("");
   const [companyWebsite, setCompanyWebsite] = React.useState(""); // honeypot
   const [submitting, setSubmitting] = React.useState(false);
@@ -113,14 +133,43 @@ export function PublicSiteClient({
   const [successInfo, setSuccessInfo] = React.useState<{
     referenceId: string;
     message: string;
-    collegeName: string;
     collegePhone: string | null;
     courseName: string | null;
+    twelfthPercent: number | null;
+    eligibilityStatus: string | null;
   } | null>(null);
 
   const primaryContactCollege = colleges[0] ?? null;
 
-  // Close login dropdown on outside click or Escape
+  // Live 12th Percentage strictly from ONLY English + Physics + Chemistry + Biology (/ 400 * 100)
+  const twelfthCalc = React.useMemo(() => {
+    const allEntered =
+      englishMarks.trim() !== "" &&
+      physicsMarks.trim() !== "" &&
+      chemistryMarks.trim() !== "" &&
+      biologyMarks.trim() !== "";
+    if (!allEntered) {
+      return { ready: false, total: 0, percentage: 0, eligible: false };
+    }
+    const e = Number(englishMarks);
+    const p = Number(physicsMarks);
+    const c = Number(chemistryMarks);
+    const b = Number(biologyMarks);
+    if (
+      [e, p, c, b].some((n) => !Number.isFinite(n) || n < 0 || n > 100)
+    ) {
+      return { ready: false, total: 0, percentage: 0, eligible: false };
+    }
+    const total = e + p + c + b;
+    const percentage = Math.round((total / 400) * 10000) / 100;
+    return {
+      ready: true,
+      total,
+      percentage,
+      eligible: percentage >= 50,
+    };
+  }, [englishMarks, physicsMarks, chemistryMarks, biologyMarks]);
+
   React.useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (loginRef.current && !loginRef.current.contains(e.target as Node)) {
@@ -131,6 +180,7 @@ export function PublicSiteClient({
       if (e.key === "Escape") {
         setLoginOpen(false);
         setSelectedCollege(null);
+        setLightboxPhoto(null);
         setMobileMenuOpen(false);
       }
     }
@@ -142,7 +192,6 @@ export function PublicSiteClient({
     };
   }, []);
 
-  // Filtered courses list
   const filteredCourses = React.useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
     return courses.filter((c) => {
@@ -163,15 +212,18 @@ export function PublicSiteClient({
     });
   }, [courses, courseSearch, courseCollegeFilter, courseLevelFilter]);
 
-  // Courses available inside the registration form dropdown
-  const registrationCourses = React.useMemo(() => {
-    if (!collegeId) return courses;
-    return courses.filter((c) => c.collegeId === collegeId);
-  }, [courses, collegeId]);
+  const filteredGallery = React.useMemo(() => {
+    return gallery.filter((g) => {
+      if (galleryTab !== "ALL" && g.category !== galleryTab) return false;
+      if (galleryCollegeFilter !== "ALL" && g.collegeId !== galleryCollegeFilter) return false;
+      return true;
+    });
+  }, [gallery, galleryTab, galleryCollegeFilter]);
 
-  function applyFor(targetCollegeId: string, targetCourseId?: string) {
-    setCollegeId(targetCollegeId);
-    setCourseId(targetCourseId ?? "");
+  function applyForCourse(targetCourseId?: string) {
+    if (targetCourseId) {
+      setCourseId(targetCourseId);
+    }
     setSelectedCollege(null);
     setSuccessInfo(null);
     setFormError(null);
@@ -183,8 +235,17 @@ export function PublicSiteClient({
     e.preventDefault();
     setFormError(null);
 
-    if (!collegeId) {
-      setFormError("Please select a preferred college before submitting.");
+    const cleanAadhaar = aadhaarNumber.replace(/\D/g, "");
+    if (cleanAadhaar.length !== 12) {
+      setFormError("Aadhaar Number must be exactly 12 digits.");
+      return;
+    }
+    if (!courseId) {
+      setFormError("Please select a preferred course.");
+      return;
+    }
+    if (!twelfthCalc.ready) {
+      setFormError("Please enter valid marks (0–100) for all 4 subjects: English, Physics, Chemistry, and Biology.");
       return;
     }
 
@@ -195,19 +256,27 @@ export function PublicSiteClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName,
+          fatherName,
+          motherName,
+          dob,
           phone,
           email,
-          cityState,
-          collegeId,
+          tenthPercent: Number(tenthPercent),
+          englishMarks: Number(englishMarks),
+          physicsMarks: Number(physicsMarks),
+          chemistryMarks: Number(chemistryMarks),
+          biologyMarks: Number(biologyMarks),
+          neetRank,
+          aadhaarNumber: cleanAadhaar,
+          aadhaarAddress,
           courseId,
-          qualification,
           notes,
           companyWebsite,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setFormError(json.error || "Could not submit your enquiry. Please try again.");
+        setFormError(json.error || "Could not submit your registration. Please check all fields.");
         setSubmitting(false);
         return;
       }
@@ -215,17 +284,26 @@ export function PublicSiteClient({
       setSuccessInfo({
         referenceId: json.referenceId,
         message: json.message,
-        collegeName: json.collegeName || "AMKA EduLink",
         collegePhone: json.collegePhone || primaryContactCollege?.contactPhone || null,
         courseName: json.courseName || null,
+        twelfthPercent: json.twelfthPercent ?? twelfthCalc.percentage,
+        eligibilityStatus: json.eligibilityStatus ?? (twelfthCalc.eligible ? "Eligible" : "Not Eligible"),
       });
-      toast.success("Registration submitted successfully!");
+      toast.success("Student registration submitted successfully!");
       setFullName("");
+      setFatherName("");
+      setMotherName("");
+      setDob("");
       setPhone("");
       setEmail("");
-      setCityState("");
-      setCourseId("");
-      setQualification("");
+      setTenthPercent("");
+      setEnglishMarks("");
+      setPhysicsMarks("");
+      setChemistryMarks("");
+      setBiologyMarks("");
+      setNeetRank("");
+      setAadhaarNumber("");
+      setAadhaarAddress("");
       setNotes("");
       setCompanyWebsite("");
     } catch {
@@ -240,28 +318,22 @@ export function PublicSiteClient({
       {/* Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          {/* Brand */}
-          <a href="#home" className="flex items-center gap-2.5 shrink-0">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-900 text-white font-bold text-lg shadow-xs">
-              A
-            </div>
-            <div>
-              <p className="text-sm font-bold tracking-tight text-slate-900 leading-tight">
-                AMKA EduLink
-              </p>
-              <p className="text-[10px] font-medium text-blue-700 leading-tight">
-                Colleges &amp; Admissions
-              </p>
-            </div>
+          {/* Official Brand Logo */}
+          <a href="#home" className="flex items-center shrink-0">
+            <img
+              src={headerLogoSrc}
+              alt="AMKA EduLink"
+              className="h-10 w-auto max-w-[200px] object-contain"
+            />
           </a>
 
           {/* Desktop Quick Links */}
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Main navigation">
+          <nav className="hidden lg:flex items-center gap-0.5" aria-label="Main navigation">
             {NAV_LINKS.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-blue-800 transition-colors"
+                className="rounded-lg px-2.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-blue-800 transition-colors whitespace-nowrap"
               >
                 {link.label}
               </a>
@@ -427,7 +499,6 @@ export function PublicSiteClient({
             </div>
           </div>
 
-          {/* Right Highlight Card */}
           <div className="lg:col-span-5">
             <div className="rounded-2xl border border-white/15 bg-white/10 p-6 backdrop-blur-md">
               <p className="text-xs font-semibold uppercase tracking-wider text-blue-200">
@@ -456,15 +527,15 @@ export function PublicSiteClient({
                 </div>
               </div>
               <div className="mt-5 rounded-xl bg-blue-950/60 p-4 border border-white/10 text-xs text-blue-100 leading-relaxed">
-                Every enquiry submitted on this page goes directly to our official Admission
-                Handler desk inside AMKA EduLink ERP for fast follow-up and confirmation.
+                Every registration submitted on this page goes directly to our official
+                AMKA EduLink Admission Handler desk with instant 12th eligibility check.
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* About Us & College Overview */}
+      {/* About Us */}
       <section id="about" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
           <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -524,7 +595,7 @@ export function PublicSiteClient({
         </div>
       </section>
 
-      {/* Live Colleges Section */}
+      {/* Live Affiliated Colleges Section (NO LIMITS, NO HARDCODING) */}
       <section id="colleges" className="border-y border-slate-200 bg-white py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -536,8 +607,8 @@ export function PublicSiteClient({
                 Affiliated Colleges
               </h2>
               <p className="mt-2 text-sm text-slate-600">
-                Loaded live from our official database. Click any college to view full
-                details and available courses.
+                Every active college added inside the ERP appears here automatically. Click
+                any college to view details and available courses.
               </p>
             </div>
             <span className="inline-flex w-fit items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
@@ -622,7 +693,7 @@ export function PublicSiteClient({
         </div>
       </section>
 
-      {/* Live Courses Section */}
+      {/* Live Explore Courses Section (ALL ACTIVE COURSES, NO LIMITS) */}
       <section id="courses" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
@@ -633,7 +704,7 @@ export function PublicSiteClient({
               Explore Courses
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Search or filter by college and program level, then apply directly online.
+              Showing all {courses.length} active courses straight from our live database.
             </p>
           </div>
 
@@ -746,7 +817,7 @@ export function PublicSiteClient({
 
                 <button
                   type="button"
-                  onClick={() => applyFor(course.collegeId, course.id)}
+                  onClick={() => applyForCourse(course.id)}
                   className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors cursor-pointer"
                 >
                   Apply Now
@@ -758,42 +829,155 @@ export function PublicSiteClient({
         )}
       </section>
 
-      {/* Public Student Registration / Admission Enquiry Form */}
+      {/* Campus & Program Gallery Section */}
+      <section id="gallery" className="border-t border-slate-200 bg-white py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                Life at Our Campuses
+              </p>
+              <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                Campus &amp; Program Gallery
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Photos uploaded by our college teams and admission staff appear here
+                automatically.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: "ALL", label: "All" },
+                  { id: "COLLEGE_PHOTO", label: "College Photos" },
+                  { id: "PROGRAM_PHOTO", label: "Program Photos" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setGalleryTab(tab.id)}
+                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    galleryTab === tab.id
+                      ? "bg-blue-900 text-white"
+                      : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+
+              {colleges.length > 0 && (
+                <select
+                  value={galleryCollegeFilter}
+                  onChange={(e) => setGalleryCollegeFilter(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                >
+                  <option value="ALL">All Colleges</option>
+                  {colleges.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          {filteredGallery.length === 0 ? (
+            <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
+              <Images className="mx-auto h-10 w-10 text-slate-400" />
+              <h3 className="mt-3 text-base font-semibold text-slate-900">
+                No gallery photos published yet
+              </h3>
+              <p className="mt-1 text-sm text-slate-600 max-w-md mx-auto">
+                College employees and admins can upload College Photos and Program Photos
+                anytime inside the ERP Gallery module.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredGallery.map((photo) => (
+                <button
+                  key={photo.id}
+                  type="button"
+                  onClick={() => setLightboxPhoto(photo)}
+                  className="group overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 text-left shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer"
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-200">
+                    <img
+                      src={photo.imageUrl}
+                      alt={photo.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                    <span
+                      className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs ${
+                        photo.category === "COLLEGE_PHOTO"
+                          ? "bg-blue-900/90 text-white"
+                          : "bg-emerald-700/90 text-white"
+                      }`}
+                    >
+                      {photo.category === "COLLEGE_PHOTO" ? "College Photo" : "Program Photo"}
+                    </span>
+                  </div>
+                  <div className="p-4">
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {photo.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 truncate">
+                      {photo.collegeName ?? "AMKA EduLink"}
+                      {photo.eventDate ? ` · ${photo.eventDate}` : ""}
+                    </p>
+                    {photo.caption && (
+                      <p className="mt-1.5 text-xs text-slate-600 line-clamp-2">
+                        {photo.caption}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Public Student Registration Form */}
       <section
         id="register"
         className="border-t border-slate-200 bg-gradient-to-b from-blue-50/70 to-white py-16"
       >
         <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
-          {/* Left Guidance Column */}
-          <div className="lg:col-span-5 space-y-5">
+          <div className="lg:col-span-4 space-y-5">
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-              Online Admission Enquiry
+              Online Admission Registration
             </p>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Student Registration Form
             </h2>
             <p className="text-sm leading-relaxed text-slate-600">
-              Fill out this quick registration form. Your enquiry is saved directly into
-              our official Admission CRM so our Admission Handler team can call or
-              WhatsApp you with eligibility, fee structure, and seat confirmation steps.
+              Complete your personal, academic, and Aadhaar details below. Your 12th
+              percentage and eligibility are calculated instantly from your 4 core subjects
+              (English, Physics, Chemistry, and Biology).
             </p>
 
-            <div className="space-y-3 pt-2">
+            <div className="space-y-3 pt-1">
               {[
                 {
                   step: "1",
-                  title: "Submit Your Details",
-                  desc: "Choose your preferred college and course in under 2 minutes.",
+                  title: "Instant 12th Eligibility Check",
+                  desc: "Auto-calculated strictly as (English + Physics + Chemistry + Biology) / 400 × 100.",
                 },
                 {
                   step: "2",
-                  title: "Receive Reference ID",
-                  desc: "Get an instant tracking ID and direct WhatsApp contact option.",
+                  title: "Protected Aadhaar Storage",
+                  desc: "Aadhaar is encrypted safely and visible only to authorized ERP admission staff.",
                 },
                 {
                   step: "3",
-                  title: "Counseling & Admission",
-                  desc: "Our team verifies eligibility and guides document & fee steps.",
+                  title: "Fast Admission Handler Callback",
+                  desc: "Receive a Reference ID & direct WhatsApp link immediately on submission.",
                 },
               ].map((s) => (
                 <div
@@ -812,11 +996,10 @@ export function PublicSiteClient({
             </div>
           </div>
 
-          {/* Right Form Card */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-8">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
               {successInfo ? (
-                <div className="space-y-5 text-center py-4">
+                <div className="space-y-5 text-center py-6">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                     <CheckCircle2 className="h-8 w-8" />
                   </div>
@@ -827,17 +1010,35 @@ export function PublicSiteClient({
                     <p className="mt-2 text-sm text-slate-600">{successInfo.message}</p>
                   </div>
 
-                  <div className="mx-auto max-w-sm rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                  <div className="mx-auto max-w-md rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
                       Your Reference ID
                     </p>
-                    <p className="mt-1 font-mono text-2xl font-bold text-emerald-900">
+                    <p className="font-mono text-2xl font-bold text-emerald-900">
                       {successInfo.referenceId}
                     </p>
                     {successInfo.courseName && (
-                      <p className="mt-1 text-xs text-emerald-800">
-                        Course: {successInfo.courseName}
+                      <p className="text-xs text-emerald-800">
+                        Institution: <strong>AMKA EduLink</strong> · Course: {successInfo.courseName}
                       </p>
+                    )}
+                    {successInfo.twelfthPercent !== null && (
+                      <div className="pt-1 flex items-center justify-center gap-2 text-xs">
+                        <span className="font-semibold text-slate-700">
+                          12th % (E+P+C+B): {successInfo.twelfthPercent.toFixed(2)}%
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
+                            successInfo.eligibilityStatus === "Eligible"
+                              ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                              : "bg-red-100 text-red-700 border border-red-300"
+                          }`}
+                        >
+                          {successInfo.eligibilityStatus === "Eligible"
+                            ? "Eligible (50% & Above)"
+                            : "Not Eligible (Below 50%)"}
+                        </span>
+                      </div>
                     )}
                   </div>
 
@@ -845,7 +1046,7 @@ export function PublicSiteClient({
                     <a
                       href={buildWhatsAppUrl(
                         successInfo.collegePhone,
-                        `Hello AMKA EduLink, I just submitted my admission enquiry. Reference ID: ${successInfo.referenceId} for ${successInfo.collegeName}.`
+                        `Hello AMKA EduLink, I submitted my student registration. Reference ID: ${successInfo.referenceId}.`
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -859,12 +1060,12 @@ export function PublicSiteClient({
                       onClick={() => setSuccessInfo(null)}
                       className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                     >
-                      Submit Another Enquiry
+                      Submit Another Registration
                     </button>
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleRegistrationSubmit} className="space-y-4">
+                <form onSubmit={handleRegistrationSubmit} className="space-y-5">
                   {/* Honeypot anti-spam field */}
                   <div className="hidden" aria-hidden="true">
                     <label htmlFor="companyWebsite">Leave empty</label>
@@ -885,17 +1086,46 @@ export function PublicSiteClient({
                     </div>
                   )}
 
-                  {colleges.length === 0 && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
-                      Colleges are currently being configured inside the ERP portal. Please
-                      check back shortly or reach out via the Contact section below.
+                  {/* Institution & Course */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Preferred Institution
+                      </label>
+                      <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-bold text-blue-950">
+                        <span>AMKA EduLink</span>
+                        <span className="rounded bg-blue-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Official
+                        </span>
+                      </div>
                     </div>
-                  )}
 
+                    <div>
+                      <label htmlFor="reg-course" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Preferred Course <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        id="reg-course"
+                        required
+                        value={courseId}
+                        onChange={(e) => setCourseId(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      >
+                        <option value="">Select preferred course...</option>
+                        {courses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.level} · {c.collegeName})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Personal Details */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label htmlFor="reg-name" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Student Full Name <span className="text-red-500">*</span>
+                        Student Name <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="reg-name"
@@ -903,7 +1133,51 @@ export function PublicSiteClient({
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="e.g. Rahul Sharma"
+                        placeholder="Full name as per Aadhaar"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="reg-dob" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Date of Birth <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="reg-dob"
+                        type="date"
+                        required
+                        value={dob}
+                        onChange={(e) => setDob(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="reg-father" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Father Name <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="reg-father"
+                        type="text"
+                        required
+                        value={fatherName}
+                        onChange={(e) => setFatherName(e.target.value)}
+                        placeholder="Father's full name"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="reg-mother" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Mother Name <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="reg-mother"
+                        type="text"
+                        required
+                        value={motherName}
+                        onChange={(e) => setMotherName(e.target.value)}
+                        placeholder="Mother's full name"
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                       />
                     </div>
@@ -922,9 +1196,7 @@ export function PublicSiteClient({
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                       />
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label htmlFor="reg-email" className="mb-1.5 block text-xs font-semibold text-slate-700">
                         Email Address <span className="text-slate-400 font-normal">(optional)</span>
@@ -938,107 +1210,218 @@ export function PublicSiteClient({
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                       />
                     </div>
+                  </div>
 
+                  {/* 10th % & NEET Rank */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="reg-city" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        City / State
+                      <label htmlFor="reg-10th" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        10th Percentage (%) <span className="text-red-500">*</span>
                       </label>
                       <input
-                        id="reg-city"
+                        id="reg-10th"
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={100}
+                        required
+                        value={tenthPercent}
+                        onChange={(e) => setTenthPercent(e.target.value)}
+                        placeholder="e.g. 82.5"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="reg-neet" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        NEET Exam Ranking <span className="text-slate-400 font-normal">(optional)</span>
+                      </label>
+                      <input
+                        id="reg-neet"
                         type="text"
-                        value={cityState}
-                        onChange={(e) => setCityState(e.target.value)}
-                        placeholder="e.g. Lucknow, Uttar Pradesh"
+                        value={neetRank}
+                        onChange={(e) => setNeetRank(e.target.value)}
+                        placeholder="All India Rank (leave blank if N/A)"
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                       />
                     </div>
                   </div>
 
+                  {/* 12th Marks Section (Strictly 4 subjects ONLY) */}
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-blue-900">
+                          12th Marks — Auto-Calculated (Out of 100 Each)
+                        </h3>
+                        <p className="text-[11px] text-slate-600">
+                          Percentage is calculated strictly from English + Physics + Chemistry + Biology only.
+                        </p>
+                      </div>
+                      {twelfthCalc.ready && (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${
+                            twelfthCalc.eligible
+                              ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+                              : "border-red-300 bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {twelfthCalc.eligible ? (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <XCircle className="h-3.5 w-3.5" />
+                          )}
+                          {twelfthCalc.eligible
+                            ? "Eligible (50% & Above)"
+                            : "Not Eligible (Below 50%)"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div>
+                        <label htmlFor="reg-eng" className="mb-1 block text-xs font-semibold text-slate-700">
+                          English *
+                        </label>
+                        <input
+                          id="reg-eng"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          required
+                          placeholder="0–100"
+                          value={englishMarks}
+                          onChange={(e) => setEnglishMarks(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="reg-phy" className="mb-1 block text-xs font-semibold text-slate-700">
+                          Physics *
+                        </label>
+                        <input
+                          id="reg-phy"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          required
+                          placeholder="0–100"
+                          value={physicsMarks}
+                          onChange={(e) => setPhysicsMarks(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="reg-chem" className="mb-1 block text-xs font-semibold text-slate-700">
+                          Chemistry *
+                        </label>
+                        <input
+                          id="reg-chem"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          required
+                          placeholder="0–100"
+                          value={chemistryMarks}
+                          onChange={(e) => setChemistryMarks(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="reg-bio" className="mb-1 block text-xs font-semibold text-slate-700">
+                          Biology *
+                        </label>
+                        <input
+                          id="reg-bio"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          required
+                          placeholder="0–100"
+                          value={biologyMarks}
+                          onChange={(e) => setBiologyMarks(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+                      <span className="text-xs font-semibold text-slate-600">
+                        Calculated 12th Percentage (4 Subjects Total:{" "}
+                        {twelfthCalc.ready ? `${twelfthCalc.total} / 400` : "— / 400"})
+                      </span>
+                      <span className="font-mono text-lg font-bold text-blue-900">
+                        {twelfthCalc.ready ? `${twelfthCalc.percentage.toFixed(2)}%` : "—%"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Aadhaar Details */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="reg-college" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Preferred College <span className="text-red-500">*</span>
+                      <label htmlFor="reg-aadhaar" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Aadhaar Number (12 Digits) <span className="text-red-500">*</span>
                       </label>
-                      <select
-                        id="reg-college"
+                      <input
+                        id="reg-aadhaar"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={14}
                         required
-                        value={collegeId}
-                        onChange={(e) => {
-                          setCollegeId(e.target.value);
-                          setCourseId("");
-                        }}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      >
-                        <option value="">Select a college</option>
-                        {colleges.map((col) => (
-                          <option key={col.id} value={col.id}>
-                            {col.name} ({col.city})
-                          </option>
-                        ))}
-                      </select>
+                        value={aadhaarNumber}
+                        onChange={(e) =>
+                          setAadhaarNumber(e.target.value.replace(/[^\d\s]/g, "").slice(0, 14))
+                        }
+                        placeholder="12-digit Aadhaar number"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      />
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        Encrypted securely — visible only to authorized admission staff.
+                      </p>
                     </div>
 
                     <div>
-                      <label htmlFor="reg-course" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Preferred Course
+                      <label htmlFor="reg-notes" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Message / Notes <span className="text-slate-400 font-normal">(optional)</span>
                       </label>
-                      <select
-                        id="reg-course"
-                        value={courseId}
-                        onChange={(e) => setCourseId(e.target.value)}
+                      <input
+                        id="reg-notes"
+                        type="text"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Hostel, scholarship, or callback timing..."
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      >
-                        <option value="">Not sure yet / Counseling needed</option>
-                        {registrationCourses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.level})
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   </div>
 
                   <div>
-                    <label htmlFor="reg-qual" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      10th / 12th Qualification &amp; Percentage
-                    </label>
-                    <input
-                      id="reg-qual"
-                      type="text"
-                      value={qualification}
-                      onChange={(e) => setQualification(e.target.value)}
-                      placeholder="e.g. 12th PCB — 78%, 10th — 82%"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="reg-notes" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      Message / Questions
+                    <label htmlFor="reg-address" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Aadhaar Address (Full Address) <span className="text-red-500">*</span>
                     </label>
                     <textarea
-                      id="reg-notes"
-                      rows={3}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Ask about fees, hostel, scholarships, or batch dates..."
+                      id="reg-address"
+                      rows={2}
+                      required
+                      value={aadhaarAddress}
+                      onChange={(e) => setAadhaarAddress(e.target.value)}
+                      placeholder="Complete residential address as printed on Aadhaar card"
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <button
                     type="submit"
-                    disabled={submitting || colleges.length === 0}
+                    disabled={submitting || courses.length === 0}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-900 px-6 py-3 text-sm font-bold text-white shadow-xs hover:bg-blue-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Send className="h-4 w-4" />
                     {submitting ? "Submitting Registration..." : "Submit Student Registration"}
                   </button>
-
-                  <p className="text-center text-[11px] text-slate-500">
-                    Your details are stored securely and used solely by our Admission team to
-                    follow up on your enquiry.
-                  </p>
                 </form>
               )}
             </div>
@@ -1051,15 +1434,11 @@ export function PublicSiteClient({
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white font-bold">
-                  A
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white">AMKA EduLink</p>
-                  <p className="text-[11px] text-slate-400">Multi-College ERP &amp; Admissions</p>
-                </div>
-              </div>
+              <img
+                src={footerLogoSrc}
+                alt="AMKA EduLink"
+                className="h-10 w-auto max-w-[200px] object-contain"
+              />
               <p className="text-xs leading-relaxed text-slate-400">
                 Trusted guidance for university-affiliated college admissions, student
                 records, transparent fees, and campus support.
@@ -1231,7 +1610,7 @@ export function PublicSiteClient({
                         </div>
                         <button
                           type="button"
-                          onClick={() => applyFor(selectedCollege.id, course.id)}
+                          onClick={() => applyForCourse(course.id)}
                           className="shrink-0 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 cursor-pointer"
                         >
                           Apply
@@ -1257,13 +1636,74 @@ export function PublicSiteClient({
                 </a>
                 <button
                   type="button"
-                  onClick={() => applyFor(selectedCollege.id)}
+                  onClick={() => applyForCourse(selectedCollege.courses[0]?.id)}
                   className="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-800 cursor-pointer"
                 >
                   Apply for this College
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Gallery Lightbox Modal */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <div
+            className="w-full max-w-4xl overflow-hidden rounded-2xl bg-slate-900 text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative flex items-center justify-center bg-black max-h-[70vh]">
+              <img
+                src={lightboxPhoto.imageUrl}
+                alt={lightboxPhoto.title}
+                className="max-h-[70vh] w-auto object-contain"
+              />
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                className="absolute right-3 top-3 rounded-full bg-slate-900/80 p-2 text-white hover:bg-slate-800 cursor-pointer"
+                aria-label="Close lightbox"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                    lightboxPhoto.category === "COLLEGE_PHOTO"
+                      ? "bg-blue-600 text-white"
+                      : "bg-emerald-600 text-white"
+                  }`}
+                >
+                  {lightboxPhoto.category === "COLLEGE_PHOTO"
+                    ? "College Photo"
+                    : "Program Photo"}
+                </span>
+                {lightboxPhoto.collegeName && (
+                  <span className="text-xs font-medium text-blue-300">
+                    {lightboxPhoto.collegeName}
+                  </span>
+                )}
+                {lightboxPhoto.eventDate && (
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                    <Calendar className="h-3 w-3" />
+                    {lightboxPhoto.eventDate}
+                  </span>
+                )}
+              </div>
+              <h3 className="text-lg font-bold">{lightboxPhoto.title}</h3>
+              {lightboxPhoto.caption && (
+                <p className="text-sm text-slate-300">{lightboxPhoto.caption}</p>
+              )}
             </div>
           </div>
         </div>

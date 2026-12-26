@@ -130,14 +130,20 @@ export function AdmissionsClient({
     applicantName: "",
     email: "",
     phone: "",
+    dob: "",
     gender: "Male",
     guardianName: "",
+    address: "",
     city: "",
     state: "",
     pincode: "",
     aadhaar: "",
     tenthBoard: "",
     tenthPercent: "",
+    englishMarks: "",
+    physicsMarks: "",
+    chemistryMarks: "",
+    biologyMarks: "",
     twelfthBoard: "",
     twelfthPercent: "",
     entranceScore: "",
@@ -145,6 +151,29 @@ export function AdmissionsClient({
     whatsappOptIn: true,
     submit: true,
   });
+
+  const computedTwelfthPercent = React.useMemo(() => {
+    const vals = [form.englishMarks, form.physicsMarks, form.chemistryMarks, form.biologyMarks];
+    if (vals.some((v) => v === "")) return null;
+    const nums = vals.map(Number);
+    if (nums.some((n) => Number.isNaN(n) || n < 0 || n > 100)) return null;
+    const total = nums.reduce((acc, n) => acc + n, 0);
+    return Math.round((total / 400) * 10000) / 100;
+  }, [form.englishMarks, form.physicsMarks, form.chemistryMarks, form.biologyMarks]);
+
+  const effectiveTwelfthPercent =
+    computedTwelfthPercent !== null
+      ? computedTwelfthPercent
+      : form.twelfthPercent !== ""
+        ? Number(form.twelfthPercent)
+        : null;
+
+  const eligibilityBadge =
+    effectiveTwelfthPercent === null || Number.isNaN(effectiveTwelfthPercent)
+      ? null
+      : effectiveTwelfthPercent >= 50
+        ? "Eligible (50% & Above)"
+        : "Not Eligible (Below 50%)";
 
   // Detail & Documents drawer/modal
   const [detailApp, setDetailApp] = React.useState<AppDetail | null>(null);
@@ -238,9 +267,16 @@ export function AdmissionsClient({
         body: JSON.stringify({
           ...form,
           collegeId: form.collegeId || undefined,
+          dob: form.dob || undefined,
+          address: form.address || undefined,
           aadhaar: form.aadhaar || undefined,
           tenthPercent: form.tenthPercent ? Number(form.tenthPercent) : null,
-          twelfthPercent: form.twelfthPercent ? Number(form.twelfthPercent) : null,
+          twelfthPercent:
+            computedTwelfthPercent !== null
+              ? computedTwelfthPercent
+              : form.twelfthPercent
+                ? Number(form.twelfthPercent)
+                : null,
           entranceScore: form.entranceScore ? Number(form.entranceScore) : null,
         }),
       });
@@ -414,14 +450,20 @@ export function AdmissionsClient({
                   applicantName: "",
                   email: "",
                   phone: "",
+                  dob: "",
                   gender: "Male",
                   guardianName: "",
+                  address: "",
                   city: "",
                   state: "",
                   pincode: "",
                   aadhaar: "",
                   tenthBoard: "",
                   tenthPercent: "",
+                  englishMarks: "",
+                  physicsMarks: "",
+                  chemistryMarks: "",
+                  biologyMarks: "",
                   twelfthBoard: "",
                   twelfthPercent: "",
                   entranceScore: "",
@@ -617,6 +659,10 @@ export function AdmissionsClient({
                 <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91 98XXXXXXXX" required />
               </div>
               <div>
+                <Label>Date of Birth</Label>
+                <Input type="date" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} />
+              </div>
+              <div>
                 <Label>Aadhaar Number (12 digits, encrypted)</Label>
                 <Input
                   maxLength={12}
@@ -626,34 +672,91 @@ export function AdmissionsClient({
                   placeholder="Optional"
                 />
               </div>
+              <div className="sm:col-span-2">
+                <Label>Aadhaar Address</Label>
+                <Textarea
+                  rows={2}
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  placeholder="Full address as printed on Aadhaar card"
+                />
+              </div>
             </div>
           )}
 
           {step === 2 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>10th Board</Label>
-                <Input value={form.tenthBoard} onChange={(e) => setForm({ ...form, tenthBoard: e.target.value })} placeholder="CBSE / ICSE / State" />
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Label>10th Board</Label>
+                  <Input value={form.tenthBoard} onChange={(e) => setForm({ ...form, tenthBoard: e.target.value })} placeholder="CBSE / ICSE / State" />
+                </div>
+                <div>
+                  <Label>10th Percentage (%)</Label>
+                  <Input type="number" step="0.01" min={0} max={100} value={form.tenthPercent} onChange={(e) => setForm({ ...form, tenthPercent: e.target.value })} />
+                </div>
               </div>
-              <div>
-                <Label>10th Percentage (%)</Label>
-                <Input type="number" step="0.01" min={0} max={100} value={form.tenthPercent} onChange={(e) => setForm({ ...form, tenthPercent: e.target.value })} />
+
+              <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-blue-900">
+                    12th Marks (Auto-calculated strictly from English, Physics, Chemistry &amp; Biology)
+                  </p>
+                  {eligibilityBadge && (
+                    <Badge variant={effectiveTwelfthPercent !== null && effectiveTwelfthPercent >= 50 ? "success" : "danger"}>
+                      {eligibilityBadge}
+                    </Badge>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <Label>English / 100</Label>
+                    <Input type="number" min={0} max={100} value={form.englishMarks} onChange={(e) => setForm({ ...form, englishMarks: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label>Physics / 100</Label>
+                    <Input type="number" min={0} max={100} value={form.physicsMarks} onChange={(e) => setForm({ ...form, physicsMarks: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label>Chemistry / 100</Label>
+                    <Input type="number" min={0} max={100} value={form.chemistryMarks} onChange={(e) => setForm({ ...form, chemistryMarks: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label>Biology / 100</Label>
+                    <Input type="number" min={0} max={100} value={form.biologyMarks} onChange={(e) => setForm({ ...form, biologyMarks: e.target.value })} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label>12th Percentage (%)</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      max={100}
+                      readOnly={computedTwelfthPercent !== null}
+                      value={computedTwelfthPercent !== null ? String(computedTwelfthPercent) : form.twelfthPercent}
+                      onChange={(e) => setForm({ ...form, twelfthPercent: e.target.value })}
+                      placeholder="Auto-filled from 4 subjects"
+                      className={computedTwelfthPercent !== null ? "bg-white font-semibold text-blue-900" : ""}
+                    />
+                  </div>
+                  <div>
+                    <Label>12th Board</Label>
+                    <Input value={form.twelfthBoard} onChange={(e) => setForm({ ...form, twelfthBoard: e.target.value })} placeholder="CBSE / ISC / State" />
+                  </div>
+                </div>
               </div>
-              <div>
-                <Label>12th Board</Label>
-                <Input value={form.twelfthBoard} onChange={(e) => setForm({ ...form, twelfthBoard: e.target.value })} placeholder="CBSE / ISC / State" />
-              </div>
-              <div>
-                <Label>12th Percentage (%)</Label>
-                <Input type="number" step="0.01" min={0} max={100} value={form.twelfthPercent} onChange={(e) => setForm({ ...form, twelfthPercent: e.target.value })} />
-              </div>
-              <div>
-                <Label>Entrance Score (optional)</Label>
-                <Input type="number" step="0.01" value={form.entranceScore} onChange={(e) => setForm({ ...form, entranceScore: e.target.value })} />
-              </div>
-              <div>
-                <Label>Guardian Name</Label>
-                <Input value={form.guardianName} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Label>Entrance / NEET Score (optional)</Label>
+                  <Input type="number" step="0.01" value={form.entranceScore} onChange={(e) => setForm({ ...form, entranceScore: e.target.value })} />
+                </div>
+                <div>
+                  <Label>Father / Guardian Name</Label>
+                  <Input value={form.guardianName} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} />
+                </div>
               </div>
             </div>
           )}
@@ -662,7 +765,11 @@ export function AdmissionsClient({
             <div className="space-y-4">
               <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-4 text-xs text-slate-700 space-y-1">
                 <p><strong>Applicant:</strong> {form.applicantName} ({form.email})</p>
-                <p><strong>10th / 12th:</strong> {form.tenthPercent || "—"}% / {form.twelfthPercent || "—"}%</p>
+                <p>
+                  <strong>10th / 12th:</strong> {form.tenthPercent || "—"}% /{" "}
+                  {effectiveTwelfthPercent !== null ? `${effectiveTwelfthPercent}%` : "—"}
+                  {eligibilityBadge ? ` — ${eligibilityBadge}` : ""}
+                </p>
                 <p><strong>Aadhaar:</strong> {form.aadhaar ? `XXXX-XXXX-${form.aadhaar.slice(-4)}` : "Not provided"}</p>
                 <p className="text-slate-500 pt-1">You can upload marksheets, ID proofs, and photo right after saving inside Review / Docs.</p>
               </div>

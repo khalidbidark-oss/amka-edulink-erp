@@ -2853,3 +2853,72 @@ CREATE INDEX IF NOT EXISTS "WhatsAppMessageLog_studentId_idx" ON "public"."Whats
 
 -- Add CARD payment method idempotently for flexible partial fee collection
 ALTER TYPE "PaymentMethod" ADD VALUE IF NOT EXISTS 'CARD';
+
+-- ============================================================================
+-- Upgrade: Extended Lead Registration Fields + Gallery Photos + Site Settings
+-- (100% idempotent — safe to re-run without deleting any existing data)
+-- ============================================================================
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "fatherName" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "motherName" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "dob" DATE;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "tenthPercent" DECIMAL(5,2);
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "englishMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "physicsMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "chemistryMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "biologyMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "twelfthPercent" DECIMAL(5,2);
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "eligibilityStatus" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "neetRank" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "aadhaarEncrypted" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "aadhaarLast4" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "aadhaarAddress" TEXT;
+
+DO $$ BEGIN
+  CREATE TYPE "GalleryCategory" AS ENUM ('COLLEGE_PHOTO', 'PROGRAM_PHOTO');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS "public"."GalleryPhoto" (
+    "id" TEXT NOT NULL,
+    "collegeId" TEXT,
+    "uploadedById" TEXT,
+    "title" TEXT NOT NULL,
+    "caption" TEXT,
+    "category" "GalleryCategory" NOT NULL DEFAULT 'COLLEGE_PHOTO',
+    "eventDate" DATE,
+    "storageDriver" TEXT NOT NULL DEFAULT 'blob',
+    "storageKey" TEXT NOT NULL,
+    "mimeType" TEXT NOT NULL,
+    "sizeBytes" INTEGER NOT NULL,
+    "isPublished" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "GalleryPhoto_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE IF NOT EXISTS "public"."SiteSetting" (
+    "id" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "value" TEXT NOT NULL,
+    "mimeType" TEXT,
+    "driver" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "SiteSetting_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "SiteSetting_key_key" ON "public"."SiteSetting"("key");
+CREATE INDEX IF NOT EXISTS "GalleryPhoto_category_isPublished_idx" ON "public"."GalleryPhoto"("category", "isPublished");
+CREATE INDEX IF NOT EXISTS "GalleryPhoto_collegeId_idx" ON "public"."GalleryPhoto"("collegeId");
+CREATE INDEX IF NOT EXISTS "GalleryPhoto_isPublished_createdAt_idx" ON "public"."GalleryPhoto"("isPublished", "createdAt");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."GalleryPhoto" ADD CONSTRAINT "GalleryPhoto_collegeId_fkey" FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE "public"."GalleryPhoto" ADD CONSTRAINT "GalleryPhoto_uploadedById_fkey" FOREIGN KEY ("uploadedById") REFERENCES "public"."User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+ALTER TABLE "public"."GalleryPhoto" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."SiteSetting" ENABLE ROW LEVEL SECURITY;

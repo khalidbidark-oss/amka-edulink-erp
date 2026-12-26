@@ -3,10 +3,8 @@ import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError, parsePagination } from "@/lib/api-response";
-import {
-  buildAgentScopedWhere,
-  resolveWriteCollegeId,
-} from "@/lib/tenant";
+import { maskAadhaar } from "@/lib/crypto";
+import { buildAgentScopedWhere, resolveWriteCollegeId } from "@/lib/tenant";
 import { leadSchema } from "@/lib/validators/phase2";
 import type { LeadSource, LeadStatus } from "@prisma/client";
 
@@ -28,6 +26,7 @@ export async function GET(req: NextRequest) {
         ? {
             OR: [
               { fullName: { contains: search, mode: "insensitive" as const } },
+              { fatherName: { contains: search, mode: "insensitive" as const } },
               { phone: { contains: search, mode: "insensitive" as const } },
               { email: { contains: search, mode: "insensitive" as const } },
               { city: { contains: search, mode: "insensitive" as const } },
@@ -36,13 +35,39 @@ export async function GET(req: NextRequest) {
         : {}),
     };
 
-    const [data, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       db.lead.findMany({
         where,
         skip,
         take: limit,
         orderBy: { createdAt: "desc" },
-        include: {
+        select: {
+          id: true,
+          collegeId: true,
+          courseId: true,
+          fullName: true,
+          fatherName: true,
+          motherName: true,
+          dob: true,
+          phone: true,
+          email: true,
+          city: true,
+          state: true,
+          source: true,
+          status: true,
+          notes: true,
+          nextFollowUpAt: true,
+          tenthPercent: true,
+          englishMarks: true,
+          physicsMarks: true,
+          chemistryMarks: true,
+          biologyMarks: true,
+          twelfthPercent: true,
+          eligibilityStatus: true,
+          neetRank: true,
+          aadhaarLast4: true, // NEVER expose aadhaarEncrypted in list responses
+          aadhaarAddress: true,
+          createdAt: true,
           college: { select: { id: true, name: true, code: true, slug: true } },
           course: { select: { id: true, name: true, code: true } },
           assignedStaff: { select: { id: true, fullName: true } },
@@ -53,6 +78,11 @@ export async function GET(req: NextRequest) {
       }),
       db.lead.count({ where }),
     ]);
+
+    const data = rows.map((r) => ({
+      ...r,
+      aadhaarMasked: maskAadhaar(r.aadhaarLast4),
+    }));
 
     return NextResponse.json({
       data,
@@ -71,7 +101,6 @@ export async function POST(req: NextRequest) {
 
     const collegeId = resolveWriteCollegeId(ctx, parsed.collegeId);
 
-    // Cross-tenant FK check for course
     if (parsed.courseId) {
       const course = await db.course.findUnique({ where: { id: parsed.courseId } });
       if (!course || course.collegeId !== collegeId) {
@@ -82,7 +111,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Agents are ALWAYS locked to their own agentProfileId and AGENT source
     const agentId =
       ctx.role === "AGENT" ? ctx.agentProfileId : parsed.agentId || null;
     if (ctx.role === "AGENT" && !agentId) {

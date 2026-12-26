@@ -7,7 +7,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { get as blobGet, put as blobPut } from "@vercel/blob";
+import { del as blobDel, get as blobGet, put as blobPut } from "@vercel/blob";
 import { safeEqual } from "@/lib/crypto";
 
 export const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -171,6 +171,48 @@ export async function putPrivateObject(
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
   await fs.writeFile(fullPath, body);
   return { driver: "local", storageKey };
+}
+
+export const ALLOWED_IMAGE_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+export function validateUploadedImage(buffer: Buffer, mimeType: string): {
+  valid: boolean;
+  error?: string;
+} {
+  if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+    return { valid: false, error: "Only JPG, PNG, and WEBP images are allowed." };
+  }
+  if (buffer.length === 0) {
+    return { valid: false, error: "Uploaded image is empty." };
+  }
+  if (buffer.length > MAX_DOCUMENT_SIZE_BYTES) {
+    return { valid: false, error: "Image size must not exceed 5 MB." };
+  }
+  if (!verifyFileMagicBytes(buffer, mimeType)) {
+    return { valid: false, error: "Image content does not match the declared file type." };
+  }
+  return { valid: true };
+}
+
+export async function deletePrivateObject(driver: string, storageKey: string): Promise<void> {
+  try {
+    if (driver === "blob") {
+      await blobDel(storageKey);
+      return;
+    }
+    if (driver === "local") {
+      const fullPath = path.resolve(PRIVATE_LOCAL_ROOT, storageKey);
+      if (fullPath.startsWith(PRIVATE_LOCAL_ROOT)) {
+        await fs.unlink(fullPath).catch(() => undefined);
+      }
+    }
+  } catch {
+    // Best-effort cleanup
+  }
 }
 
 export async function readPrivateBlobObject(storageKey: string) {

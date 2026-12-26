@@ -4,12 +4,21 @@ import { z } from "zod";
 import { LeadSource, LeadStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getRequestIp } from "@/lib/auth";
+import { encryptSecret } from "@/lib/crypto";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
 
+const scoreSchema = z.coerce
+  .number({ invalid_type_error: "Enter a valid mark between 0 and 100" })
+  .min(0, "Marks must be between 0 and 100")
+  .max(100, "Marks cannot exceed 100");
+
 const websiteRegistrationSchema = z.object({
-  fullName: z.string().trim().min(2, "Please enter student full name").max(120),
+  fullName: z.string().trim().min(2, "Please enter student name").max(120),
+  fatherName: z.string().trim().min(2, "Please enter father name").max(120),
+  motherName: z.string().trim().min(2, "Please enter mother name").max(120),
+  dob: z.string().trim().min(1, "Please select date of birth"),
   phone: z
     .string()
     .trim()
@@ -21,10 +30,23 @@ const websiteRegistrationSchema = z.object({
     .email("Enter a valid email address")
     .optional()
     .or(z.literal("")),
-  cityState: z.string().trim().max(120).optional().or(z.literal("")),
-  collegeId: z.string().trim().min(1, "Please select a preferred college"),
-  courseId: z.string().trim().optional().or(z.literal("")),
-  qualification: z.string().trim().max(160).optional().or(z.literal("")),
+  tenthPercent: scoreSchema,
+  englishMarks: scoreSchema,
+  physicsMarks: scoreSchema,
+  chemistryMarks: scoreSchema,
+  biologyMarks: scoreSchema,
+  neetRank: z.string().trim().max(40).optional().or(z.literal("")),
+  aadhaarNumber: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\s|-/g, ""))
+    .refine((v) => /^\d{12}$/.test(v), "Aadhaar number must be exactly 12 digits"),
+  aadhaarAddress: z
+    .string()
+    .trim()
+    .min(5, "Please enter full Aadhaar address")
+    .max(500),
+  courseId: z.string().trim().min(1, "Please select a preferred course"),
   notes: z.string().trim().max(600).optional().or(z.literal("")),
   // Honeypot anti-spam field — real users leave this empty
   companyWebsite: z.string().max(200).optional().or(z.literal("")),
@@ -61,58 +83,79 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const college = await db.college.findFirst({
-      where: { id: parsed.collegeId, isActive: true },
-      select: { id: true, name: true, code: true, contactPhone: true },
+    const dobDate = new Date(`${parsed.dob}T00:00:00.000Z`);
+    if (Number.isNaN(dobDate.getTime())) {
+      return NextResponse.json({ error: "Please enter a valid date of birth." }, { status: 400 });
+    }
+
+    // Resolve college from selected active course (public form displays fixed "AMKA EduLink")
+    const course = await db.course.findFirst({
+      where: { id: parsed.courseId, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        collegeId: true,
+        college: {
+          select: { id: true, name: true, code: true, contactPhone: true, isActive: true },
+        },
+      },
     });
 
-    if (!college) {
+    if (!course || !course.college.isActive) {
       return NextResponse.json(
-        { error: "Selected college is not available right now." },
+        { error: "Selected course is not currently available." },
         { status: 400 }
       );
     }
 
-    let selectedCourseName: string | null = null;
-    if (parsed.courseId) {
-      const course = await db.course.findFirst({
-        where: { id: parsed.courseId, collegeId: college.id, isActive: true },
-        select: { id: true, name: true },
-      });
-      if (!course) {
-        return NextResponse.json(
-          { error: "Selected course does not belong to the chosen college." },
-          { status: 400 }
-        );
-      }
-      selectedCourseName = course.name;
-    }
+    // Strictly calculate 12th % from ONLY the 4 12th subjects (NEVER include 10th!)
+    const totalFourSubjects =
+      parsed.englishMarks +
+      parsed.physicsMarks +
+      parsed.chemistryMarks +
+      parsed.biologyMarks;
+    const twelfthPercent = Math.round((totalFourSubjects / 400) * 10000) / 100;
+    const eligibilityStatus = twelfthPercent >= 50 ? "Eligible" : "Not Eligible";
 
-    // Parse optional "City, State"
-    const cityParts = (parsed.cityState ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const city = cityParts[0] || null;
-    const state = cityParts.slice(1).join(", ") || null;
+    // Encrypt Aadhaar securely before persisting (never exposed publicly)
+    const aadhaarEncrypted = encryptSecret(parsed.aadhaarNumber);
+    const aadhaarLast4 = parsed.aadhaarNumber.slice(-4);
 
-    const noteLines = ["Source: Website Registration"];
-    if (parsed.qualification) noteLines.push(`Qualification: ${parsed.qualification}`);
-    if (selectedCourseName) noteLines.push(`Preferred Course: ${selectedCourseName}`);
-    if (parsed.notes) noteLines.push(`Message: ${parsed.notes}`);
+    const summaryLines = [
+      "Source: Website Registration",
+      `Institution: AMKA EduLink (${course.college.name})`,
+      `Course: ${course.name}`,
+      `Father: ${parsed.fatherName} | Mother: ${parsed.motherName}`,
+      `10th %: ${parsed.tenthPercent}%`,
+      `12th (E/P/C/B): ${parsed.englishMarks}/${parsed.physicsMarks}/${parsed.chemistryMarks}/${parsed.biologyMarks} -> ${twelfthPercent.toFixed(2)}% (${eligibilityStatus})`,
+    ];
+    if (parsed.neetRank) summaryLines.push(`NEET Rank: ${parsed.neetRank}`);
+    if (parsed.notes) summaryLines.push(`Message: ${parsed.notes}`);
 
     const lead = await db.lead.create({
       data: {
-        collegeId: college.id,
-        courseId: parsed.courseId || null,
+        collegeId: course.collegeId,
+        courseId: course.id,
         fullName: parsed.fullName,
+        fatherName: parsed.fatherName,
+        motherName: parsed.motherName,
+        dob: dobDate,
         phone: parsed.phone,
         email: parsed.email || null,
-        city,
-        state,
+        tenthPercent: parsed.tenthPercent,
+        englishMarks: parsed.englishMarks,
+        physicsMarks: parsed.physicsMarks,
+        chemistryMarks: parsed.chemistryMarks,
+        biologyMarks: parsed.biologyMarks,
+        twelfthPercent,
+        eligibilityStatus,
+        neetRank: parsed.neetRank || null,
+        aadhaarEncrypted,
+        aadhaarLast4,
+        aadhaarAddress: parsed.aadhaarAddress,
         source: LeadSource.WEBSITE,
         status: LeadStatus.NEW,
-        notes: noteLines.join("\n"),
+        notes: summaryLines.join("\n"),
       },
       select: {
         id: true,
@@ -124,7 +167,7 @@ export async function POST(req: NextRequest) {
     const referenceId = buildReferenceCode(lead.id);
 
     await writeAuditLog({
-      collegeId: college.id,
+      collegeId: course.collegeId,
       module: "CRM",
       action: "WEBSITE_REGISTRATION",
       entityType: "Lead",
@@ -133,19 +176,22 @@ export async function POST(req: NextRequest) {
       newValue: {
         source: "Website Registration",
         referenceId,
-        collegeCode: college.code,
-        qualification: parsed.qualification || null,
+        courseName: course.name,
+        twelfthPercent,
+        eligibilityStatus,
       },
     });
 
     return NextResponse.json(
       {
-        message: `Thank you, ${lead.fullName}! Your admission enquiry for ${college.name} has been received.`,
+        message: `Thank you, ${lead.fullName}! Your student registration for AMKA EduLink (${course.name}) has been received.`,
         referenceId,
         leadId: lead.id,
-        collegeName: college.name,
-        collegePhone: college.contactPhone,
-        courseName: selectedCourseName,
+        collegeName: "AMKA EduLink",
+        collegePhone: course.college.contactPhone,
+        courseName: course.name,
+        twelfthPercent,
+        eligibilityStatus,
       },
       { status: 201 }
     );

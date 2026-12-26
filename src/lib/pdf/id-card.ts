@@ -1,5 +1,6 @@
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
 
 export interface IdCardPrintItem {
   cardNo: string;
@@ -31,12 +32,13 @@ async function drawSingleCard(
   doc.rect(x, y, w, 34).fill(card.holderType === "STUDENT" ? "#1e3a8a" : "#0f172a");
   doc.restore();
 
-  doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(9.5).text(card.collegeCode, x + 10, y + 7);
+  drawAmkaPdfEmblem(doc, x + 9, y + 6, 22);
+  doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(9.5).text(card.collegeCode, x + 36, y + 7);
   doc
     .font("Helvetica")
     .fontSize(6.5)
     .fillColor("#dbeafe")
-    .text(card.collegeName.slice(0, 38), x + 10, y + 20, { width: w - 70 });
+    .text(card.collegeName.slice(0, 34), x + 36, y + 20, { width: w - 98 });
 
   doc
     .roundedRect(x + w - 58, y + 9, 48, 16, 4)
