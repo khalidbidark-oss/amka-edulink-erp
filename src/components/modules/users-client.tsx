@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { KeyRound, Plus, Search, Power } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Pencil, Plus, Power, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -39,11 +39,75 @@ interface CollegeOption {
   code: string;
 }
 
+interface CourseDeptRow {
+  department: string;
+  collegeId?: string;
+  college?: { id: string };
+}
+
 const ALL_ROLES: UserRole[] = [
   "SUPER_ADMIN",
   "COLLEGE_ADMIN",
   ...COLLEGE_ADMIN_MANAGEABLE_ROLES,
 ];
+
+const DEFAULT_DEPARTMENTS = [
+  "Administration",
+  "Admissions & Counselling",
+  "Accounts & Finance",
+  "Academics / Faculty",
+  "Nursing",
+  "Physiotherapy",
+  "Allied Health Sciences",
+  "Pharmacy",
+  "Examination Cell",
+  "Library",
+  "Hostel & Transport",
+  "Front Office / Reception",
+  "IT & Media / Gallery",
+  "HR & Payroll",
+] as const;
+
+const OTHER_DEPT_VALUE = "__OTHER_CUSTOM__";
+
+function buildDepartmentOptions(
+  courseDepts: CourseDeptRow[],
+  selectedCollegeId: string,
+  extraExisting?: string | null
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const d of DEFAULT_DEPARTMENTS) {
+    const key = d.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(d);
+    }
+  }
+
+  for (const row of courseDepts) {
+    const colId = row.collegeId ?? row.college?.id ?? "";
+    if (selectedCollegeId && colId && colId !== selectedCollegeId) continue;
+    const trimmed = row.department?.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(trimmed);
+    }
+  }
+
+  if (extraExisting?.trim()) {
+    const key = extraExisting.trim().toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(extraExisting.trim());
+    }
+  }
+
+  return out;
+}
 
 export function UsersClient({
   isSuperAdmin,
@@ -54,6 +118,7 @@ export function UsersClient({
 }) {
   const [items, setItems] = React.useState<UserRow[]>([]);
   const [colleges, setColleges] = React.useState<CollegeOption[]>([]);
+  const [courseDepts, setCourseDepts] = React.useState<CourseDeptRow[]>([]);
   const [roleFilter, setRoleFilter] = React.useState("");
   const [collegeFilter, setCollegeFilter] = React.useState("");
   const [search, setSearch] = React.useState("");
@@ -63,12 +128,34 @@ export function UsersClient({
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
+  // Create User modal state
   const [modalOpen, setModalOpen] = React.useState(false);
+  const [modalKey, setModalKey] = React.useState(0);
   const [submitting, setSubmitting] = React.useState(false);
+  const [emailUnlocked, setEmailUnlocked] = React.useState(false);
+  const [pwdUnlocked, setPwdUnlocked] = React.useState(false);
+  const [showTempPassword, setShowTempPassword] = React.useState(false);
+  const [deptChoice, setDeptChoice] = React.useState("");
+  const [customDept, setCustomDept] = React.useState("");
+
+  // Edit User modal state
+  const [editTarget, setEditTarget] = React.useState<UserRow | null>(null);
+  const [editForm, setEditForm] = React.useState({
+    fullName: "",
+    phone: "",
+    role: "ADMISSION_STAFF" as UserRole,
+  });
+  const [editDeptChoice, setEditDeptChoice] = React.useState("");
+  const [editCustomDept, setEditCustomDept] = React.useState("");
+  const [editSaving, setEditSaving] = React.useState(false);
+
+  // Reset Password modal state
   const [resetTarget, setResetTarget] = React.useState<UserRow | null>(null);
   const [resetPwd, setResetPwd] = React.useState("");
   const [resetConfirm, setResetConfirm] = React.useState("");
+  const [showResetPwd, setShowResetPwd] = React.useState(false);
   const [resetting, setResetting] = React.useState(false);
+
   const assignableRoles = isSuperAdmin ? ALL_ROLES : COLLEGE_ADMIN_MANAGEABLE_ROLES;
   const [form, setForm] = React.useState({
     fullName: "",
@@ -77,9 +164,32 @@ export function UsersClient({
     password: "",
     role: "ADMISSION_STAFF" as UserRole,
     collegeId: "",
-    department: "",
-    agentCode: "",
   });
+
+  const collegesRef = React.useRef<CollegeOption[]>(colleges);
+  React.useEffect(() => {
+    collegesRef.current = colleges;
+  }, [colleges]);
+
+  // Always reset all credential/autofill-guard states cleanly whenever Create modal opens
+  React.useEffect(() => {
+    if (modalOpen) {
+      setEmailUnlocked(false);
+      setPwdUnlocked(false);
+      setShowTempPassword(false);
+      setDeptChoice("");
+      setCustomDept("");
+      setForm({
+        fullName: "",
+        email: "",
+        phone: "",
+        password: "",
+        role: "ADMISSION_STAFF",
+        collegeId: collegesRef.current[0]?.id ?? "",
+      });
+      setModalKey((k) => k + 1);
+    }
+  }, [modalOpen]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -92,7 +202,7 @@ export function UsersClient({
         ...(roleFilter ? { role: roleFilter } : {}),
         ...(collegeFilter ? { collegeId: collegeFilter } : {}),
       });
-      const res = await fetch(`/api/users?${qs}`);
+      const res = await fetch(`/api/users?${qs}`, { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) {
         setError(json.error || "Failed to load users");
@@ -115,22 +225,59 @@ export function UsersClient({
   }, [load]);
 
   React.useEffect(() => {
-    if (!isSuperAdmin) return;
-    fetch("/api/colleges?all=true")
+    if (isSuperAdmin) {
+      fetch("/api/colleges?all=true", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j) => setColleges(j.data ?? []))
+        .catch(() => undefined);
+    }
+    fetch("/api/courses?all=true", { cache: "no-store" })
       .then((r) => r.json())
-      .then((j) => setColleges(j.data ?? []))
+      .then((j) => setCourseDepts((j.data ?? []) as CourseDeptRow[]))
       .catch(() => undefined);
   }, [isSuperAdmin]);
 
+  const createDeptOptions = React.useMemo(
+    () =>
+      buildDepartmentOptions(
+        courseDepts,
+        form.role === "SUPER_ADMIN" || form.role === "AGENT" ? "" : form.collegeId
+      ),
+    [courseDepts, form.role, form.collegeId]
+  );
+
+  const editDeptOptions = React.useMemo(
+    () =>
+      buildDepartmentOptions(
+        courseDepts,
+        editTarget?.college?.id ?? "",
+        editTarget?.department
+      ),
+    [courseDepts, editTarget]
+  );
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    const resolvedDepartment =
+      deptChoice === OTHER_DEPT_VALUE ? customDept.trim() : deptChoice;
+
+    if (deptChoice === OTHER_DEPT_VALUE && !resolvedDepartment) {
+      toast.error("Please enter a custom department name or pick from the list.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...form,
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          password: form.password,
+          role: form.role,
+          department: resolvedDepartment,
           collegeId:
             form.role === "SUPER_ADMIN" || form.role === "AGENT"
               ? null
@@ -150,6 +297,64 @@ export function UsersClient({
       toast.error("Network error");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function openEdit(u: UserRow) {
+    setEditTarget(u);
+    setEditForm({
+      fullName: u.fullName,
+      phone: u.phone ?? "",
+      role: u.role,
+    });
+    const opts = buildDepartmentOptions(courseDepts, u.college?.id ?? "", u.department);
+    if (!u.department) {
+      setEditDeptChoice("");
+      setEditCustomDept("");
+    } else if (opts.includes(u.department)) {
+      setEditDeptChoice(u.department);
+      setEditCustomDept("");
+    } else {
+      setEditDeptChoice(OTHER_DEPT_VALUE);
+      setEditCustomDept(u.department);
+    }
+  }
+
+  async function handleEditSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    const resolvedDepartment =
+      editDeptChoice === OTHER_DEPT_VALUE ? editCustomDept.trim() : editDeptChoice;
+
+    if (editDeptChoice === OTHER_DEPT_VALUE && !resolvedDepartment) {
+      toast.error("Please enter a custom department name or select from the list.");
+      return;
+    }
+
+    setEditSaving(true);
+    try {
+      const res = await fetch(`/api/users/${editTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: editForm.fullName.trim(),
+          phone: editForm.phone.trim(),
+          role: editForm.role,
+          department: resolvedDepartment,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "Could not update user");
+        return;
+      }
+      toast.success(`Updated ${editTarget.fullName}`);
+      setEditTarget(null);
+      load();
+    } catch {
+      toast.error("Network error while updating user");
+    } finally {
+      setEditSaving(false);
     }
   }
 
@@ -195,6 +400,7 @@ export function UsersClient({
       setResetTarget(null);
       setResetPwd("");
       setResetConfirm("");
+      setShowResetPwd(false);
     } catch {
       toast.error("Network error while resetting password");
     } finally {
@@ -216,21 +422,7 @@ export function UsersClient({
           </p>
         </div>
         {canWrite && (
-          <Button
-            onClick={() => {
-              setForm({
-                fullName: "",
-                email: "",
-                phone: "",
-                password: "",
-                role: "ADMISSION_STAFF",
-                collegeId: colleges[0]?.id ?? "",
-                department: "",
-                agentCode: "",
-              });
-              setModalOpen(true);
-            }}
-          >
+          <Button onClick={() => setModalOpen(true)}>
             <Plus className="h-4 w-4" /> Add User
           </Button>
         )}
@@ -299,7 +491,7 @@ export function UsersClient({
               <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
                 <tr>
                   <th className="px-5 py-3 font-medium">User</th>
-                  <th className="px-5 py-3 font-medium">Role</th>
+                  <th className="px-5 py-3 font-medium">Role / Dept</th>
                   <th className="px-5 py-3 font-medium">College Scope</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 font-medium">Last Login</th>
@@ -315,7 +507,7 @@ export function UsersClient({
                       <p className="font-semibold text-slate-900">{u.fullName}</p>
                       <p className="text-xs text-slate-500">{u.email}</p>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-3.5 space-y-1">
                       <span
                         className={cn(
                           "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
@@ -324,6 +516,9 @@ export function UsersClient({
                       >
                         {ROLE_LABELS[u.role]}
                       </span>
+                      {u.department && (
+                        <p className="text-[11px] text-slate-500">{u.department}</p>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-xs text-slate-600">
                       {u.college ? (
@@ -346,10 +541,19 @@ export function UsersClient({
                           <Button
                             variant="outline"
                             size="sm"
+                            onClick={() => openEdit(u)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => {
                               setResetTarget(u);
                               setResetPwd("");
                               setResetConfirm("");
+                              setShowResetPwd(false);
                             }}
                           >
                             <KeyRound className="h-3.5 w-3.5" />
@@ -381,6 +585,7 @@ export function UsersClient({
         />
       </Card>
 
+      {/* Create User Login Modal (Autofill-Hardened + Department Dropdown) */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -388,51 +593,121 @@ export function UsersClient({
         description="Assign a role and college boundary. Passwords are hashed securely."
         size="lg"
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form
+          key={modalKey}
+          onSubmit={handleCreate}
+          autoComplete="off"
+          className="space-y-4"
+        >
+          {/* Decoy inputs capture aggressive browser credential autofill */}
+          <input
+            type="text"
+            name="prevent_autofill_username"
+            autoComplete="username"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="sr-only"
+          />
+          <input
+            type="password"
+            name="prevent_autofill_password"
+            autoComplete="current-password"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="sr-only"
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="usr-name">Full Name *</Label>
+              <Label htmlFor="new_staff_full_name">Full Name *</Label>
               <Input
-                id="usr-name"
+                id="new_staff_full_name"
+                name="new_staff_full_name"
+                autoComplete="off"
+                placeholder="e.g. Ayesha Khan"
                 value={form.fullName}
                 onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                 required
               />
             </div>
+
             <div>
-              <Label htmlFor="usr-email">Email *</Label>
+              <Label htmlFor="new_staff_email">Email *</Label>
               <Input
-                id="usr-email"
+                id="new_staff_email"
+                name="new_staff_email"
                 type="email"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                placeholder="staff@college.edu.in"
+                readOnly={!emailUnlocked}
+                onFocus={() => setEmailUnlocked(true)}
+                onMouseDown={() => setEmailUnlocked(true)}
+                onTouchStart={() => setEmailUnlocked(true)}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 required
+                className={!emailUnlocked ? "bg-white cursor-text" : ""}
               />
             </div>
+
             <div>
-              <Label htmlFor="usr-phone">Phone</Label>
+              <Label htmlFor="new_staff_phone">Phone</Label>
               <Input
-                id="usr-phone"
+                id="new_staff_phone"
+                name="new_staff_phone"
+                autoComplete="off"
+                placeholder="10-digit mobile number"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
             </div>
+
             <div>
-              <Label htmlFor="usr-pwd">Temporary Password *</Label>
-              <Input
-                id="usr-pwd"
-                type="password"
-                minLength={8}
-                placeholder="Min 8 characters"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                required
-              />
+              <Label htmlFor="new_staff_temp_password">Temporary Password *</Label>
+              <div className="relative">
+                <Input
+                  id="new_staff_temp_password"
+                  name="new_staff_temp_password"
+                  type={showTempPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  minLength={8}
+                  placeholder="Min 8 characters"
+                  readOnly={!pwdUnlocked}
+                  onFocus={() => setPwdUnlocked(true)}
+                  onMouseDown={() => setPwdUnlocked(true)}
+                  onTouchStart={() => setPwdUnlocked(true)}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  required
+                  className={cn("pr-10", !pwdUnlocked && "bg-white cursor-text")}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPwdUnlocked(true);
+                    setShowTempPassword((prev) => !prev);
+                  }}
+                  aria-label={showTempPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  {showTempPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
+
             <div>
-              <Label htmlFor="usr-role">Role *</Label>
+              <Label htmlFor="new_staff_role">Role *</Label>
               <Select
-                id="usr-role"
+                id="new_staff_role"
+                name="new_staff_role"
                 value={form.role}
                 onChange={(e) =>
                   setForm({ ...form, role: e.target.value as UserRole })
@@ -445,19 +720,46 @@ export function UsersClient({
                 ))}
               </Select>
             </div>
+
             <div>
-              <Label htmlFor="usr-dept">Department</Label>
-              <Input
-                id="usr-dept"
-                value={form.department}
-                onChange={(e) => setForm({ ...form, department: e.target.value })}
-              />
+              <Label htmlFor="new_staff_department">Department</Label>
+              <Select
+                id="new_staff_department"
+                name="new_staff_department"
+                value={deptChoice}
+                onChange={(e) => {
+                  setDeptChoice(e.target.value);
+                  if (e.target.value !== OTHER_DEPT_VALUE) setCustomDept("");
+                }}
+              >
+                <option value="">Select department...</option>
+                {createDeptOptions.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+                <option value={OTHER_DEPT_VALUE}>Other (Custom)</option>
+              </Select>
+              {deptChoice === OTHER_DEPT_VALUE && (
+                <Input
+                  id="new_staff_custom_department"
+                  name="new_staff_custom_department"
+                  autoComplete="off"
+                  placeholder="Enter custom department name..."
+                  value={customDept}
+                  onChange={(e) => setCustomDept(e.target.value)}
+                  className="mt-2"
+                  required
+                />
+              )}
             </div>
+
             {isSuperAdmin && form.role !== "SUPER_ADMIN" && form.role !== "AGENT" && (
               <div className="sm:col-span-2">
-                <Label htmlFor="usr-col">Assigned College *</Label>
+                <Label htmlFor="new_staff_college">Assigned College *</Label>
                 <Select
-                  id="usr-col"
+                  id="new_staff_college"
+                  name="new_staff_college"
                   value={form.collegeId}
                   onChange={(e) => setForm({ ...form, collegeId: e.target.value })}
                   required
@@ -471,6 +773,7 @@ export function UsersClient({
                 </Select>
               </div>
             )}
+
             {form.role === "AGENT" && (
               <div className="sm:col-span-2">
                 <Label htmlFor="usr-agt">Agent Code</Label>
@@ -495,6 +798,89 @@ export function UsersClient({
         </form>
       </Modal>
 
+      {/* Edit User Modal (Department Dropdown + Role/Profile Updates) */}
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title="Edit User Details"
+        description={editTarget ? `Update profile, role, and department for ${editTarget.email}.` : ""}
+        size="md"
+      >
+        <form onSubmit={handleEditSave} autoComplete="off" className="space-y-4">
+          <div>
+            <Label htmlFor="edit_user_name">Full Name *</Label>
+            <Input
+              id="edit_user_name"
+              value={editForm.fullName}
+              onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="edit_user_phone">Phone</Label>
+            <Input
+              id="edit_user_phone"
+              value={editForm.phone}
+              onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label htmlFor="edit_user_role">Role *</Label>
+            <Select
+              id="edit_user_role"
+              value={editForm.role}
+              onChange={(e) =>
+                setEditForm({ ...editForm, role: e.target.value as UserRole })
+              }
+            >
+              {assignableRoles.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="edit_user_dept">Department</Label>
+            <Select
+              id="edit_user_dept"
+              value={editDeptChoice}
+              onChange={(e) => {
+                setEditDeptChoice(e.target.value);
+                if (e.target.value !== OTHER_DEPT_VALUE) setEditCustomDept("");
+              }}
+            >
+              <option value="">Select department...</option>
+              {editDeptOptions.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+              <option value={OTHER_DEPT_VALUE}>Other (Custom)</option>
+            </Select>
+            {editDeptChoice === OTHER_DEPT_VALUE && (
+              <Input
+                id="edit_user_custom_dept"
+                placeholder="Enter custom department name..."
+                value={editCustomDept}
+                onChange={(e) => setEditCustomDept(e.target.value)}
+                className="mt-2"
+                required
+              />
+            )}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={editSaving}>
+              {editSaving ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Reset Password Modal */}
       <Modal
         open={Boolean(resetTarget)}
         onClose={() => setResetTarget(null)}
@@ -506,24 +892,43 @@ export function UsersClient({
         }
         size="md"
       >
-        <form onSubmit={handleResetPassword} className="space-y-4">
+        <form onSubmit={handleResetPassword} autoComplete="off" className="space-y-4">
           <div>
-            <Label htmlFor="rst-pwd">New Password *</Label>
-            <Input
-              id="rst-pwd"
-              type="password"
-              minLength={8}
-              placeholder="Min 8 characters"
-              value={resetPwd}
-              onChange={(e) => setResetPwd(e.target.value)}
-              required
-            />
+            <Label htmlFor="rst_new_pwd">New Password *</Label>
+            <div className="relative">
+              <Input
+                id="rst_new_pwd"
+                name="rst_new_pwd"
+                type={showResetPwd ? "text" : "password"}
+                autoComplete="new-password"
+                minLength={8}
+                placeholder="Min 8 characters"
+                value={resetPwd}
+                onChange={(e) => setResetPwd(e.target.value)}
+                required
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowResetPwd((prev) => !prev)}
+                aria-label={showResetPwd ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                {showResetPwd ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </div>
           <div>
-            <Label htmlFor="rst-confirm">Confirm New Password *</Label>
+            <Label htmlFor="rst_confirm_pwd">Confirm New Password *</Label>
             <Input
-              id="rst-confirm"
-              type="password"
+              id="rst_confirm_pwd"
+              name="rst_confirm_pwd"
+              type={showResetPwd ? "text" : "password"}
+              autoComplete="new-password"
               minLength={8}
               placeholder="Re-enter new password"
               value={resetConfirm}
