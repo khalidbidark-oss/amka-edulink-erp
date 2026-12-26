@@ -600,8 +600,10 @@ export function PublicSiteClient({
 
             <p className="max-w-2xl text-sm leading-relaxed text-blue-100 sm:text-base">
               AMKA EduLink connects students and parents with recognized colleges across
-              healthcare, nursing, paramedical, management, and degree programs — offering
-              transparent counseling, document verification, and end-to-end admission support.
+              healthcare, B.Sc Nursing, M.Sc Nursing, Paramedical, BPT, MPT, B-Pharmacy,
+              D-Pharmacy, GNM Nursing, PBBSC-Nursing, BAMS, management, and degree programs
+              — offering transparent counseling, document verification, and end-to-end
+              admission support.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
