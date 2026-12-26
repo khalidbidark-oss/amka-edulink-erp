@@ -1,0 +1,72 @@
+import { NextRequest, NextResponse } from "next/server";
+
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/universities",
+  "/colleges",
+  "/sessions",
+  "/courses",
+  "/leads",
+  "/admissions",
+  "/students",
+  "/agents",
+  "/fees",
+  "/accounts",
+  "/attendance",
+  "/id-cards",
+  "/timetable",
+  "/lms",
+  "/exams",
+  "/library",
+  "/payroll",
+  "/hostel-transport",
+  "/whatsapp",
+  "/reports",
+  "/users",
+  "/audit-logs",
+];
+
+export function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const hasSessionCookie = Boolean(req.cookies.get("amka_session")?.value);
+
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  if (isProtected && !hasSessionCookie) {
+    const loginUrl = new URL("/login", req.url);
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    "/dashboard/:path*",
+    "/universities/:path*",
+    "/colleges/:path*",
+    "/sessions/:path*",
+    "/courses/:path*",
+    "/leads/:path*",
+    "/admissions/:path*",
+    "/students/:path*",
+    "/agents/:path*",
+    "/fees/:path*",
+    "/accounts/:path*",
+    "/attendance/:path*",
+    "/id-cards/:path*",
+    "/timetable/:path*",
+    "/lms/:path*",
+    "/exams/:path*",
+    "/library/:path*",
+    "/payroll/:path*",
+    "/hostel-transport/:path*",
+    "/whatsapp/:path*",
+    "/reports/:path*",
+    "/users/:path*",
+    "/audit-logs/:path*",
+  ],
+};

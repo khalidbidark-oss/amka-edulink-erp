@@ -1,0 +1,562 @@
+import type { UserRole } from "@prisma/client";
+
+export type Permission =
+  // Phase 1
+  | "universities:read"
+  | "universities:write"
+  | "colleges:read"
+  | "colleges:write"
+  | "sessions:read"
+  | "sessions:write"
+  | "courses:read"
+  | "courses:write"
+  | "fees_structure:read"
+  | "fees_structure:write"
+  | "users:read"
+  | "users:write"
+  | "audit:read"
+  | "reports:export"
+  // Phase 2
+  | "leads:read"
+  | "leads:write"
+  | "leads:convert"
+  | "admissions:read"
+  | "admissions:write"
+  | "admissions:verify"
+  | "admissions:confirm"
+  | "documents:read"
+  | "documents:upload"
+  | "documents:verify"
+  | "students:read"
+  | "agents:read"
+  | "agents:manage"
+  | "commissions:read"
+  | "commissions:manage"
+  | "commissions:payout"
+  // Phase 3
+  | "fees:read"
+  | "fees:manage"
+  | "fees:pay"
+  | "receipts:read"
+  | "accounts:read"
+  | "accounts:write"
+  // Phase 4
+  | "attendance:read"
+  | "attendance:mark"
+  | "idcards:read"
+  | "idcards:manage"
+  | "timetable:read"
+  | "timetable:write"
+  | "lms:read"
+  | "lms:manage"
+  | "lms:submit"
+  // Phase 5
+  | "exams:read"
+  | "exams:manage"
+  | "exams:marks"
+  | "exams:publish"
+  | "library:read"
+  | "library:manage"
+  // Phase 6
+  | "payroll:read"
+  | "payroll:manage"
+  | "leaves:apply"
+  | "leaves:approve"
+  | "hostel:read"
+  | "hostel:manage"
+  // Phase 7
+  | "whatsapp:read"
+  | "whatsapp:manage";
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  SUPER_ADMIN: "Super Admin",
+  COLLEGE_ADMIN: "College Admin",
+  ADMISSION_STAFF: "Admission Staff",
+  ACCOUNTANT: "Accountant",
+  AGENT: "Agent",
+  TEACHER_STAFF: "Teacher / Staff",
+  LIBRARIAN: "Librarian",
+  HOSTEL_TRANSPORT_MANAGER: "Hostel & Transport Manager",
+  STUDENT: "Student",
+};
+
+export const ROLE_BADGE_COLORS: Record<UserRole, string> = {
+  SUPER_ADMIN: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  COLLEGE_ADMIN: "bg-blue-50 text-blue-700 border-blue-200",
+  ADMISSION_STAFF: "bg-cyan-50 text-cyan-700 border-cyan-200",
+  ACCOUNTANT: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  AGENT: "bg-amber-50 text-amber-700 border-amber-200",
+  TEACHER_STAFF: "bg-violet-50 text-violet-700 border-violet-200",
+  LIBRARIAN: "bg-teal-50 text-teal-700 border-teal-200",
+  HOSTEL_TRANSPORT_MANAGER: "bg-orange-50 text-orange-700 border-orange-200",
+  STUDENT: "bg-slate-100 text-slate-700 border-slate-200",
+};
+
+export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
+  SUPER_ADMIN: [
+    "universities:read",
+    "universities:write",
+    "colleges:read",
+    "colleges:write",
+    "sessions:read",
+    "sessions:write",
+    "courses:read",
+    "courses:write",
+    "fees_structure:read",
+    "fees_structure:write",
+    "users:read",
+    "users:write",
+    "audit:read",
+    "reports:export",
+    "leads:read",
+    "leads:write",
+    "leads:convert",
+    "admissions:read",
+    "admissions:write",
+    "admissions:verify",
+    "admissions:confirm",
+    "documents:read",
+    "documents:upload",
+    "documents:verify",
+    "students:read",
+    "agents:read",
+    "agents:manage",
+    "commissions:read",
+    "commissions:manage",
+    "commissions:payout",
+    "fees:read",
+    "fees:manage",
+    "fees:pay",
+    "receipts:read",
+    "accounts:read",
+    "accounts:write",
+    "attendance:read",
+    "attendance:mark",
+    "idcards:read",
+    "idcards:manage",
+    "timetable:read",
+    "timetable:write",
+    "lms:read",
+    "lms:manage",
+    "exams:read",
+    "exams:manage",
+    "exams:marks",
+    "exams:publish",
+    "library:read",
+    "library:manage",
+    "payroll:read",
+    "payroll:manage",
+    "leaves:apply",
+    "leaves:approve",
+    "hostel:read",
+    "hostel:manage",
+    "whatsapp:read",
+    "whatsapp:manage",
+  ],
+  COLLEGE_ADMIN: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "sessions:write",
+    "courses:read",
+    "courses:write",
+    "fees_structure:read",
+    "fees_structure:write",
+    "users:read",
+    "users:write",
+    "audit:read",
+    "reports:export",
+    "leads:read",
+    "leads:write",
+    "leads:convert",
+    "admissions:read",
+    "admissions:write",
+    "admissions:verify",
+    "admissions:confirm",
+    "documents:read",
+    "documents:upload",
+    "documents:verify",
+    "students:read",
+    "agents:read",
+    "agents:manage",
+    "commissions:read",
+    "commissions:manage",
+    "commissions:payout",
+    "fees:read",
+    "fees:manage",
+    "fees:pay",
+    "receipts:read",
+    "accounts:read",
+    "accounts:write",
+    "attendance:read",
+    "attendance:mark",
+    "idcards:read",
+    "idcards:manage",
+    "timetable:read",
+    "timetable:write",
+    "lms:read",
+    "lms:manage",
+    "exams:read",
+    "exams:manage",
+    "exams:marks",
+    "exams:publish",
+    "library:read",
+    "library:manage",
+    "payroll:read",
+    "payroll:manage",
+    "leaves:apply",
+    "leaves:approve",
+    "hostel:read",
+    "hostel:manage",
+    "whatsapp:read",
+    "whatsapp:manage",
+  ],
+  ADMISSION_STAFF: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "courses:read",
+    "fees_structure:read",
+    "reports:export",
+    "leads:read",
+    "leads:write",
+    "leads:convert",
+    "admissions:read",
+    "admissions:write",
+    "admissions:verify",
+    "admissions:confirm",
+    "documents:read",
+    "documents:upload",
+    "documents:verify",
+    "students:read",
+    "agents:read",
+    "idcards:read",
+    "idcards:manage",
+    "whatsapp:read",
+  ],
+  ACCOUNTANT: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "courses:read",
+    "fees_structure:read",
+    "fees_structure:write",
+    "reports:export",
+    "admissions:read",
+    "students:read",
+    "agents:read",
+    "commissions:read",
+    "commissions:payout",
+    "fees:read",
+    "fees:manage",
+    "receipts:read",
+    "accounts:read",
+    "accounts:write",
+    "payroll:read",
+    "payroll:manage",
+    "hostel:read",
+    "whatsapp:read",
+  ],
+  AGENT: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "courses:read",
+    "fees_structure:read",
+    "leads:read",
+    "leads:write",
+    "leads:convert",
+    "admissions:read",
+    "admissions:write",
+    "documents:read",
+    "documents:upload",
+    "students:read",
+    "commissions:read",
+  ],
+  TEACHER_STAFF: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "courses:read",
+    "students:read",
+    "attendance:read",
+    "attendance:mark",
+    "idcards:read",
+    "timetable:read",
+    "lms:read",
+    "lms:manage",
+    "exams:read",
+    "exams:marks",
+    "library:read",
+    "payroll:read",
+    "leaves:apply",
+  ],
+  LIBRARIAN: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "courses:read",
+    "reports:export",
+    "library:read",
+    "library:manage",
+    "payroll:read",
+    "leaves:apply",
+  ],
+  HOSTEL_TRANSPORT_MANAGER: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "courses:read",
+    "students:read",
+    "payroll:read",
+    "leaves:apply",
+    "hostel:read",
+    "hostel:manage",
+  ],
+  STUDENT: [
+    "universities:read",
+    "colleges:read",
+    "sessions:read",
+    "courses:read",
+    "fees_structure:read",
+    "admissions:read",
+    "admissions:write",
+    "documents:read",
+    "documents:upload",
+    "students:read",
+    "fees:read",
+    "fees:pay",
+    "receipts:read",
+    "attendance:read",
+    "idcards:read",
+    "timetable:read",
+    "lms:read",
+    "lms:submit",
+    "exams:read",
+    "library:read",
+    "hostel:read",
+  ],
+};
+
+export const COLLEGE_ADMIN_MANAGEABLE_ROLES: UserRole[] = [
+  "ADMISSION_STAFF",
+  "ACCOUNTANT",
+  "AGENT",
+  "TEACHER_STAFF",
+  "LIBRARIAN",
+  "HOSTEL_TRANSPORT_MANAGER",
+  "STUDENT",
+];
+
+export function hasPermission(role: UserRole, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
+
+export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolean {
+  if (actorRole === "SUPER_ADMIN") return true;
+  if (actorRole === "COLLEGE_ADMIN") {
+    return COLLEGE_ADMIN_MANAGEABLE_ROLES.includes(targetRole);
+  }
+  return false;
+}
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: string;
+  roles: UserRole[];
+  group: "core" | "admissions" | "finance" | "academics" | "operations";
+}
+
+export const SIDEBAR_NAV: NavItem[] = [
+  {
+    label: "Dashboard",
+    href: "/dashboard",
+    icon: "LayoutDashboard",
+    group: "core",
+    roles: [
+      "SUPER_ADMIN",
+      "COLLEGE_ADMIN",
+      "ADMISSION_STAFF",
+      "ACCOUNTANT",
+      "AGENT",
+      "TEACHER_STAFF",
+      "LIBRARIAN",
+      "HOSTEL_TRANSPORT_MANAGER",
+      "STUDENT",
+    ],
+  },
+  {
+    label: "Universities",
+    href: "/universities",
+    icon: "Landmark",
+    group: "core",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
+  },
+  {
+    label: "Colleges",
+    href: "/colleges",
+    icon: "Building2",
+    group: "core",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
+  },
+  {
+    label: "Academic Sessions",
+    href: "/sessions",
+    icon: "CalendarRange",
+    group: "core",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
+  },
+  {
+    label: "Courses & Fees",
+    href: "/courses",
+    icon: "GraduationCap",
+    group: "core",
+    roles: [
+      "SUPER_ADMIN",
+      "COLLEGE_ADMIN",
+      "ADMISSION_STAFF",
+      "ACCOUNTANT",
+      "AGENT",
+      "TEACHER_STAFF",
+      "STUDENT",
+    ],
+  },
+  {
+    label: "Lead CRM",
+    href: "/leads",
+    icon: "UserPlus",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "AGENT"],
+  },
+  {
+    label: "Online Admissions",
+    href: "/admissions",
+    icon: "FileCheck2",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "AGENT", "STUDENT"],
+  },
+  {
+    label: "Students",
+    href: "/students",
+    icon: "ContactRound",
+    group: "admissions",
+    roles: [
+      "SUPER_ADMIN",
+      "COLLEGE_ADMIN",
+      "ADMISSION_STAFF",
+      "ACCOUNTANT",
+      "AGENT",
+      "TEACHER_STAFF",
+      "HOSTEL_TRANSPORT_MANAGER",
+      "STUDENT",
+    ],
+  },
+  {
+    label: "Agents & Commissions",
+    href: "/agents",
+    icon: "Handshake",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "AGENT"],
+  },
+  {
+    label: "Fees & Payments",
+    href: "/fees",
+    icon: "IndianRupee",
+    group: "finance",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "STUDENT"],
+  },
+  {
+    label: "Accounts & Ledgers",
+    href: "/accounts",
+    icon: "BookOpenCheck",
+    group: "finance",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
+  },
+  {
+    label: "Attendance",
+    href: "/attendance",
+    icon: "ClipboardCheck",
+    group: "academics",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
+  },
+  {
+    label: "ID Cards",
+    href: "/id-cards",
+    icon: "IdCard",
+    group: "academics",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "TEACHER_STAFF", "STUDENT"],
+  },
+  {
+    label: "Timetable",
+    href: "/timetable",
+    icon: "CalendarClock",
+    group: "academics",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
+  },
+  {
+    label: "LMS & Assignments",
+    href: "/lms",
+    icon: "BookOpen",
+    group: "academics",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
+  },
+  {
+    label: "Exams & Results",
+    href: "/exams",
+    icon: "Award",
+    group: "academics",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
+  },
+  {
+    label: "Library",
+    href: "/library",
+    icon: "Library",
+    group: "academics",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "LIBRARIAN", "TEACHER_STAFF", "STUDENT"],
+  },
+  {
+    label: "Payroll & Leave",
+    href: "/payroll",
+    icon: "BadgeIndianRupee",
+    group: "operations",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "TEACHER_STAFF", "LIBRARIAN", "HOSTEL_TRANSPORT_MANAGER"],
+  },
+  {
+    label: "Hostel & Transport",
+    href: "/hostel-transport",
+    icon: "Bus",
+    group: "operations",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "HOSTEL_TRANSPORT_MANAGER", "ACCOUNTANT", "STUDENT"],
+  },
+  {
+    label: "WhatsApp Alerts",
+    href: "/whatsapp",
+    icon: "MessageCircle",
+    group: "operations",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
+  },
+  {
+    label: "Reports & Exports",
+    href: "/reports",
+    icon: "BarChart3",
+    group: "operations",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "LIBRARIAN"],
+  },
+  {
+    label: "Users & Roles",
+    href: "/users",
+    icon: "Users",
+    group: "core",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
+  },
+  {
+    label: "Audit Logs",
+    href: "/audit-logs",
+    icon: "ShieldCheck",
+    group: "core",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
+  },
+];
+
+export const UPCOMING_PHASE_MODULES: Array<{ label: string; phase: number; roles: UserRole[] }> = [];

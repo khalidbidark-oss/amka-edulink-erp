@@ -1,0 +1,290 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Award,
+  BadgeIndianRupee,
+  BarChart3,
+  BookOpen,
+  BookOpenCheck,
+  Building2,
+  Bus,
+  CalendarClock,
+  CalendarRange,
+  ClipboardCheck,
+  ContactRound,
+  FileCheck2,
+  GraduationCap,
+  Handshake,
+  IdCard,
+  IndianRupee,
+  Landmark,
+  LayoutDashboard,
+  Library,
+  Lock,
+  LogOut,
+  Menu,
+  MessageCircle,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { cn, getInitials } from "@/lib/utils";
+import {
+  ROLE_BADGE_COLORS,
+  ROLE_LABELS,
+  SIDEBAR_NAV,
+  UPCOMING_PHASE_MODULES,
+} from "@/lib/rbac";
+import type { AuthContext } from "@/lib/tenant";
+
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  LayoutDashboard,
+  Landmark,
+  Building2,
+  CalendarRange,
+  GraduationCap,
+  UserPlus,
+  FileCheck2,
+  ContactRound,
+  Handshake,
+  IndianRupee,
+  BookOpenCheck,
+  ClipboardCheck,
+  IdCard,
+  CalendarClock,
+  BookOpen,
+  Award,
+  Library,
+  BadgeIndianRupee,
+  Bus,
+  MessageCircle,
+  BarChart3,
+  Users,
+  ShieldCheck,
+};
+
+export function AppShell({
+  user,
+  children,
+}: {
+  user: AuthContext;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [loggingOut, setLoggingOut] = React.useState(false);
+
+  const visibleNav = SIDEBAR_NAV.filter((item) => item.roles.includes(user.role));
+  const upcomingForRole = UPCOMING_PHASE_MODULES.filter((item) =>
+    item.roles.includes(user.role)
+  );
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      toast.success("Signed out safely");
+      router.push("/login");
+      router.refresh();
+    } catch {
+      toast.error("Failed to sign out");
+      setLoggingOut(false);
+    }
+  }
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-white border-r border-slate-200">
+      {/* Brand */}
+      <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 text-white font-bold shadow-xs">
+            A
+          </div>
+          <div>
+            <p className="text-sm font-bold tracking-tight text-slate-900">
+              Amka EduLink
+            </p>
+            <p className="text-[11px] font-medium text-slate-500">
+              Multi-College ERP
+            </p>
+          </div>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden"
+          aria-label="Close navigation"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Tenant Context Banner */}
+      <div className="px-4 pt-4">
+        <div className="rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-700">
+            Data Scope
+          </p>
+          <p className="mt-0.5 text-xs font-semibold text-slate-900 truncate">
+            {user.role === "SUPER_ADMIN"
+              ? "All Affiliated Colleges"
+              : user.collegeName ?? "Unassigned College"}
+          </p>
+          {user.collegeCode && (
+            <p className="text-[11px] text-slate-500">Code: {user.collegeCode}</p>
+          )}
+        </div>
+      </div>
+
+      {/* Active Phase 1 Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          All ERP Modules
+        </p>
+        {visibleNav.map((item) => {
+          const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+          const isActive =
+            pathname === item.href ||
+            (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMobileOpen(false)}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                isActive
+                  ? "bg-blue-700 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+
+        {upcomingForRole.length > 0 && (
+          <div className="pt-5">
+            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Upcoming Phases
+            </p>
+            <div className="space-y-0.5">
+              {upcomingForRole.map((mod) => (
+                <div
+                  key={mod.label}
+                  className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs text-slate-400"
+                  title={`Scheduled for Phase ${mod.phase}`}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{mod.label}</span>
+                  </span>
+                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                    P{mod.phase}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </nav>
+
+      {/* User Profile Footer */}
+      <div className="border-t border-slate-100 p-3">
+        <div className="flex items-center gap-3 rounded-lg p-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+            {getInitials(user.fullName)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900">
+              {user.fullName}
+            </p>
+            <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-red-50 hover:border-red-200 hover:text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          {loggingOut ? "Signing out..." : "Sign Out"}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-slate-50">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-64">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div className="relative z-50 w-72 max-w-[85vw]">{sidebarContent}</div>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex flex-1 flex-col lg:pl-64 min-w-0">
+        {/* Topbar */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 sm:px-6 backdrop-blur-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-slate-900">
+                {user.role === "SUPER_ADMIN"
+                  ? "Amka Consultancy HQ"
+                  : user.collegeName ?? "Amka EduLink"}
+              </p>
+              <p className="hidden sm:block text-xs text-slate-500">
+                All 7 Phases Live — Complete Multi-College ERP Platform
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium",
+                ROLE_BADGE_COLORS[user.role]
+              )}
+            >
+              {ROLE_LABELS[user.role]}
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
