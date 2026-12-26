@@ -163,6 +163,9 @@ export async function requireAuth(): Promise<AuthContext> {
 
 export async function requirePermission(permission: Permission): Promise<AuthContext> {
   const ctx = await requireAuth();
+  if (String(ctx.role ?? "").trim().toUpperCase() === "SUPER_ADMIN") {
+    return ctx;
+  }
   if (!hasPermission(ctx.role, permission)) {
     throw new TenantAccessError(
       `Forbidden: role '${ctx.role}' lacks permission '${permission}'`,

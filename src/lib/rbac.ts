@@ -14,6 +14,12 @@ export type Permission =
   | "fees_structure:write"
   | "users:read"
   | "users:write"
+  | "users:create"
+  | "users:update"
+  | "users:delete"
+  | "users:manage"
+  | "users:reveal_password"
+  | "users:reset_password"
   | "audit:read"
   | "reports:export"
   // Phase 2
@@ -108,6 +114,14 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "courses:write",
     "fees_structure:read",
     "fees_structure:write",
+    "users:read",
+    "users:write",
+    "users:create",
+    "users:update",
+    "users:delete",
+    "users:manage",
+    "users:reveal_password",
+    "users:reset_password",
     "audit:read",
     "reports:export",
     "leads:read",
@@ -361,13 +375,16 @@ export const COLLEGE_ADMIN_MANAGEABLE_ROLES: UserRole[] = [
   "STUDENT",
 ];
 
-export function hasPermission(role: UserRole, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+export function hasPermission(role: UserRole | string, permission: Permission | string): boolean {
+  const normalized = String(role ?? "").trim().toUpperCase();
+  if (normalized === "SUPER_ADMIN") return true;
+  return ROLE_PERMISSIONS[normalized as UserRole]?.includes(permission as Permission) ?? false;
 }
 
-export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolean {
-  if (actorRole === "SUPER_ADMIN") return true;
-  if (actorRole === "COLLEGE_ADMIN") {
+export function canAssignRole(actorRole: UserRole | string, targetRole: UserRole): boolean {
+  const normalized = String(actorRole ?? "").trim().toUpperCase();
+  if (normalized === "SUPER_ADMIN") return true;
+  if (normalized === "COLLEGE_ADMIN") {
     return COLLEGE_ADMIN_MANAGEABLE_ROLES.includes(targetRole);
   }
   return false;
