@@ -20,6 +20,7 @@ import {
   Handshake,
   IdCard,
   IndianRupee,
+  KeyRound,
   Landmark,
   LayoutDashboard,
   Library,
@@ -33,6 +34,9 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/inputs";
+import { Modal } from "@/components/ui/modal";
 import { cn, getInitials } from "@/lib/utils";
 import {
   ROLE_BADGE_COLORS,
@@ -79,6 +83,41 @@ export function AppShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const [pwdModalOpen, setPwdModalOpen] = React.useState(false);
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [changingPwd, setChangingPwd] = React.useState(false);
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "Could not update password");
+        return;
+      }
+      toast.success("Password updated successfully!");
+      setPwdModalOpen(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch {
+      toast.error("Network error while changing password");
+    } finally {
+      setChangingPwd(false);
+    }
+  }
 
   const visibleNav = SIDEBAR_NAV.filter((item) => item.roles.includes(user.role));
   const upcomingForRole = UPCOMING_PHASE_MODULES.filter((item) =>
@@ -211,6 +250,19 @@ export function AppShell({
         </div>
         <button
           type="button"
+          onClick={() => {
+            setCurrentPassword("");
+            setNewPassword("");
+            setConfirmPassword("");
+            setPwdModalOpen(true);
+          }}
+          className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors cursor-pointer"
+        >
+          <KeyRound className="h-3.5 w-3.5" />
+          Change Password
+        </button>
+        <button
+          type="button"
           onClick={handleLogout}
           disabled={loggingOut}
           className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-red-50 hover:border-red-200 hover:text-red-700 transition-colors cursor-pointer disabled:opacity-50"
@@ -285,6 +337,66 @@ export function AppShell({
           {children}
         </main>
       </div>
+
+      <Modal
+        open={pwdModalOpen}
+        onClose={() => setPwdModalOpen(false)}
+        title="Change My Password"
+        description="Update your account password (min 8 chars, 1 uppercase letter, 1 number)."
+        size="md"
+      >
+        <form onSubmit={handleChangePassword} className="space-y-4">
+          <div>
+            <Label htmlFor="cp-current">Current Password *</Label>
+            <Input
+              id="cp-current"
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+            />
+          </div>
+          <div>
+            <Label htmlFor="cp-new">New Password *</Label>
+            <Input
+              id="cp-new"
+              type="password"
+              minLength={8}
+              placeholder="Min 8 chars, 1 uppercase, 1 number"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+              autoComplete="new-password"
+            />
+          </div>
+          <div>
+            <Label htmlFor="cp-confirm">Confirm New Password *</Label>
+            <Input
+              id="cp-confirm"
+              type="password"
+              minLength={8}
+              placeholder="Re-enter new password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPwdModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={changingPwd}>
+              {changingPwd ? "Updating..." : "Update Password"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

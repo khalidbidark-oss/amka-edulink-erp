@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Search, Power } from "lucide-react";
+import { KeyRound, Plus, Search, Power } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -65,6 +65,10 @@ export function UsersClient({
 
   const [modalOpen, setModalOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
+  const [resetTarget, setResetTarget] = React.useState<UserRow | null>(null);
+  const [resetPwd, setResetPwd] = React.useState("");
+  const [resetConfirm, setResetConfirm] = React.useState("");
+  const [resetting, setResetting] = React.useState(false);
   const assignableRoles = isSuperAdmin ? ALL_ROLES : COLLEGE_ADMIN_MANAGEABLE_ROLES;
   const [form, setForm] = React.useState({
     fullName: "",
@@ -159,6 +163,40 @@ export function UsersClient({
     }
     toast.success(u.isActive ? "User deactivated & sessions revoked" : "User reactivated");
     load();
+  }
+
+  async function handleResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (resetPwd.length < 8) {
+      toast.error("Password must be at least 8 characters.");
+      return;
+    }
+    if (resetPwd !== resetConfirm) {
+      toast.error("Passwords do not match.");
+      return;
+    }
+    setResetting(true);
+    try {
+      const res = await fetch(`/api/users/${resetTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: resetPwd }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "Could not reset password");
+        return;
+      }
+      toast.success(`Password updated for ${resetTarget.email}. Old sessions revoked.`);
+      setResetTarget(null);
+      setResetPwd("");
+      setResetConfirm("");
+    } catch {
+      toast.error("Network error while resetting password");
+    } finally {
+      setResetting(false);
+    }
   }
 
   return (
@@ -301,14 +339,28 @@ export function UsersClient({
                     </td>
                     {canWrite && (
                       <td className="px-5 py-3.5 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => toggleStatus(u)}
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                          {u.isActive ? "Disable" : "Enable"}
-                        </Button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setResetTarget(u);
+                              setResetPwd("");
+                              setResetConfirm("");
+                            }}
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Reset Password
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => toggleStatus(u)}
+                          >
+                            <Power className="h-3.5 w-3.5" />
+                            {u.isActive ? "Disable" : "Enable"}
+                          </Button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -436,6 +488,53 @@ export function UsersClient({
             </Button>
             <Button type="submit" disabled={submitting}>
               {submitting ? "Creating..." : "Create User"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(resetTarget)}
+        onClose={() => setResetTarget(null)}
+        title="Reset User Password"
+        description={
+          resetTarget
+            ? `Set a new password for ${resetTarget.fullName} (${resetTarget.email}). All existing sessions for this user will be signed out.`
+            : ""
+        }
+        size="md"
+      >
+        <form onSubmit={handleResetPassword} className="space-y-4">
+          <div>
+            <Label htmlFor="rst-pwd">New Password *</Label>
+            <Input
+              id="rst-pwd"
+              type="password"
+              minLength={8}
+              placeholder="Min 8 characters"
+              value={resetPwd}
+              onChange={(e) => setResetPwd(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="rst-confirm">Confirm New Password *</Label>
+            <Input
+              id="rst-confirm"
+              type="password"
+              minLength={8}
+              placeholder="Re-enter new password"
+              value={resetConfirm}
+              onChange={(e) => setResetConfirm(e.target.value)}
+              required
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setResetTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={resetting}>
+              {resetting ? "Updating..." : "Update Password"}
             </Button>
           </div>
         </form>
