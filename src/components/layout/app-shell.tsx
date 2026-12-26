@@ -98,7 +98,7 @@ export function AppShell({
     setPendingApprovals(initialPendingApprovals);
   }, [initialPendingApprovals]);
 
-  React.useEffect(() => {
+  const refreshPendingCount = React.useCallback(() => {
     if (!["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"].includes(user.role)) return;
     fetch("/api/approvals?status=PENDING", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -108,7 +108,17 @@ export function AppShell({
         }
       })
       .catch(() => undefined);
-  }, [pathname, user.role]);
+  }, [user.role]);
+
+  React.useEffect(() => {
+    refreshPendingCount();
+  }, [pathname, refreshPendingCount]);
+
+  React.useEffect(() => {
+    const handler = () => refreshPendingCount();
+    window.addEventListener("amka:approvals-updated", handler);
+    return () => window.removeEventListener("amka:approvals-updated", handler);
+  }, [refreshPendingCount]);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [pwdModalOpen, setPwdModalOpen] = React.useState(false);
   const [currentPassword, setCurrentPassword] = React.useState("");

@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -106,6 +107,7 @@ function generateStrongTempPassword(): string {
 }
 
 export function ApprovalsClient({
+  role,
   isSuperAdmin,
   canApproveAgents,
   colleges,
@@ -119,6 +121,8 @@ export function ApprovalsClient({
   courses: Array<{ id: string; name: string; code: string; level: string; collegeId: string }>;
   sessions: Array<{ id: string; label: string; collegeId: string; isCurrent: boolean }>;
 }) {
+  const strictSuperAdmin =
+    isSuperAdmin && String(role ?? "").trim().toUpperCase() === "SUPER_ADMIN";
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") === "agents" ? "agents" : "students";
   const initialStatus = ["PENDING", "APPROVED", "REJECTED", "ALL"].includes(
@@ -156,6 +160,13 @@ export function ApprovalsClient({
   const [viewAgent, setViewAgent] = React.useState<AgentRegRow | null>(null);
   const [approveAgent, setApproveAgent] = React.useState<AgentRegRow | null>(null);
   const [rejectAgent, setRejectAgent] = React.useState<AgentRegRow | null>(null);
+
+  // Single & Bulk Delete states (SUPER_ADMIN only)
+  const [deleteStudent, setDeleteStudent] = React.useState<StudentRegRow | null>(null);
+  const [deleteAgent, setDeleteAgent] = React.useState<AgentRegRow | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false);
+  const [selectedStudentIds, setSelectedStudentIds] = React.useState<string[]>([]);
+  const [selectedAgentIds, setSelectedAgentIds] = React.useState<string[]>([]);
 
   // Action states
   const [submitting, setSubmitting] = React.useState(false);
@@ -205,6 +216,9 @@ export function ApprovalsClient({
       setStudents(json.students ?? []);
       setAgents(json.agents ?? []);
       setSummary(json.summary ?? summary);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("amka:approvals-updated"));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error.");
     } finally {
@@ -212,6 +226,11 @@ export function ApprovalsClient({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, eligibilityFilter, search, fromDate, toDate]);
+
+  React.useEffect(() => {
+    setSelectedStudentIds([]);
+    setSelectedAgentIds([]);
+  }, [tab, statusFilter, eligibilityFilter, fromDate, toDate]);
 
   React.useEffect(() => {
     const t = setTimeout(loadData, 180);
@@ -390,6 +409,105 @@ export function ApprovalsClient({
     }
   }
 
+  async function confirmDeleteStudent() {
+    if (!deleteStudent) return;
+    setActionError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/approvals/students/${deleteStudent.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = json.error || "Could not delete student registration.";
+        setActionError(msg);
+        toast.error(msg);
+        return;
+      }
+      toast.success(json.message || "Student registration deleted.");
+      setSelectedStudentIds((prev) => prev.filter((id) => id !== deleteStudent.id));
+      setDeleteStudent(null);
+      await loadData();
+    } catch {
+      setActionError("Network error while deleting registration.");
+      toast.error("Network error while deleting registration.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function confirmDeleteAgent() {
+    if (!deleteAgent) return;
+    setActionError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/approvals/agents/${deleteAgent.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = json.error || "Could not delete agent registration.";
+        setActionError(msg);
+        toast.error(msg);
+        return;
+      }
+      toast.success(json.message || "Agent registration deleted.");
+      setSelectedAgentIds((prev) => prev.filter((id) => id !== deleteAgent.id));
+      setDeleteAgent(null);
+      await loadData();
+    } catch {
+      setActionError("Network error while deleting agent registration.");
+      toast.error("Network error while deleting agent registration.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function confirmBulkDelete() {
+    const ids = tab === "students" ? selectedStudentIds : selectedAgentIds;
+    if (ids.length === 0) return;
+    setActionError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/approvals/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: tab, ids }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = json.error || "Bulk delete failed.";
+        setActionError(msg);
+        toast.error(msg);
+        return;
+      }
+      toast.success(json.message || `Deleted ${ids.length} registration(s).`);
+      if (tab === "students") setSelectedStudentIds([]);
+      else setSelectedAgentIds([]);
+      setBulkDeleteOpen(false);
+      await loadData();
+    } catch {
+      setActionError("Network error during bulk delete.");
+      toast.error("Network error during bulk delete.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const activeSelectedIds = tab === "students" ? selectedStudentIds : selectedAgentIds;
+  const allStudentsSelected =
+    students.length > 0 && students.every((s) => selectedStudentIds.includes(s.id));
+  const allAgentsSelected =
+    agents.length > 0 && agents.every((a) => selectedAgentIds.includes(a.id));
+  const selectedApprovedCount =
+    tab === "students"
+      ? students.filter(
+          (s) => selectedStudentIds.includes(s.id) && s.approvalStatus === "APPROVED"
+        ).length
+      : agents.filter(
+          (a) => selectedAgentIds.includes(a.id) && a.status === "APPROVED"
+        ).length;
+
   const colCourses = courses.filter((c) => c.collegeId === admCollegeId);
   const colSessions = sessions.filter((s) => s.collegeId === admCollegeId);
 
@@ -542,6 +660,19 @@ export function ApprovalsClient({
           <span className="text-xs text-slate-400">to</span>
           <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-36" />
         </div>
+
+        {strictSuperAdmin && activeSelectedIds.length > 0 && (
+          <Button
+            size="sm"
+            className="bg-red-600 hover:bg-red-700 text-white shrink-0"
+            onClick={() => {
+              setActionError(null);
+              setBulkDeleteOpen(true);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Delete Selected ({activeSelectedIds.length})
+          </Button>
+        )}
       </div>
 
       {/* TAB 1: Student Registrations */}
@@ -559,6 +690,21 @@ export function ApprovalsClient({
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
                   <tr>
+                    {strictSuperAdmin && (
+                      <th className="px-3 py-3 w-10">
+                        <input
+                          type="checkbox"
+                          checked={allStudentsSelected}
+                          onChange={(e) =>
+                            setSelectedStudentIds(
+                              e.target.checked ? students.map((s) => s.id) : []
+                            )
+                          }
+                          aria-label="Select all student registrations"
+                          className="h-4 w-4 rounded cursor-pointer"
+                        />
+                      </th>
+                    )}
                     <th className="px-4 py-3 font-medium">Ref ID</th>
                     <th className="px-4 py-3 font-medium">Student &amp; Phone</th>
                     <th className="px-4 py-3 font-medium">Preferred Course</th>
@@ -573,6 +719,23 @@ export function ApprovalsClient({
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {students.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-50/70">
+                      {strictSuperAdmin && (
+                        <td className="px-3 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedStudentIds.includes(s.id)}
+                            onChange={(e) =>
+                              setSelectedStudentIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, s.id]
+                                  : prev.filter((id) => id !== s.id)
+                              )
+                            }
+                            aria-label={`Select ${s.referenceNo}`}
+                            className="h-4 w-4 rounded cursor-pointer"
+                          />
+                        </td>
+                      )}
                       <td className="px-4 py-3 font-mono font-bold text-blue-900 whitespace-nowrap">
                         {s.referenceNo}
                       </td>
@@ -659,6 +822,20 @@ export function ApprovalsClient({
                               Reject
                             </Button>
                           )}
+                          {strictSuperAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-red-700 border-red-200 hover:bg-red-50"
+                              onClick={() => {
+                                setActionError(null);
+                                setDeleteStudent(s);
+                              }}
+                              title="Delete Student Registration (Super Admin)"
+                            >
+                              <Trash2 className="h-3 w-3" /> Delete
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -685,6 +862,21 @@ export function ApprovalsClient({
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
                   <tr>
+                    {strictSuperAdmin && (
+                      <th className="px-3 py-3 w-10">
+                        <input
+                          type="checkbox"
+                          checked={allAgentsSelected}
+                          onChange={(e) =>
+                            setSelectedAgentIds(
+                              e.target.checked ? agents.map((a) => a.id) : []
+                            )
+                          }
+                          aria-label="Select all agent registrations"
+                          className="h-4 w-4 rounded cursor-pointer"
+                        />
+                      </th>
+                    )}
                     <th className="px-4 py-3 font-medium">Ref ID</th>
                     <th className="px-4 py-3 font-medium">Agent &amp; Agency</th>
                     <th className="px-4 py-3 font-medium">Phone / Email</th>
@@ -698,6 +890,23 @@ export function ApprovalsClient({
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {agents.map((a) => (
                     <tr key={a.id} className="hover:bg-slate-50/70">
+                      {strictSuperAdmin && (
+                        <td className="px-3 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedAgentIds.includes(a.id)}
+                            onChange={(e) =>
+                              setSelectedAgentIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, a.id]
+                                  : prev.filter((id) => id !== a.id)
+                              )
+                            }
+                            aria-label={`Select ${a.referenceNo}`}
+                            className="h-4 w-4 rounded cursor-pointer"
+                          />
+                        </td>
+                      )}
                       <td className="px-4 py-3 font-mono font-bold text-emerald-800 whitespace-nowrap">
                         {a.referenceNo}
                       </td>
@@ -762,6 +971,20 @@ export function ApprovalsClient({
                               }}
                             >
                               Reject
+                            </Button>
+                          )}
+                          {strictSuperAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-red-700 border-red-200 hover:bg-red-50"
+                              onClick={() => {
+                                setActionError(null);
+                                setDeleteAgent(a);
+                              }}
+                              title="Delete Agent Registration (Super Admin)"
+                            >
+                              <Trash2 className="h-3 w-3" /> Delete
                             </Button>
                           )}
                         </div>
@@ -1129,6 +1352,159 @@ export function ApprovalsClient({
           </div>
         </form>
       </Modal>
+
+      {/* SUPER ADMIN SINGLE DELETE STUDENT MODAL */}
+      {strictSuperAdmin && (
+        <Modal
+          open={Boolean(deleteStudent)}
+          onClose={() => !submitting && setDeleteStudent(null)}
+          title="Delete Student Registration"
+          description="Permanently removes this website registration inquiry and logs a snapshot in Audit Logs."
+        >
+          {deleteStudent && (
+            <div className="space-y-4 text-xs">
+              {actionError && (
+                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{actionError}</span>
+                </div>
+              )}
+              <div className="rounded-xl border border-red-200 bg-red-50/80 p-3.5 space-y-1 text-red-950">
+                <p className="font-bold text-red-800 uppercase text-[11px]">Confirm Permanent Deletion</p>
+                <p><strong>Ref ID:</strong> <span className="font-mono font-semibold">{deleteStudent.referenceNo}</span></p>
+                <p><strong>Student Name:</strong> {deleteStudent.fullName}</p>
+                <p><strong>Phone:</strong> {deleteStudent.phone}</p>
+                <p><strong>Status:</strong> {deleteStudent.approvalStatus}</p>
+              </div>
+              {deleteStudent.approvalStatus === "APPROVED" && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                  <strong>Note:</strong> Deleting this registration inquiry will{" "}
+                  <strong>only remove the inquiry entry</strong> and keep the enrolled Student
+                  record in <code>/students</code> intact.
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setDeleteStudent(null)} disabled={submitting}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={submitting}
+                  onClick={confirmDeleteStudent}
+                  className="bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {submitting ? (
+                    <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Deleting...</>
+                  ) : (
+                    <><Trash2 className="h-3.5 w-3.5" /> Delete Registration</>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {/* SUPER ADMIN SINGLE DELETE AGENT MODAL */}
+      {strictSuperAdmin && (
+        <Modal
+          open={Boolean(deleteAgent)}
+          onClose={() => !submitting && setDeleteAgent(null)}
+          title="Delete Agent Registration"
+          description="Permanently removes this agent partner enquiry and logs a snapshot in Audit Logs."
+        >
+          {deleteAgent && (
+            <div className="space-y-4 text-xs">
+              {actionError && (
+                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{actionError}</span>
+                </div>
+              )}
+              <div className="rounded-xl border border-red-200 bg-red-50/80 p-3.5 space-y-1 text-red-950">
+                <p className="font-bold text-red-800 uppercase text-[11px]">Confirm Permanent Deletion</p>
+                <p><strong>Ref ID:</strong> <span className="font-mono font-semibold">{deleteAgent.referenceNo}</span></p>
+                <p><strong>Agent Name:</strong> {deleteAgent.fullName} ({deleteAgent.agencyName})</p>
+                <p><strong>Phone:</strong> {deleteAgent.phone}</p>
+                <p><strong>Status:</strong> {deleteAgent.status}</p>
+              </div>
+              {deleteAgent.status === "APPROVED" && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                  <strong>Note:</strong> Deleting this registration inquiry will{" "}
+                  <strong>only remove the inquiry entry</strong> and keep the active Agent login
+                  in <code>/agents</code> intact.
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setDeleteAgent(null)} disabled={submitting}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={submitting}
+                  onClick={confirmDeleteAgent}
+                  className="bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {submitting ? (
+                    <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Deleting...</>
+                  ) : (
+                    <><Trash2 className="h-3.5 w-3.5" /> Delete Registration</>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {/* SUPER ADMIN BULK DELETE MODAL */}
+      {strictSuperAdmin && (
+        <Modal
+          open={bulkDeleteOpen}
+          onClose={() => !submitting && setBulkDeleteOpen(false)}
+          title={`Delete Selected ${tab === "students" ? "Student" : "Agent"} Registrations`}
+          description="Removes all selected unwanted/test entries in one atomic transaction and records them in Audit Logs."
+        >
+          <div className="space-y-4 text-xs">
+            {actionError && (
+              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{actionError}</span>
+              </div>
+            )}
+            <div className="rounded-xl border border-red-200 bg-red-50/80 p-3.5 text-red-950">
+              Are you sure you want to permanently delete{" "}
+              <strong>{activeSelectedIds.length}</strong> selected{" "}
+              {tab === "students" ? "student" : "agent"} registration(s)?
+            </div>
+            {selectedApprovedCount > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                <strong>Note:</strong> {selectedApprovedCount} selected row(s) are{" "}
+                <strong>APPROVED</strong>. Deleting them will only remove the inquiry entry
+                and keep the enrolled {tab === "students" ? "Student" : "Agent"} record(s)
+                intact.
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setBulkDeleteOpen(false)} disabled={submitting}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={submitting}
+                onClick={confirmBulkDelete}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                {submitting ? (
+                  <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Deleting...</>
+                ) : (
+                  <><Trash2 className="h-3.5 w-3.5" /> Confirm Delete ({activeSelectedIds.length})</>
+                )}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

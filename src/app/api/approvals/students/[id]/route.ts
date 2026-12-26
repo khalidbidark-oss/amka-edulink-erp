@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requirePermission } from "@/lib/auth";
+import { getRequestIp, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
 import { decryptSecret, maskAadhaar } from "@/lib/crypto";
 import { detectProgramCategory, getProgramCategoryLabel } from "@/lib/registration-level";
 
 export const dynamic = "force-dynamic";
+
+const TX_OPTIONS = { maxWait: 10000, timeout: 25000 };
 
 const ALLOWED_ROLES: UserRole[] = [
   UserRole.SUPER_ADMIN,
@@ -94,6 +96,112 @@ export async function GET(
           programLevelLabel: getProgramCategoryLabel(cat),
           application: lead.application,
         },
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+/**
+ * DELETE /api/approvals/students/[id]
+ * STRICTLY SUPER_ADMIN only — atomically deletes a Student Registration (Lead row),
+ * safely nullifies Application.leadId so already-enrolled Students remain 100% intact,
+ * and logs a full snapshot in Audit Logs.
+ */
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const ctx = await requirePermission("leads:write");
+    if (String(ctx.role ?? "").trim().toUpperCase() !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: only Super Admin can delete registration entries." },
+        { status: 403 }
+      );
+    }
+
+    const { id } = await context.params;
+    const ipAddress = await getRequestIp();
+
+    const result = await db.$transaction(async (tx) => {
+      const existing = await tx.lead.findUnique({
+        where: { id },
+        include: {
+          college: { select: { id: true, name: true, code: true } },
+          course: { select: { id: true, name: true, code: true } },
+          application: { select: { id: true, applicationNo: true } },
+        },
+      });
+      if (!existing) {
+        return { error: "Student registration not found.", status: 404 as const };
+      }
+
+      const referenceNo =
+        existing.referenceNo ||
+        `AMKA-${existing.createdAt.getFullYear()}-${existing.id.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase()}`;
+
+      // Safely unlink any Application so official enrolled Student/Application records stay intact
+      if (existing.application) {
+        await tx.application.updateMany({
+          where: { leadId: id },
+          data: { leadId: null },
+        });
+      }
+
+      const snapshot = {
+        leadId: existing.id,
+        referenceNo,
+        fullName: existing.fullName,
+        phone: existing.phone,
+        email: existing.email,
+        courseName: existing.course?.name ?? null,
+        collegeName: existing.college?.name ?? null,
+        approvalStatus: existing.approvalStatus,
+        wasApprovedStudentKept: Boolean(existing.approvedStudentId || existing.application),
+        approvedStudentId: existing.approvedStudentId ?? null,
+        deletedBy: ctx.email,
+        deletedAt: new Date().toISOString(),
+      };
+
+      await tx.auditLog.create({
+        data: {
+          collegeId: existing.collegeId,
+          actorUserId: ctx.userId,
+          actorEmail: ctx.email,
+          actorRole: ctx.role,
+          module: "APPROVALS",
+          action: "DELETE_STUDENT_REGISTRATION",
+          entityType: "Lead",
+          entityId: existing.id,
+          oldValue: snapshot as Prisma.InputJsonValue,
+          newValue: { deleted: true } as Prisma.InputJsonValue,
+          ipAddress,
+        },
+      });
+
+      await tx.lead.delete({ where: { id } });
+
+      return {
+        referenceNo,
+        fullName: existing.fullName,
+        keptEnrolledStudent: Boolean(existing.approvedStudentId || existing.application),
+      };
+    }, TX_OPTIONS);
+
+    if ("error" in result) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        data: result,
+        message: result.keptEnrolledStudent
+          ? `Deleted registration inquiry ${result.referenceNo} (${result.fullName}). Enrolled student record kept intact.`
+          : `Permanently deleted registration ${result.referenceNo} (${result.fullName}).`,
       },
       { headers: { "Cache-Control": "no-store" } }
     );
