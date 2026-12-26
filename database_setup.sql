@@ -2995,3 +2995,10 @@ DO $$ BEGIN
   ALTER TABLE "public"."TransportStop" DROP CONSTRAINT IF EXISTS "TransportStop_collegeId_fkey";
   ALTER TABLE "public"."TransportStop" ADD CONSTRAINT "TransportStop_collegeId_fkey" FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 END $$;
+
+-- ============================================================================
+-- Upgrade: Super Admin Encrypted Password Vault (AES-256-GCM)
+-- Stores reversible vault copy alongside bcrypt passwordHash for SUPER_ADMIN
+-- audited password viewing. Never exposed in public/list APIs.
+-- ============================================================================
+ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "encrypted_password" TEXT;

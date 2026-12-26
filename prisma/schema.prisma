@@ -419,9 +419,11 @@ model User {
   /// NULL only for SUPER_ADMIN or consultancy-wide AGENT users assigned via AgentCollege
   collegeId    String?
   email        String               @unique
-  phone        String?
-  passwordHash String
-  fullName     String
+  phone             String?
+  passwordHash      String
+  /// AES-256-GCM encrypted password vault (readable strictly by SUPER_ADMIN via audited endpoint)
+  encryptedPassword String?              @map("encrypted_password")
+  fullName          String
   role         UserRole
   department   String?
   isActive     Boolean              @default(true)

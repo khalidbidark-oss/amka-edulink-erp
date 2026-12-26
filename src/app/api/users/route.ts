@@ -3,8 +3,7 @@ import { db } from "@/lib/db";
 import { getRequestIp, hashPassword, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError, parsePagination } from "@/lib/api-response";
-import { buildCollegeWhere, resolveWriteCollegeId } from "@/lib/tenant";
-import { canAssignRole } from "@/lib/rbac";
+import { encryptPasswordVault } from "@/lib/crypto";
 import { generateNextAgentCode } from "@/lib/agent-code";
 import { createUserSchema } from "@/lib/validators/phase1";
 import type { UserRole } from "@prisma/client";
@@ -12,14 +11,20 @@ import type { UserRole } from "@prisma/client";
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("users:read");
+    if (ctx.role !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: only Super Admin may access user management." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = req.nextUrl;
     const { page, limit, skip, search } = parsePagination(searchParams);
-    const requestedCollegeId = searchParams.get("collegeId");
+    const requestedCollegeId = searchParams.get("collegeId")?.trim() || null;
     const roleFilter = searchParams.get("role") as UserRole | null;
 
-    const tenantWhere = buildCollegeWhere(ctx, requestedCollegeId);
     const where = {
-      ...tenantWhere,
+      ...(requestedCollegeId ? { collegeId: requestedCollegeId } : {}),
       ...(roleFilter ? { role: roleFilter } : {}),
       ...(search
         ? {
@@ -32,7 +37,7 @@ export async function GET(req: NextRequest) {
         : {}),
     };
 
-    const [data, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       db.user.findMany({
         where,
         skip,
@@ -48,6 +53,7 @@ export async function GET(req: NextRequest) {
           isActive: true,
           lastLoginAt: true,
           collegeId: true,
+          encryptedPassword: true, // NEVER returned directly; mapped to boolean below
           createdAt: true,
           college: { select: { id: true, name: true, code: true } },
         },
@@ -55,10 +61,18 @@ export async function GET(req: NextRequest) {
       db.user.count({ where }),
     ]);
 
-    return NextResponse.json({
-      data,
-      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-    });
+    const data = rows.map(({ encryptedPassword, ...safe }) => ({
+      ...safe,
+      hasStoredPassword: Boolean(encryptedPassword),
+    }));
+
+    return NextResponse.json(
+      {
+        data,
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }
@@ -67,22 +81,50 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await requirePermission("users:write");
-    const body = await req.json();
-    const parsed = createUserSchema.parse(body);
-
-    if (!canAssignRole(ctx.role, parsed.role)) {
+    if (ctx.role !== "SUPER_ADMIN") {
       return NextResponse.json(
-        { error: `You are not permitted to assign the role '${parsed.role}'.` },
+        { error: "Forbidden: only Super Admin may create user accounts." },
         { status: 403 }
       );
     }
 
-    const collegeId =
-      parsed.role === "SUPER_ADMIN" || parsed.role === "AGENT"
-        ? null
-        : resolveWriteCollegeId(ctx, parsed.collegeId);
+    const body = await req.json();
+    const parsed = createUserSchema.parse(body);
 
-    const passwordHash = await hashPassword(parsed.password);
+    const existingEmail = await db.user.findUnique({
+      where: { email: parsed.email },
+      select: { id: true },
+    });
+    if (existingEmail) {
+      return NextResponse.json(
+        { error: "An account with this email address already exists." },
+        { status: 409 }
+      );
+    }
+
+    let collegeId: string | null = null;
+    if (parsed.role !== "SUPER_ADMIN" && parsed.role !== "AGENT") {
+      const targetCollegeId = parsed.collegeId?.trim() || "";
+      if (!targetCollegeId) {
+        return NextResponse.json(
+          { error: "Please select an Assigned College for this role." },
+          { status: 400 }
+        );
+      }
+      const college = await db.college.findUnique({
+        where: { id: targetCollegeId },
+        select: { id: true },
+      });
+      if (!college) {
+        return NextResponse.json({ error: "Selected college not found." }, { status: 404 });
+      }
+      collegeId = college.id;
+    }
+
+    const [passwordHash, encryptedPassword] = await Promise.all([
+      hashPassword(parsed.password),
+      Promise.resolve(encryptPasswordVault(parsed.password)),
+    ]);
 
     const created = await db.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -91,6 +133,7 @@ export async function POST(req: NextRequest) {
           email: parsed.email,
           phone: parsed.phone || null,
           passwordHash,
+          encryptedPassword,
           role: parsed.role,
           collegeId,
           department: parsed.department || null,
@@ -137,7 +180,10 @@ export async function POST(req: NextRequest) {
       ipAddress: await getRequestIp(),
     });
 
-    return NextResponse.json({ data: created }, { status: 201 });
+    return NextResponse.json(
+      { data: { ...created, hasStoredPassword: true } },
+      { status: 201 }
+    );
   } catch (err) {
     return handleApiError(err);
   }

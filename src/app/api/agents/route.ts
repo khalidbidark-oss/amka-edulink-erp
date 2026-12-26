@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getRequestIp, hashPassword, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
+import { encryptPasswordVault } from "@/lib/crypto";
 import { buildCollegeWhere } from "@/lib/tenant";
 import { generateNextAgentCode } from "@/lib/agent-code";
 import { createAgentSchema } from "@/lib/validators/phase2";
@@ -115,6 +116,7 @@ export async function POST(req: NextRequest) {
     const parsed = createAgentSchema.parse(body);
 
     const passwordHash = await hashPassword(parsed.password);
+    const encryptedPassword = encryptPasswordVault(parsed.password);
     // Agents are NOT restricted to a single college by default (collegeId = null)
     const optionalCollegeId =
       parsed.collegeId && parsed.collegeId.trim().length > 0
@@ -148,6 +150,7 @@ export async function POST(req: NextRequest) {
               email: parsed.email,
               phone: parsed.phone || null,
               passwordHash,
+              encryptedPassword,
               role: UserRole.AGENT,
               collegeId: null, // Multi-college unrestricted agent
               department: "Partner Network",

@@ -11,6 +11,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { encryptPasswordVault } from "@/lib/crypto";
 import { handleApiError } from "@/lib/api-response";
 
 const changePasswordSchema = z.object({
@@ -53,9 +54,10 @@ export async function POST(req: NextRequest) {
     }
 
     const passwordHash = await hashPassword(parsed.newPassword);
+    const encryptedPassword = encryptPasswordVault(parsed.newPassword);
     await db.user.update({
       where: { id: user.id },
-      data: { passwordHash },
+      data: { passwordHash, encryptedPassword },
     });
 
     // Revoke all old sessions, then issue a fresh session for this browser

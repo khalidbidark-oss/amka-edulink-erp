@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getRequestIp, hashPassword, revokeAllUserSessions } from "@/lib/auth";
-import { hashToken, safeEqual } from "@/lib/crypto";
+import { encryptPasswordVault, hashToken, safeEqual } from "@/lib/crypto";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-response";
 import { resetPasswordSchema } from "@/lib/validators/phase1";
@@ -57,9 +57,10 @@ export async function POST(req: NextRequest) {
     }
 
     const passwordHash = await hashPassword(parsed.newPassword);
+    const encryptedPassword = encryptPasswordVault(parsed.newPassword);
 
     await db.$transaction([
-      db.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      db.user.update({ where: { id: user.id }, data: { passwordHash, encryptedPassword } }),
       db.passwordResetToken.update({
         where: { id: tokenRecord.id },
         data: { usedAt: new Date() },

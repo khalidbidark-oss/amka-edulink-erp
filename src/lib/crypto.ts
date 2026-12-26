@@ -57,6 +57,41 @@ export function decryptSecret(payload: string): string {
   return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
 }
 
+function getPasswordVaultKey(): Buffer {
+  const vaultSecret = process.env.PASSWORD_VAULT_SECRET;
+  if (vaultSecret && vaultSecret.length > 0) {
+    if (/^[0-9a-fA-F]{64}$/.test(vaultSecret)) {
+      return Buffer.from(vaultSecret, "hex");
+    }
+    return crypto.createHash("sha256").update(vaultSecret).digest();
+  }
+  return getEncryptionKey();
+}
+
+/** Encrypt user password for the SUPER_ADMIN-only audited vault (AES-256-GCM). */
+export function encryptPasswordVault(plaintext: string): string {
+  const key = getPasswordVaultKey();
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+export function decryptPasswordVault(payload: string): string {
+  const [ivHex, tagHex, dataHex] = payload.split(":");
+  if (!ivHex || !tagHex || !dataHex) {
+    throw new Error("Invalid encrypted password vault payload");
+  }
+  const key = getPasswordVaultKey();
+  const iv = Buffer.from(ivHex, "hex");
+  const tag = Buffer.from(tagHex, "hex");
+  const data = Buffer.from(dataHex, "hex");
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+}
+
 /** Always mask Aadhaar numbers in UI/API responses: XXXX-XXXX-1234 */
 export function maskAadhaar(aadhaarLast4: string | null | undefined): string {
   if (!aadhaarLast4) return "—";

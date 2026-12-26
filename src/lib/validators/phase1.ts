@@ -139,10 +139,12 @@ export const createUserSchema = z.object({
 });
 
 export const updateUserSchema = z.object({
-  fullName: z.string().trim().min(2).max(120).optional(),
+  fullName: z.string().trim().min(2, "Full name is required").max(120).optional(),
+  email: z.string().trim().toLowerCase().email("Valid email is required").optional(),
   phone: z.string().trim().max(20).optional().or(z.literal("")),
   role: z.nativeEnum(UserRole).optional(),
+  collegeId: z.string().trim().optional().nullable(),
   department: z.string().trim().max(100).optional().or(z.literal("")),
   isActive: z.boolean().optional(),
-  newPassword: z.string().min(8).optional().or(z.literal("")),
+  newPassword: z.string().min(8, "Password must be at least 8 characters").optional().or(z.literal("")),
 });

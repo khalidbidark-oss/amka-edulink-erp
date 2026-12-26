@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import {
+  attachSessionCookie,
+  createSession,
   getRequestIp,
   hashPassword,
   requirePermission,
@@ -8,8 +10,7 @@ import {
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { assertCollegeAccess } from "@/lib/tenant";
-import { canAssignRole } from "@/lib/rbac";
+import { encryptPasswordVault } from "@/lib/crypto";
 import { updateUserSchema } from "@/lib/validators/phase1";
 
 export async function PATCH(
@@ -18,51 +19,102 @@ export async function PATCH(
 ) {
   try {
     const ctx = await requirePermission("users:write");
-    const { id } = await context.params;
-
-    const existing = await db.user.findUnique({ where: { id } });
-    if (!existing) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (ctx.role !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: only Super Admin may modify user accounts." },
+        { status: 403 }
+      );
     }
 
-    assertCollegeAccess(ctx, existing.collegeId);
+    const { id } = await context.params;
+    const existing = await db.user.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
 
     const body = await req.json();
     const parsed = updateUserSchema.parse(body);
 
-    if (parsed.role && !canAssignRole(ctx.role, parsed.role)) {
+    const nextRole = parsed.role ?? existing.role;
+    const nextIsActive = parsed.isActive ?? existing.isActive;
+
+    // Prevent disabling or demoting self or the last active SUPER_ADMIN
+    if (existing.role === "SUPER_ADMIN" && (nextRole !== "SUPER_ADMIN" || !nextIsActive)) {
+      if (existing.id === ctx.userId) {
+        return NextResponse.json(
+          { error: "You cannot disable or demote your own Super Admin account." },
+          { status: 400 }
+        );
+      }
+      const activeSuperAdminCount = await db.user.count({
+        where: { role: "SUPER_ADMIN", isActive: true },
+      });
+      if (activeSuperAdminCount <= 1 && existing.isActive) {
+        return NextResponse.json(
+          { error: "Cannot disable or demote the last active Super Admin account." },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Email uniqueness check when changing email
+    if (parsed.email && parsed.email !== existing.email) {
+      const conflict = await db.user.findUnique({
+        where: { email: parsed.email },
+        select: { id: true },
+      });
+      if (conflict && conflict.id !== id) {
+        return NextResponse.json(
+          { error: "This email address is already in use by another account." },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Resolve collegeId cleanly
+    let nextCollegeId: string | null = existing.collegeId;
+    if (nextRole === "SUPER_ADMIN" || nextRole === "AGENT") {
+      nextCollegeId = null;
+    } else if (parsed.collegeId !== undefined) {
+      const targetCollegeId = parsed.collegeId?.trim() || "";
+      if (!targetCollegeId) {
+        return NextResponse.json(
+          { error: "Please select an Assigned College for this role." },
+          { status: 400 }
+        );
+      }
+      const college = await db.college.findUnique({
+        where: { id: targetCollegeId },
+        select: { id: true },
+      });
+      if (!college) {
+        return NextResponse.json({ error: "Selected college not found." }, { status: 404 });
+      }
+      nextCollegeId = college.id;
+    } else if (!existing.collegeId) {
       return NextResponse.json(
-        { error: `You are not permitted to assign role '${parsed.role}'.` },
-        { status: 403 }
+        { error: "Please select an Assigned College for this role." },
+        { status: 400 }
       );
     }
 
-    // Prevent College Admin from disabling/editing another College Admin or Super Admin
-    if (
-      ctx.role === "COLLEGE_ADMIN" &&
-      (existing.role === "SUPER_ADMIN" || existing.role === "COLLEGE_ADMIN") &&
-      existing.id !== ctx.userId
-    ) {
-      return NextResponse.json(
-        { error: "Cannot modify an equal or higher privilege administrator." },
-        { status: 403 }
-      );
-    }
-
-    const passwordHash =
-      parsed.newPassword && parsed.newPassword.length >= 8
-        ? await hashPassword(parsed.newPassword)
-        : undefined;
+    const hasNewPassword = Boolean(parsed.newPassword && parsed.newPassword.length >= 8);
+    const passwordHash = hasNewPassword ? await hashPassword(parsed.newPassword!) : undefined;
+    const encryptedPassword = hasNewPassword
+      ? encryptPasswordVault(parsed.newPassword!)
+      : undefined;
 
     const updated = await db.user.update({
       where: { id },
       data: {
         ...(parsed.fullName !== undefined ? { fullName: parsed.fullName } : {}),
+        ...(parsed.email !== undefined ? { email: parsed.email } : {}),
         ...(parsed.phone !== undefined ? { phone: parsed.phone || null } : {}),
-        ...(parsed.role !== undefined ? { role: parsed.role } : {}),
+        role: nextRole,
+        collegeId: nextCollegeId,
         ...(parsed.department !== undefined ? { department: parsed.department || null } : {}),
-        ...(parsed.isActive !== undefined ? { isActive: parsed.isActive } : {}),
-        ...(passwordHash ? { passwordHash } : {}),
+        isActive: nextIsActive,
+        ...(passwordHash ? { passwordHash, encryptedPassword } : {}),
       },
       select: {
         id: true,
@@ -73,32 +125,106 @@ export async function PATCH(
         department: true,
         isActive: true,
         collegeId: true,
+        encryptedPassword: true,
         college: { select: { id: true, name: true, code: true } },
       },
     });
 
-    if (parsed.isActive === false || parsed.role || passwordHash) {
+    let refreshedSession: { rawToken: string; expiresAt: Date } | null = null;
+    if (nextIsActive === false || nextRole !== existing.role || hasNewPassword) {
       await revokeAllUserSessions(id);
+      if (id === ctx.userId && nextIsActive) {
+        refreshedSession = await createSession(id);
+      }
     }
+
+    const { encryptedPassword: enc, ...safeUpdated } = updated;
+
+    await writeAuditLog({
+      ctx,
+      collegeId: nextCollegeId,
+      module: "USERS",
+      action:
+        hasNewPassword
+          ? "ADMIN_PASSWORD_UPDATED"
+          : nextRole !== existing.role
+            ? "PERMISSION_CHANGE"
+            : "UPDATE",
+      entityType: "User",
+      entityId: id,
+      oldValue: {
+        fullName: existing.fullName,
+        email: existing.email,
+        role: existing.role,
+        collegeId: existing.collegeId,
+        isActive: existing.isActive,
+        department: existing.department,
+      },
+      newValue: safeUpdated,
+      ipAddress: await getRequestIp(),
+    });
+
+    const res = NextResponse.json({
+      data: { ...safeUpdated, hasStoredPassword: Boolean(enc) },
+    });
+    if (refreshedSession) {
+      attachSessionCookie(res, refreshedSession.rawToken, refreshedSession.expiresAt);
+    }
+    return res;
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const ctx = await requirePermission("users:write");
+    if (ctx.role !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: only Super Admin may delete user accounts." },
+        { status: 403 }
+      );
+    }
+
+    const { id } = await context.params;
+    const existing = await db.user.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+    if (existing.id === ctx.userId) {
+      return NextResponse.json(
+        { error: "You cannot delete your own active Super Admin account." },
+        { status: 400 }
+      );
+    }
+    if (existing.role === "SUPER_ADMIN") {
+      const count = await db.user.count({ where: { role: "SUPER_ADMIN", isActive: true } });
+      if (count <= 1 && existing.isActive) {
+        return NextResponse.json(
+          { error: "Cannot delete the last active Super Admin account." },
+          { status: 400 }
+        );
+      }
+    }
+
+    await revokeAllUserSessions(id);
+    await db.user.delete({ where: { id } });
 
     await writeAuditLog({
       ctx,
       collegeId: existing.collegeId,
       module: "USERS",
-      action: parsed.role && parsed.role !== existing.role ? "PERMISSION_CHANGE" : "UPDATE",
+      action: "DELETE",
       entityType: "User",
       entityId: id,
-      oldValue: {
-        fullName: existing.fullName,
-        role: existing.role,
-        isActive: existing.isActive,
-        department: existing.department,
-      },
-      newValue: updated,
+      oldValue: { email: existing.email, role: existing.role },
       ipAddress: await getRequestIp(),
     });
 
-    return NextResponse.json({ data: updated });
+    return NextResponse.json({ success: true });
   } catch (err) {
     return handleApiError(err);
   }
