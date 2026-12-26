@@ -91,6 +91,7 @@ export function LeadsClient({
   canConvert: boolean;
   canExport: boolean;
 }) {
+  const canPickCollege = isSuperAdmin || role === "AGENT";
   const [items, setItems] = React.useState<LeadRow[]>([]);
   const [colleges, setColleges] = React.useState<Option[]>([]);
   const [courses, setCourses] = React.useState<Array<{ id: string; name: string; code: string; college: { id: string } }>>([]);
@@ -159,7 +160,7 @@ export function LeadsClient({
   }, [load]);
 
   React.useEffect(() => {
-    if (isSuperAdmin) {
+    if (canPickCollege) {
       fetch("/api/colleges?all=true")
         .then((r) => r.json())
         .then((j) => setColleges(j.data ?? []))
@@ -169,7 +170,7 @@ export function LeadsClient({
       .then((r) => r.json())
       .then((j) => setCourses(j.data ?? []))
       .catch(() => undefined);
-  }, [isSuperAdmin]);
+  }, [canPickCollege]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -453,7 +454,7 @@ export function LeadsClient({
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {isSuperAdmin && (
+            {canPickCollege && (
               <div>
                 <Label>College *</Label>
                 <Select
@@ -478,7 +479,7 @@ export function LeadsClient({
               >
                 <option value="">Select course...</option>
                 {courses
-                  .filter((c) => !isSuperAdmin || !form.collegeId || c.college?.id === form.collegeId)
+                  .filter((c) => !canPickCollege || !form.collegeId || c.college?.id === form.collegeId)
                   .map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.code})

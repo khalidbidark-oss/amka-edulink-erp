@@ -131,7 +131,10 @@ export function UsersClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          collegeId: form.role === "SUPER_ADMIN" ? null : form.collegeId || undefined,
+          collegeId:
+            form.role === "SUPER_ADMIN" || form.role === "AGENT"
+              ? null
+              : form.collegeId || undefined,
         }),
       });
       const json = await res.json();
@@ -450,7 +453,7 @@ export function UsersClient({
                 onChange={(e) => setForm({ ...form, department: e.target.value })}
               />
             </div>
-            {isSuperAdmin && form.role !== "SUPER_ADMIN" && (
+            {isSuperAdmin && form.role !== "SUPER_ADMIN" && form.role !== "AGENT" && (
               <div className="sm:col-span-2">
                 <Label htmlFor="usr-col">Assigned College *</Label>
                 <Select
@@ -470,14 +473,13 @@ export function UsersClient({
             )}
             {form.role === "AGENT" && (
               <div className="sm:col-span-2">
-                <Label htmlFor="usr-agt">Agent Code (optional)</Label>
+                <Label htmlFor="usr-agt">Agent Code</Label>
                 <Input
                   id="usr-agt"
-                  value={form.agentCode}
-                  onChange={(e) =>
-                    setForm({ ...form, agentCode: e.target.value.toUpperCase() })
-                  }
-                  placeholder="AGT-AITM-002"
+                  value="Auto-generated on save (e.g. AGT-0001)"
+                  readOnly
+                  disabled
+                  className="bg-slate-100 text-slate-500 cursor-not-allowed font-mono text-xs"
                 />
               </div>
             )}

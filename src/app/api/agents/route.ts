@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma, CommissionStatus, UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getRequestIp, hashPassword, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { buildCollegeWhere, resolveWriteCollegeId } from "@/lib/tenant";
+import { buildCollegeWhere } from "@/lib/tenant";
+import { generateNextAgentCode } from "@/lib/agent-code";
 import { createAgentSchema } from "@/lib/validators/phase2";
-import { CommissionStatus, UserRole } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,17 +16,13 @@ export async function GET(req: NextRequest) {
 
     const all = req.nextUrl.searchParams.get("all") === "true";
 
+    // Multi-college partner network:
+    // - AGENT sees ONLY their own profile
+    // - SUPER_ADMIN / COLLEGE_ADMIN / ACCOUNTANT / ADMISSION_STAFF see agents,
+    //   with lead/app/student/commission stats scoped to their own collegeFilter.
     const agents = await db.agentProfile.findMany({
       where: {
         ...(ctx.role === "AGENT" ? { id: ctx.agentProfileId ?? "__none__" } : {}),
-        user: {
-          agentColleges: {
-            some: {
-              ...collegeFilter,
-              isActive: true,
-            },
-          },
-        },
       },
       orderBy: { createdAt: "desc" },
       include: {
@@ -36,8 +33,9 @@ export async function GET(req: NextRequest) {
             email: true,
             phone: true,
             isActive: true,
+            collegeId: true,
             agentColleges: {
-              where: collegeFilter,
+              where: { ...collegeFilter, isActive: true },
               include: { college: { select: { id: true, name: true, code: true } } },
             },
           },
@@ -92,6 +90,7 @@ export async function GET(req: NextRequest) {
           isActive: a.user.isActive,
         },
         colleges: a.user.agentColleges.map((ac) => ac.college),
+        isMultiCollege: a.user.collegeId === null || a.user.agentColleges.length !== 1,
         stats: {
           leads: a._count.leads,
           applications: a._count.applications,
@@ -114,65 +113,114 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = createAgentSchema.parse(body);
 
-    const collegeId = resolveWriteCollegeId(ctx, parsed.collegeId);
-    const college = await db.college.findUnique({
-      where: { id: collegeId },
-      select: { id: true, code: true },
-    });
-    if (!college) {
-      return NextResponse.json({ error: "Target college not found." }, { status: 404 });
+    const passwordHash = await hashPassword(parsed.password);
+    // Agents are NOT restricted to a single college by default (collegeId = null)
+    const optionalCollegeId =
+      parsed.collegeId && parsed.collegeId.trim().length > 0
+        ? parsed.collegeId.trim()
+        : null;
+
+    if (optionalCollegeId) {
+      const exists = await db.college.findUnique({
+        where: { id: optionalCollegeId },
+        select: { id: true },
+      });
+      if (!exists) {
+        return NextResponse.json({ error: "Target college not found." }, { status: 404 });
+      }
     }
 
-    const passwordHash = await hashPassword(parsed.password);
-    const agentCode =
-      parsed.agentCode?.trim().toUpperCase() ||
-      `AGT-${college.code}-${Date.now().toString().slice(-4)}`;
+    let created: {
+      user: { id: string; email: string; fullName: string };
+      profile: { id: string; agentCode: string; agencyName: string };
+    } | null = null;
 
-    const created = await db.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          fullName: parsed.fullName,
-          email: parsed.email,
-          phone: parsed.phone || null,
-          passwordHash,
-          role: UserRole.AGENT,
-          collegeId,
-          department: "Partner Network",
-        },
-      });
+    // Retry safely on rare concurrent unique-code conflict (P2002 on agentCode)
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      try {
+        created = await db.$transaction(async (tx) => {
+          const agentCode = await generateNextAgentCode(tx);
 
-      const profile = await tx.agentProfile.create({
-        data: {
-          userId: user.id,
-          agentCode,
-          agencyName: parsed.agencyName,
-          city: parsed.city || null,
-          state: parsed.state || null,
-          panMasked: parsed.panMasked || null,
-          bankAccountMasked: parsed.bankAccountMasked || null,
-        },
-      });
+          const user = await tx.user.create({
+            data: {
+              fullName: parsed.fullName,
+              email: parsed.email,
+              phone: parsed.phone || null,
+              passwordHash,
+              role: UserRole.AGENT,
+              collegeId: null, // Multi-college unrestricted agent
+              department: "Partner Network",
+            },
+            select: { id: true, email: true, fullName: true },
+          });
 
-      await tx.agentCollege.create({
-        data: { agentUserId: user.id, collegeId, agentCode },
-      });
+          const profile = await tx.agentProfile.create({
+            data: {
+              userId: user.id,
+              agentCode,
+              agencyName: parsed.agencyName,
+              city: parsed.city || null,
+              state: parsed.state || null,
+              panMasked: parsed.panMasked || null,
+              bankAccountMasked: parsed.bankAccountMasked || null,
+            },
+            select: { id: true, agentCode: true, agencyName: true },
+          });
 
-      return { user, profile };
-    });
+          if (optionalCollegeId) {
+            await tx.agentCollege.create({
+              data: { agentUserId: user.id, collegeId: optionalCollegeId, agentCode },
+            });
+          }
+
+          return { user, profile };
+        });
+        break;
+      } catch (err) {
+        const isCodeCollision =
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === "P2002" &&
+          String((err.meta as { target?: unknown })?.target ?? "").includes("agentCode");
+        if (isCodeCollision && attempt < 5) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (!created) {
+      return NextResponse.json(
+        { error: "Could not allocate a unique Agent Code. Please try again." },
+        { status: 500 }
+      );
+    }
 
     await writeAuditLog({
       ctx,
-      collegeId,
+      collegeId: optionalCollegeId,
       module: "AGENTS",
       action: "CREATE_AGENT",
       entityType: "AgentProfile",
       entityId: created.profile.id,
-      newValue: { email: parsed.email, agentCode, agencyName: parsed.agencyName },
+      newValue: {
+        email: parsed.email,
+        agentCode: created.profile.agentCode,
+        agencyName: created.profile.agencyName,
+        accessScope: "ALL_COLLEGES",
+      },
       ipAddress: await getRequestIp(),
     });
 
     return NextResponse.json(
-      { data: { id: created.profile.id, agentCode, email: created.user.email } },
+      {
+        data: {
+          id: created.profile.id,
+          agentCode: created.profile.agentCode,
+          email: created.user.email,
+          fullName: created.user.fullName,
+          agencyName: created.profile.agencyName,
+        },
+      },
       { status: 201 }
     );
   } catch (err) {

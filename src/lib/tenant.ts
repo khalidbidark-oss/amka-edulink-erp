@@ -28,15 +28,13 @@ export class TenantAccessError extends Error {
 
 /**
  * Returns the list of collegeIds accessible to the authenticated user,
- * or `null` when the user is SUPER_ADMIN (unrestricted across all colleges).
+ * or `null` when the user is SUPER_ADMIN or AGENT (Agents can browse all
+ * active colleges/courses and submit referrals across any college, while
+ * remaining strictly isolated to their own agentProfileId on student/lead/commission data).
  */
 export function getAccessibleCollegeIds(ctx: AuthContext): string[] | null {
   if (ctx.role === "SUPER_ADMIN") return null;
-  if (ctx.role === "AGENT") {
-    const ids = new Set<string>(ctx.assignedCollegeIds);
-    if (ctx.collegeId) ids.add(ctx.collegeId);
-    return Array.from(ids);
-  }
+  if (ctx.role === "AGENT") return null;
   if (!ctx.collegeId) {
     throw new TenantAccessError("User account is not assigned to any college", 403);
   }
@@ -106,7 +104,7 @@ export function resolveWriteCollegeId(
   ctx: AuthContext,
   requestedCollegeId?: string | null
 ): string {
-  if (ctx.role === "SUPER_ADMIN") {
+  if (ctx.role === "SUPER_ADMIN" || ctx.role === "AGENT") {
     if (!requestedCollegeId) {
       throw new TenantAccessError("collegeId is required", 400);
     }

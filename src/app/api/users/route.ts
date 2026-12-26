@@ -5,6 +5,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { handleApiError, parsePagination } from "@/lib/api-response";
 import { buildCollegeWhere, resolveWriteCollegeId } from "@/lib/tenant";
 import { canAssignRole } from "@/lib/rbac";
+import { generateNextAgentCode } from "@/lib/agent-code";
 import { createUserSchema } from "@/lib/validators/phase1";
 import type { UserRole } from "@prisma/client";
 
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
     }
 
     const collegeId =
-      parsed.role === "SUPER_ADMIN"
+      parsed.role === "SUPER_ADMIN" || parsed.role === "AGENT"
         ? null
         : resolveWriteCollegeId(ctx, parsed.collegeId);
 
@@ -109,12 +110,16 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      if (parsed.role === "AGENT" && collegeId) {
+      if (parsed.role === "AGENT") {
         const agentCode =
           parsed.agentCode?.trim().toUpperCase() ||
-          `AGT-${Date.now().toString().slice(-6)}`;
-        await tx.agentCollege.create({
-          data: { agentUserId: user.id, collegeId, agentCode },
+          (await generateNextAgentCode(tx));
+        await tx.agentProfile.create({
+          data: {
+            userId: user.id,
+            agentCode,
+            agencyName: parsed.department || parsed.fullName,
+          },
         });
       }
 

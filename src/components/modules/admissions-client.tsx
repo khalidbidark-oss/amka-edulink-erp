@@ -105,6 +105,7 @@ export function AdmissionsClient({
   canUploadDocs: boolean;
   canVerifyDocs: boolean;
 }) {
+  const canPickCollege = isSuperAdmin || role === "AGENT";
   const [items, setItems] = React.useState<AppRow[]>([]);
   const [colleges, setColleges] = React.useState<Array<{ id: string; name: string; code: string }>>([]);
   const [courses, setCourses] = React.useState<Array<{ id: string; name: string; code: string; collegeId: string }>>([]);
@@ -186,7 +187,7 @@ export function AdmissionsClient({
   }, [load]);
 
   React.useEffect(() => {
-    if (isSuperAdmin) {
+    if (canPickCollege) {
       fetch("/api/colleges?all=true")
         .then((r) => r.json())
         .then((j) => setColleges(j.data ?? []))
@@ -209,7 +210,7 @@ export function AdmissionsClient({
       .then((r) => r.json())
       .then((j) => setSessions(j.data ?? []))
       .catch(() => undefined);
-  }, [isSuperAdmin]);
+  }, [canPickCollege]);
 
   async function openDetail(id: string) {
     const res = await fetch(`/api/admissions/${id}`);
@@ -407,9 +408,9 @@ export function AdmissionsClient({
                 setStep(1);
                 const defCol = colleges[0]?.id ?? courses[0]?.collegeId ?? "";
                 setForm({
-                  collegeId: isSuperAdmin ? defCol : "",
-                  courseId: courses.find((c) => !isSuperAdmin || c.collegeId === defCol)?.id ?? "",
-                  sessionId: sessions.find((s) => !isSuperAdmin || s.collegeId === defCol)?.id ?? "",
+                  collegeId: canPickCollege ? defCol : "",
+                  courseId: courses.find((c) => !canPickCollege || c.collegeId === defCol)?.id ?? "",
+                  sessionId: sessions.find((s) => !canPickCollege || s.collegeId === defCol)?.id ?? "",
                   applicantName: "",
                   email: "",
                   phone: "",
@@ -566,7 +567,7 @@ export function AdmissionsClient({
 
           {step === 1 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {isSuperAdmin && (
+              {canPickCollege && (
                 <div className="sm:col-span-2">
                   <Label>College *</Label>
                   <Select
@@ -586,7 +587,7 @@ export function AdmissionsClient({
                 <Select value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })} required>
                   <option value="">Select course...</option>
                   {courses
-                    .filter((c) => !isSuperAdmin || !form.collegeId || c.collegeId === form.collegeId)
+                    .filter((c) => !canPickCollege || !form.collegeId || c.collegeId === form.collegeId)
                     .map((c) => (
                       <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
                     ))}
@@ -597,7 +598,7 @@ export function AdmissionsClient({
                 <Select value={form.sessionId} onChange={(e) => setForm({ ...form, sessionId: e.target.value })} required>
                   <option value="">Select session...</option>
                   {sessions
-                    .filter((s) => !isSuperAdmin || !form.collegeId || s.collegeId === form.collegeId)
+                    .filter((s) => !canPickCollege || !form.collegeId || s.collegeId === form.collegeId)
                     .map((s) => (
                       <option key={s.id} value={s.id}>{s.label}</option>
                     ))}

@@ -82,8 +82,9 @@ export function AgentsClient({
   const [submitting, setSubmitting] = React.useState(false);
 
   const [agentForm, setAgentForm] = React.useState({
-    fullName: "", email: "", phone: "", password: "", collegeId: "", agencyName: "", agentCode: "",
+    fullName: "", email: "", phone: "", password: "", agencyName: "",
   });
+  const [agentFormKey, setAgentFormKey] = React.useState(0);
   const [ruleForm, setRuleForm] = React.useState({
     collegeId: "", agentId: "", courseId: "", label: "", calcType: "FIXED" as CommissionCalcType, value: "5000",
   });
@@ -135,7 +136,7 @@ export function AgentsClient({
       const res = await fetch("/api/agents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...agentForm, collegeId: agentForm.collegeId || undefined }),
+        body: JSON.stringify(agentForm),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -143,8 +144,9 @@ export function AgentsClient({
         setSubmitting(false);
         return;
       }
-      toast.success(`Agent ${json.data.agentCode} created`);
+      toast.success(`Agent ${json.data.agentCode} created (${json.data.agencyName})`);
       setAgentModal(false);
+      setAgentForm({ fullName: "", email: "", phone: "", password: "", agencyName: "" });
       loadAll();
     } finally {
       setSubmitting(false);
@@ -225,7 +227,13 @@ export function AgentsClient({
             </Button>
           )}
           {canManageAgents && (
-            <Button onClick={() => { setAgentForm({ fullName: "", email: "", phone: "", password: "", collegeId: colleges[0]?.id ?? "", agencyName: "", agentCode: "" }); setAgentModal(true); }}>
+            <Button
+              onClick={() => {
+                setAgentForm({ fullName: "", email: "", phone: "", password: "", agencyName: "" });
+                setAgentFormKey((k) => k + 1);
+                setAgentModal(true);
+              }}
+            >
               <Plus className="h-4 w-4" /> Add Agent
             </Button>
           )}
@@ -293,7 +301,11 @@ export function AgentsClient({
                       <td className="px-5 py-3.5">
                         <Badge variant="warning">{a.agentCode}</Badge>
                         <div className="mt-1 flex flex-wrap gap-1">
-                          {a.colleges.map((c) => <Badge key={c.id} variant="info">{c.code}</Badge>)}
+                          {a.colleges.length > 0 ? (
+                            a.colleges.map((c) => <Badge key={c.id} variant="info">{c.code}</Badge>)
+                          ) : (
+                            <Badge variant="success">All Colleges</Badge>
+                          )}
                         </div>
                       </td>
                       <td className="px-5 py-3.5 text-right tabular-nums text-xs text-slate-700">
@@ -399,25 +411,92 @@ export function AgentsClient({
         )}
       </Card>
 
-      {/* Add Agent Modal */}
-      <Modal open={agentModal} onClose={() => setAgentModal(false)} title="Create Agent Login">
-        <form onSubmit={createAgent} className="space-y-4">
-          {isSuperAdmin && (
-            <div>
-              <Label>College *</Label>
-              <Select value={agentForm.collegeId} onChange={(e) => setAgentForm({ ...agentForm, collegeId: e.target.value })} required>
-                <option value="">Select college...</option>
-                {colleges.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
-              </Select>
-            </div>
-          )}
+      {/* Add Agent Modal — multi-college, auto-generated Agent Code, autofill-safe */}
+      <Modal
+        open={agentModal}
+        onClose={() => {
+          setAgentModal(false);
+          setAgentForm({ fullName: "", email: "", phone: "", password: "", agencyName: "" });
+        }}
+        title="Create Agent Login"
+        description="Agents can submit leads and admissions for all colleges & courses while only viewing their own referrals."
+      >
+        <form key={agentFormKey} onSubmit={createAgent} autoComplete="off" className="space-y-4">
+          {/* Hidden dummy inputs prevent browsers from autofilling logged-in admin credentials */}
+          <input type="text" name="fake_username" autoComplete="username" className="hidden" tabIndex={-1} aria-hidden="true" />
+          <input type="password" name="fake_password" autoComplete="current-password" className="hidden" tabIndex={-1} aria-hidden="true" />
+
+          <div className="rounded-lg border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
+            <strong>Access Scope:</strong> All Colleges &amp; All Courses (strict agent-only referral isolation).
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div><Label>Agency Name *</Label><Input value={agentForm.agencyName} onChange={(e) => setAgentForm({ ...agentForm, agencyName: e.target.value })} required /></div>
-            <div><Label>Agent Name *</Label><Input value={agentForm.fullName} onChange={(e) => setAgentForm({ ...agentForm, fullName: e.target.value })} required /></div>
-            <div><Label>Email *</Label><Input type="email" value={agentForm.email} onChange={(e) => setAgentForm({ ...agentForm, email: e.target.value })} required /></div>
-            <div><Label>Phone</Label><Input value={agentForm.phone} onChange={(e) => setAgentForm({ ...agentForm, phone: e.target.value })} /></div>
-            <div><Label>Password *</Label><Input type="password" minLength={8} value={agentForm.password} onChange={(e) => setAgentForm({ ...agentForm, password: e.target.value })} required /></div>
-            <div><Label>Agent Code (optional)</Label><Input value={agentForm.agentCode} onChange={(e) => setAgentForm({ ...agentForm, agentCode: e.target.value.toUpperCase() })} /></div>
+            <div>
+              <Label>Agency Name *</Label>
+              <Input
+                name="agent_agency_name"
+                autoComplete="off"
+                placeholder="e.g. Global Edu Consultants"
+                value={agentForm.agencyName}
+                onChange={(e) => setAgentForm({ ...agentForm, agencyName: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <Label>Agent Name *</Label>
+              <Input
+                name="agent_full_name"
+                autoComplete="off"
+                placeholder="e.g. Ravi Kumar"
+                value={agentForm.fullName}
+                onChange={(e) => setAgentForm({ ...agentForm, fullName: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <Label>Email *</Label>
+              <Input
+                type="email"
+                name="agent_login_email"
+                autoComplete="off"
+                placeholder="agent@example.com"
+                value={agentForm.email}
+                onChange={(e) => setAgentForm({ ...agentForm, email: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <Label>Phone</Label>
+              <Input
+                name="agent_contact_phone"
+                autoComplete="off"
+                placeholder="10-digit mobile number"
+                value={agentForm.phone}
+                onChange={(e) => setAgentForm({ ...agentForm, phone: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>Password *</Label>
+              <Input
+                type="password"
+                name="agent_new_password"
+                autoComplete="new-password"
+                minLength={8}
+                placeholder="Min 8 characters"
+                value={agentForm.password}
+                onChange={(e) => setAgentForm({ ...agentForm, password: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <Label>Agent Code</Label>
+              <Input
+                value="Auto-generated (e.g. AGT-0001)"
+                readOnly
+                disabled
+                className="bg-slate-100 text-slate-500 cursor-not-allowed font-mono text-xs"
+              />
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setAgentModal(false)}>Cancel</Button>
