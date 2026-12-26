@@ -166,7 +166,14 @@ export function AdmissionsClient({
     Array<{ id: string; name: string; code: string }>
   >([]);
   const [courses, setCourses] = React.useState<
-    Array<{ id: string; name: string; code: string; collegeId: string }>
+    Array<{
+      id: string;
+      name: string;
+      code: string;
+      collegeId: string;
+      effectiveDurationLabel?: string;
+      totalSeats?: number;
+    }>
   >([]);
   const [sessions, setSessions] = React.useState<
     Array<{ id: string; label: string; collegeId: string | null }>
@@ -336,11 +343,15 @@ export function AdmissionsClient({
               code: string;
               collegeId?: string;
               college?: { id: string };
+              effectiveDurationLabel?: string;
+              totalSeats?: number;
             }) => ({
               id: c.id,
               name: c.name,
               code: c.code,
               collegeId: c.collegeId ?? c.college?.id ?? "",
+              effectiveDurationLabel: c.effectiveDurationLabel,
+              totalSeats: c.totalSeats,
             })
           )
         )
@@ -1369,7 +1380,9 @@ export function AdmissionsClient({
                     )
                     .map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} ({c.code})
+                        {c.name}
+                        {c.effectiveDurationLabel ? ` — ${c.effectiveDurationLabel}` : ` (${c.code})`}
+                        {typeof c.totalSeats === "number" ? ` (${c.totalSeats} seats)` : ""}
                       </option>
                     ))}
                 </Select>

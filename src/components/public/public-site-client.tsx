@@ -911,7 +911,7 @@ export function PublicSiteClient({
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
                       <Clock className="h-3.5 w-3.5" />
-                      {formatDuration(course.durationMonths)}
+                      {course.durationLabel || formatDuration(course.durationMonths)}
                     </span>
                   </div>
 

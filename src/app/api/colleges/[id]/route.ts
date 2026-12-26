@@ -83,15 +83,46 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const ctx = await requirePermission("colleges:write");
+    const isSuperAdmin = String(ctx.role).toUpperCase() === "SUPER_ADMIN";
     const { id } = await context.params;
-    const existing = await db.college.findUnique({ where: { id } });
+    const hardDelete = req.nextUrl.searchParams.get("hard") === "1";
+
+    const existing = await db.college.findUnique({
+      where: { id },
+      include: {
+        _count: { select: { students: true, applications: true, courses: true, payments: true } },
+      },
+    });
     if (!existing) {
       return NextResponse.json({ error: "College not found" }, { status: 404 });
+    }
+
+    if (hardDelete && isSuperAdmin) {
+      if (existing._count.students > 0 || existing._count.payments > 0) {
+        return NextResponse.json(
+          {
+            error: `Cannot permanently delete "${existing.name}" because it has ${existing._count.students} student(s) / ${existing._count.payments} payment(s). Deactivate it instead.`,
+          },
+          { status: 409 }
+        );
+      }
+      await db.college.delete({ where: { id } });
+      await writeAuditLog({
+        ctx,
+        collegeId: null,
+        module: "COLLEGES",
+        action: "HARD_DELETE",
+        entityType: "College",
+        entityId: id,
+        oldValue: { name: existing.name, code: existing.code },
+        ipAddress: await getRequestIp(),
+      });
+      return NextResponse.json({ success: true, message: `Deleted "${existing.name}".` });
     }
 
     // Safe soft-deactivation instead of destructive cascading delete
@@ -112,7 +143,7 @@ export async function DELETE(
       ipAddress: await getRequestIp(),
     });
 
-    return NextResponse.json({ data: updated });
+    return NextResponse.json({ data: updated, message: `Deactivated "${existing.name}".` });
   } catch (err) {
     return handleApiError(err);
   }

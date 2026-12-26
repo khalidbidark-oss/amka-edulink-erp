@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Search, Pencil, Ban } from "lucide-react";
+import Link from "next/link";
+import { Plus, Search, Pencil, Ban, CheckSquare, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -276,11 +277,22 @@ export function CollegesClient({ canWrite }: { canWrite: boolean }) {
                       </Badge>
                     </td>
                     <td className="px-5 py-3.5 text-right tabular-nums text-slate-700">
-                      {c._count?.courses ?? 0}
+                      <Link
+                        href={`/courses?tab=assign&collegeId=${c.id}`}
+                        className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+                        title="Assign Master Courses to this college"
+                      >
+                        {c._count?.courses ?? 0} Courses
+                      </Link>
                     </td>
                     {canWrite && (
                       <td className="px-5 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1">
+                          <Link href={`/courses?tab=assign&collegeId=${c.id}`}>
+                            <Button variant="outline" size="sm" title="Tick-Mark Assign Courses">
+                              <CheckSquare className="h-3.5 w-3.5 text-blue-700" /> Assign Courses
+                            </Button>
+                          </Link>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -299,6 +311,25 @@ export function CollegesClient({ canWrite }: { canWrite: boolean }) {
                               <Ban className="h-4 w-4 text-amber-600" />
                             </Button>
                           )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Delete College (if 0 students/payments)"
+                            className="text-red-600 hover:bg-red-50"
+                            onClick={async () => {
+                              if (!confirm(`Permanently delete "${c.name}"? (Blocked safely if students or payments exist.)`)) return;
+                              const r = await fetch(`/api/colleges/${c.id}?hard=1`, { method: "DELETE" });
+                              const j = await r.json().catch(() => ({}));
+                              if (!r.ok) {
+                                toast.error(j.error || "Cannot delete college.");
+                                return;
+                              }
+                              toast.success(j.message || "College deleted.");
+                              load();
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </div>
                       </td>
                     )}

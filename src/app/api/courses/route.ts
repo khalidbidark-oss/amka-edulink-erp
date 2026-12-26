@@ -5,6 +5,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { handleApiError, parsePagination } from "@/lib/api-response";
 import { buildCollegeWhere, resolveWriteCollegeId } from "@/lib/tenant";
 import { courseSchema } from "@/lib/validators/phase1";
+import { getEffectiveDurationLabel } from "@/lib/course-duration";
 import type { CourseLevel } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
@@ -34,12 +35,21 @@ export async function GET(req: NextRequest) {
     };
 
     if (all) {
-      const data = await db.course.findMany({
-        where,
+      const raw = await db.course.findMany({
+        where: { ...where, isActive: true },
         orderBy: { name: "asc" },
-        include: { college: { select: { id: true, name: true, code: true } } },
+        include: {
+          college: { select: { id: true, name: true, code: true } },
+          masterCourse: {
+            select: { id: true, durationYears: true, durationMonthsExtra: true, durationLabel: true },
+          },
+        },
       });
-      return NextResponse.json({ data, total: data.length });
+      const data = raw.map((c) => ({
+        ...c,
+        effectiveDurationLabel: getEffectiveDurationLabel(c),
+      }));
+      return NextResponse.json({ data, total: data.length }, { headers: { "Cache-Control": "no-store" } });
     }
 
     const [data, total] = await Promise.all([

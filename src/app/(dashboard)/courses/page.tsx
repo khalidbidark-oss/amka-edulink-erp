@@ -1,20 +1,52 @@
 import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
 import { getSessionContext } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
-import { CoursesClient } from "@/components/modules/courses-client";
+import { CoursesHubClient } from "@/components/modules/courses/courses-hub-client";
 
 export const dynamic = "force-dynamic";
 
-export default async function CoursesPage() {
+export default async function CoursesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; collegeId?: string }>;
+}) {
   const user = await getSessionContext();
   if (!user) redirect("/login");
   if (!hasPermission(user.role, "courses:read")) redirect("/dashboard");
+
+  const sp = await searchParams;
+  const isSuperAdmin = String(user.role).toUpperCase() === "SUPER_ADMIN";
+  const initialTab =
+    sp.tab === "assign" || sp.tab === "fees" || sp.tab === "master"
+      ? sp.tab
+      : sp.collegeId
+        ? "assign"
+        : "master";
+
+  const colleges = await db.college.findMany({
+    where:
+      isSuperAdmin || !user.collegeId
+        ? { isActive: true }
+        : { id: user.collegeId },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      university: { select: { name: true, code: true } },
+    },
+  });
+
   return (
-    <CoursesClient
-      isSuperAdmin={user.role === "SUPER_ADMIN"}
+    <CoursesHubClient
+      isSuperAdmin={isSuperAdmin}
       canWriteCourse={hasPermission(user.role, "courses:write")}
       canWriteFee={hasPermission(user.role, "fees_structure:write")}
       canExport={hasPermission(user.role, "reports:export")}
+      colleges={colleges}
+      initialTab={initialTab}
+      initialCollegeId={sp.collegeId || colleges[0]?.id || ""}
     />
   );
 }

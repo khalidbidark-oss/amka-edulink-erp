@@ -9,8 +9,8 @@ import { assertCollegeAccess, resolveWriteCollegeId } from "@/lib/tenant";
 import {
   ensureStandardFeeHeadsForCollege,
   formatYearLabel,
-  getDefaultCourseYears,
 } from "@/lib/year-fees";
+import { getEffectiveAcademicYears } from "@/lib/course-duration";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +56,9 @@ export async function GET(req: NextRequest) {
           code: true,
           collegeId: true,
           durationMonths: true,
+          customDurationYears: true,
           level: true,
+          masterCourse: { select: { durationYears: true, durationLabel: true } },
           college: { select: { id: true, name: true, code: true } },
         },
       });
@@ -103,7 +105,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         {
           course,
-          defaultYears: getDefaultCourseYears(course.durationMonths),
+          defaultYears: getEffectiveAcademicYears(course),
           structures,
           feeHeads,
           sessions,

@@ -3410,3 +3410,49 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
+-- ============================================================
+-- Decoupled Master Course Catalog & College-Course Mapping
+-- ============================================================
+CREATE TABLE IF NOT EXISTS "public"."master_courses" (
+  "id" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "code" TEXT NOT NULL,
+  "department" TEXT NOT NULL,
+  "level" "CourseLevel" NOT NULL DEFAULT 'UG',
+  "durationYears" INTEGER NOT NULL DEFAULT 4,
+  "durationMonthsExtra" INTEGER NOT NULL DEFAULT 0,
+  "totalMonths" INTEGER NOT NULL DEFAULT 48,
+  "durationLabel" TEXT NOT NULL,
+  "durationNote" TEXT,
+  "eligibility" TEXT NOT NULL,
+  "description" TEXT,
+  "isActive" BOOLEAN NOT NULL DEFAULT true,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "master_courses_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "master_courses_code_key" ON "public"."master_courses"("code");
+CREATE INDEX IF NOT EXISTS "master_courses_level_idx" ON "public"."master_courses"("level");
+CREATE INDEX IF NOT EXISTS "master_courses_isActive_idx" ON "public"."master_courses"("isActive");
+
+ALTER TABLE "public"."Course" ADD COLUMN IF NOT EXISTS "masterCourseId" TEXT;
+ALTER TABLE "public"."Course" ADD COLUMN IF NOT EXISTS "customDurationYears" INTEGER;
+ALTER TABLE "public"."Course" ADD COLUMN IF NOT EXISTS "customDurationMonthsExtra" INTEGER;
+ALTER TABLE "public"."Course" ADD COLUMN IF NOT EXISTS "customDurationLabel" TEXT;
+ALTER TABLE "public"."Course" ADD COLUMN IF NOT EXISTS "affiliationCourseCode" TEXT;
+ALTER TABLE "public"."Course" ADD COLUMN IF NOT EXISTS "admissionsOpen" BOOLEAN NOT NULL DEFAULT true;
+
+CREATE INDEX IF NOT EXISTS "Course_masterCourseId_idx" ON "public"."Course"("masterCourseId");
+CREATE UNIQUE INDEX IF NOT EXISTS "Course_collegeId_masterCourseId_key"
+  ON "public"."Course"("collegeId", "masterCourseId");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."Course"
+    ADD CONSTRAINT "Course_masterCourseId_fkey"
+    FOREIGN KEY ("masterCourseId") REFERENCES "public"."master_courses"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+

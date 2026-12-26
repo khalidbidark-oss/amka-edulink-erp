@@ -77,18 +77,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validate selected courseIds against active DB courses and deduplicate course names
+    // Validate selected courseIds against active MasterCourse catalog AND legacy Course rows
     const uniqueRequestedIds = Array.from(new Set(parsed.courseIds));
-    const dbCourses = await db.course.findMany({
-      where: {
-        id: { in: uniqueRequestedIds },
-        isActive: true,
-        college: { isActive: true },
-      },
-      select: { id: true, name: true },
-    });
+    const [dbMasters, dbCourses] = await Promise.all([
+      db.masterCourse.findMany({
+        where: { id: { in: uniqueRequestedIds }, isActive: true },
+        select: { id: true, name: true },
+      }),
+      db.course.findMany({
+        where: {
+          OR: [
+            { id: { in: uniqueRequestedIds } },
+            { masterCourseId: { in: uniqueRequestedIds } },
+          ],
+          isActive: true,
+          college: { isActive: true },
+        },
+        select: { id: true, name: true },
+      }),
+    ]);
 
-    if (dbCourses.length === 0) {
+    const combinedCourses = [...dbMasters, ...dbCourses];
+    if (combinedCourses.length === 0) {
       return NextResponse.json(
         { error: "Selected courses are not currently available. Please refresh and select again." },
         { status: 400 }
@@ -98,7 +108,7 @@ export async function POST(req: NextRequest) {
     const seenNames = new Set<string>();
     const courseIds: string[] = [];
     const courseNames: string[] = [];
-    for (const c of dbCourses) {
+    for (const c of combinedCourses) {
       const key = c.name.trim().toLowerCase().replace(/\s+/g, " ");
       if (seenNames.has(key)) continue;
       seenNames.add(key);

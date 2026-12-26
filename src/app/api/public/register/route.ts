@@ -95,9 +95,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Please enter a valid date of birth." }, { status: 400 });
     }
 
-    // Resolve college from selected active course (public form displays fixed "AMKA EduLink")
-    const course = await db.course.findFirst({
-      where: { id: parsed.courseId, isActive: true },
+    // Resolve college from selected active Course OR mapped MasterCourse offering
+    let course = await db.course.findFirst({
+      where: {
+        OR: [{ id: parsed.courseId }, { masterCourseId: parsed.courseId }],
+        isActive: true,
+        college: { isActive: true },
+      },
+      orderBy: { createdAt: "asc" },
       select: {
         id: true,
         name: true,
@@ -109,11 +114,36 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (!course || !course.college.isActive) {
-      return NextResponse.json(
-        { error: "Selected course is not currently available." },
-        { status: 400 }
-      );
+    if (!course) {
+      // Allow registering interest even for a newly added Master Course before college mapping
+      const mc = await db.masterCourse.findFirst({
+        where: { id: parsed.courseId, isActive: true },
+        select: { id: true, name: true, level: true },
+      });
+      if (!mc) {
+        return NextResponse.json(
+          { error: "Selected course is not currently available." },
+          { status: 400 }
+        );
+      }
+      const fallbackCollege = await db.college.findFirst({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, code: true, contactPhone: true, isActive: true },
+      });
+      if (!fallbackCollege) {
+        return NextResponse.json(
+          { error: "No active college available right now." },
+          { status: 400 }
+        );
+      }
+      course = {
+        id: "",
+        name: mc.name,
+        level: mc.level,
+        collegeId: fallbackCollege.id,
+        college: fallbackCollege,
+      };
     }
 
     // Strictly calculate 12th % from ONLY the 4 12th subjects (NEVER include 10th!)
@@ -143,7 +173,7 @@ export async function POST(req: NextRequest) {
     const lead = await db.lead.create({
       data: {
         collegeId: course.collegeId,
-        courseId: course.id,
+        courseId: course.id || null,
         fullName: parsed.fullName,
         fatherName: parsed.fatherName,
         motherName: parsed.motherName,

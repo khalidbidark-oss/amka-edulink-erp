@@ -377,42 +377,75 @@ model AcademicSession {
   @@index([admissionsOpen])
 }
 
-model Course {
-  id             String         @id @default(cuid())
-  collegeId      String
-  universityId   String
-  department     String
-  code           String
-  name           String
-  level          CourseLevel    @default(UG)
-  durationMonths Int
-  totalSeats     Int
-  filledSeats    Int            @default(0)
-  eligibility    String
-  description    String?
-  isActive       Boolean        @default(true)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+model MasterCourse {
+  id                  String      @id @default(cuid())
+  name                String
+  code                String      @unique
+  department          String
+  level               CourseLevel @default(UG)
+  durationYears       Int         @default(4)
+  durationMonthsExtra Int         @default(0)
+  totalMonths         Int         @default(48)
+  durationLabel       String
+  durationNote        String?
+  eligibility         String
+  description         String?
+  isActive            Boolean     @default(true)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
-  college         College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  university      University       @relation(fields: [universityId], references: [id], onDelete: Restrict)
-  feeStructures   FeeStructure[]
+  collegeOfferings Course[]
+
+  @@index([level])
+  @@index([isActive])
+  @@map("master_courses")
+}
+
+model Course {
+  id                        String      @id @default(cuid())
+  collegeId                 String
+  universityId              String
+  masterCourseId            String?
+  department                String
+  code                      String
+  name                      String
+  level                     CourseLevel @default(UG)
+  durationMonths            Int
+  customDurationYears       Int?
+  customDurationMonthsExtra Int?
+  customDurationLabel       String?
+  affiliationCourseCode     String?
+  totalSeats                Int
+  filledSeats               Int         @default(0)
+  eligibility               String
+  description               String?
+  admissionsOpen            Boolean     @default(true)
+  isActive                  Boolean     @default(true)
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
+
+  college           College                  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  university        University               @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  masterCourse      MasterCourse?            @relation(fields: [masterCourseId], references: [id], onDelete: SetNull)
+  feeStructures     FeeStructure[]
   yearFeeStructures CourseYearFeeStructure[]
-  leads           Lead[]
-  applications    Application[]
-  students              Student[]
-  promotions            StudentPromotion[]
-  commissionRules       CommissionRule[]
+  leads             Lead[]
+  applications      Application[]
+  students          Student[]
+  promotions        StudentPromotion[]
+  commissionRules   CommissionRule[]
   // Phase 4 relations
-  subjects              Subject[]
-  attendanceSessions    AttendanceSession[]
-  timetableSlots        TimetableSlot[]
+  subjects           Subject[]
+  attendanceSessions AttendanceSession[]
+  timetableSlots     TimetableSlot[]
   // Phase 5 relations
-  exams                 Exam[]
+  exams              Exam[]
 
   @@unique([collegeId, code])
+  @@unique([collegeId, masterCourseId])
   @@index([collegeId])
   @@index([universityId])
+  @@index([masterCourseId])
   @@index([collegeId, isActive])
 }
 

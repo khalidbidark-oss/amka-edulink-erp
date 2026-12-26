@@ -28,6 +28,7 @@ export interface PublicUniqueCourseItem {
   department: string;
   level: "UG" | "PG" | "DIPLOMA" | "CERTIFICATE";
   durationMonths: number;
+  durationLabel?: string;
   eligibility: string;
   description: string | null;
 }
@@ -87,6 +88,33 @@ export interface PublicCatalogData {
  */
 export async function getPublicUniqueCourses(): Promise<PublicUniqueCourseItem[]> {
   try {
+    const masters = await db.masterCourse.findMany({
+      where: { isActive: true },
+      orderBy: [{ name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        department: true,
+        level: true,
+        totalMonths: true,
+        durationLabel: true,
+        eligibility: true,
+        description: true,
+      },
+    });
+    if (masters.length > 0) {
+      return masters.map((m) => ({
+        id: m.id,
+        name: m.name.trim(),
+        department: m.department,
+        level: m.level,
+        durationMonths: m.totalMonths,
+        durationLabel: m.durationLabel,
+        eligibility: m.eligibility,
+        description: m.description,
+      }));
+    }
+
     const raw = await db.course.findMany({
       where: {
         isActive: true,
@@ -134,7 +162,7 @@ export async function getPublicUniqueCourses(): Promise<PublicUniqueCourseItem[]
  */
 export async function getPublicCatalog(): Promise<PublicCatalogData> {
   try {
-    const [collegesRaw, universitiesCount, galleryRaw, logoSetting] = await Promise.all([
+    const [collegesRaw, universitiesCount, galleryRaw, logoSetting, masterUniqueCourses] = await Promise.all([
       db.college.findMany({
         where: { isActive: true },
         orderBy: { name: "asc" },
@@ -196,26 +224,29 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
       db.siteSetting
         .findUnique({ where: { key: "custom_logo" }, select: { updatedAt: true } })
         .catch(() => null),
+      getPublicUniqueCourses(),
     ]);
 
     const allCourses: PublicCourseItem[] = [];
     const seenCourseNames = new Set<string>();
-    const uniqueCourses: PublicUniqueCourseItem[] = [];
+    const uniqueCourses: PublicUniqueCourseItem[] = masterUniqueCourses;
 
     const colleges: PublicCollegeItem[] = collegesRaw.map((col) => {
       const mappedCourses: PublicCourseItem[] = col.courses.map((c) => {
-        const key = c.name.trim().toLowerCase().replace(/\s+/g, " ");
-        if (!seenCourseNames.has(key)) {
-          seenCourseNames.add(key);
-          uniqueCourses.push({
-            id: c.id,
-            name: c.name.trim(),
-            department: c.department,
-            level: c.level,
-            durationMonths: c.durationMonths,
-            eligibility: c.eligibility,
-            description: c.description,
-          });
+        if (masterUniqueCourses.length === 0) {
+          const key = c.name.trim().toLowerCase().replace(/\s+/g, " ");
+          if (!seenCourseNames.has(key)) {
+            seenCourseNames.add(key);
+            uniqueCourses.push({
+              id: c.id,
+              name: c.name.trim(),
+              department: c.department,
+              level: c.level,
+              durationMonths: c.durationMonths,
+              eligibility: c.eligibility,
+              description: c.description,
+            });
+          }
         }
         return {
           ...c,
