@@ -740,10 +740,6 @@ export function PublicSiteClient({
               <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 Affiliated Colleges
               </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                Every active college added inside the ERP appears here automatically. Click
-                any college to view details and available courses.
-              </p>
             </div>
             <span className="inline-flex w-fit items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
               {colleges.length} Active {colleges.length === 1 ? "College" : "Colleges"}
