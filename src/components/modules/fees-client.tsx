@@ -40,6 +40,11 @@ import { formatDate, formatINR } from "@/lib/utils";
 import type { UserRole } from "@prisma/client";
 import { CollectPaymentModal } from "./fees/collect-payment-modal";
 import {
+  DeletePaymentModal,
+  EditPaymentModal,
+  type PaymentActionTarget,
+} from "./fees/payment-admin-modals";
+import {
   buildWhatsAppShareUrl,
   formatMethodLabel,
   getAssignmentMetrics,
@@ -172,6 +177,13 @@ export function FeesClient({
   const [editFeeTarget, setEditFeeTarget] = React.useState<AssignmentRow | null>(null);
   const [headModal, setHeadModal] = React.useState(false);
   const [voidTarget, setVoidTarget] = React.useState<DayBookPaymentRow | null>(null);
+  const [editPaymentTarget, setEditPaymentTarget] =
+    React.useState<PaymentActionTarget | null>(null);
+  const [deletePaymentTarget, setDeletePaymentTarget] =
+    React.useState<PaymentActionTarget | null>(null);
+
+  const strictSuperAdmin =
+    isSuperAdmin && String(role ?? "").trim().toUpperCase() === "SUPER_ADMIN";
 
   const [submitting, setSubmitting] = React.useState(false);
   const [voidAction, setVoidAction] = React.useState<"VOID" | "REFUND">("VOID");
@@ -1120,18 +1132,57 @@ export function FeesClient({
                           >
                             <MessageCircle className="h-3.5 w-3.5" />
                           </a>
-                          {isSuperAdmin && p.status === "CAPTURED" && (
+                          {strictSuperAdmin && p.status === "CAPTURED" && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setEditPaymentTarget({
+                                    paymentId: p.id,
+                                    receiptNo: p.receipt?.receiptNo ?? null,
+                                    studentName: `${p.student.fullName} (${p.student.enrollmentNo})`,
+                                    amount: Number(p.amount),
+                                    method: p.method,
+                                    paidAt: p.paidAt ?? p.createdAt,
+                                  })
+                                }
+                                title="Edit Paid Fee Entry (Super Admin)"
+                              >
+                                <Pencil className="h-3 w-3" /> Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-red-700 border-red-200 hover:bg-red-50"
+                                onClick={() => {
+                                  setVoidAction("VOID");
+                                  setVoidReason("");
+                                  setVoidTarget(p);
+                                }}
+                              >
+                                <Ban className="h-3 w-3" /> Void
+                              </Button>
+                            </>
+                          )}
+                          {strictSuperAdmin && (
                             <Button
                               size="sm"
                               variant="outline"
                               className="text-red-700 border-red-200 hover:bg-red-50"
-                              onClick={() => {
-                                setVoidAction("VOID");
-                                setVoidReason("");
-                                setVoidTarget(p);
-                              }}
+                              onClick={() =>
+                                setDeletePaymentTarget({
+                                  paymentId: p.id,
+                                  receiptNo: p.receipt?.receiptNo ?? null,
+                                  studentName: `${p.student.fullName} (${p.student.enrollmentNo})`,
+                                  amount: Number(p.amount),
+                                  method: p.method,
+                                  paidAt: p.paidAt ?? p.createdAt,
+                                })
+                              }
+                              title="Delete Wrong Paid Fee Entry (Super Admin)"
                             >
-                              <Ban className="h-3 w-3" /> Void
+                              <Trash2 className="h-3 w-3" /> Delete
                             </Button>
                           )}
                         </div>
@@ -1298,6 +1349,9 @@ export function FeesClient({
                       <th className="px-4 py-3 font-medium">Collector</th>
                       <th className="px-4 py-3 font-medium text-right">Amount</th>
                       <th className="px-4 py-3 font-medium">Status</th>
+                      {strictSuperAdmin && (
+                        <th className="px-4 py-3 font-medium text-right">Actions</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -1311,6 +1365,47 @@ export function FeesClient({
                         <td className="px-4 py-2.5">
                           <Badge variant={p.status === "CAPTURED" ? "success" : "danger"}>{p.status}</Badge>
                         </td>
+                        {strictSuperAdmin && (
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex gap-1">
+                              {p.status === "CAPTURED" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    setEditPaymentTarget({
+                                      paymentId: p.id,
+                                      receiptNo: p.receipt?.receiptNo ?? null,
+                                      studentName: `${p.student.fullName} (${p.student.enrollmentNo})`,
+                                      amount: Number(p.amount),
+                                      method: p.method,
+                                      paidAt: p.paidAt ?? p.createdAt,
+                                    })
+                                  }
+                                >
+                                  <Pencil className="h-3 w-3" /> Edit
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-red-700 border-red-200 hover:bg-red-50"
+                                onClick={() =>
+                                  setDeletePaymentTarget({
+                                    paymentId: p.id,
+                                    receiptNo: p.receipt?.receiptNo ?? null,
+                                    studentName: `${p.student.fullName} (${p.student.enrollmentNo})`,
+                                    amount: Number(p.amount),
+                                    method: p.method,
+                                    paidAt: p.paidAt ?? p.createdAt,
+                                  })
+                                }
+                              >
+                                <Trash2 className="h-3 w-3" /> Delete
+                              </Button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -1404,7 +1499,7 @@ export function FeesClient({
                               <Badge variant="danger" className="ml-2">{h.status}</Badge>
                             )}
                           </div>
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-emerald-700">{formatINR(h.amount)}</span>
                             <span className="text-slate-400">Bal: {formatINR(h.runningBalance)}</span>
                             {h.receiptId && (
@@ -1416,6 +1511,44 @@ export function FeesClient({
                               >
                                 PDF
                               </a>
+                            )}
+                            {strictSuperAdmin && h.status === "CAPTURED" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-[11px]"
+                                onClick={() =>
+                                  setEditPaymentTarget({
+                                    paymentId: h.paymentId,
+                                    receiptNo: h.receiptNo,
+                                    studentName: `${ledgerStudent.student.fullName} (${ledgerStudent.student.enrollmentNo})`,
+                                    amount: h.amount,
+                                    method: h.method,
+                                    paidAt: h.paidAt,
+                                  })
+                                }
+                              >
+                                <Pencil className="h-3 w-3" /> Edit
+                              </Button>
+                            )}
+                            {strictSuperAdmin && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-[11px] text-red-700 border-red-200 hover:bg-red-50"
+                                onClick={() =>
+                                  setDeletePaymentTarget({
+                                    paymentId: h.paymentId,
+                                    receiptNo: h.receiptNo,
+                                    studentName: `${ledgerStudent.student.fullName} (${ledgerStudent.student.enrollmentNo})`,
+                                    amount: h.amount,
+                                    method: h.method,
+                                    paidAt: h.paidAt,
+                                  })
+                                }
+                              >
+                                <Trash2 className="h-3 w-3" /> Delete
+                              </Button>
                             )}
                           </div>
                         </div>
@@ -1605,6 +1738,24 @@ export function FeesClient({
           </div>
         </form>
       </Modal>
+
+      {/* Super Admin-Only Edit Paid Fee Entry Modal */}
+      {strictSuperAdmin && (
+        <EditPaymentModal
+          target={editPaymentTarget}
+          onClose={() => setEditPaymentTarget(null)}
+          onSuccess={refreshAll}
+        />
+      )}
+
+      {/* Super Admin-Only Delete Wrong Paid Fee Entry Modal */}
+      {strictSuperAdmin && (
+        <DeletePaymentModal
+          target={deletePaymentTarget}
+          onClose={() => setDeletePaymentTarget(null)}
+          onSuccess={refreshAll}
+        />
+      )}
 
       {/* Add Fee Head Modal */}
       <Modal open={headModal} onClose={() => !submitting && setHeadModal(false)} title="Add Fee Head">

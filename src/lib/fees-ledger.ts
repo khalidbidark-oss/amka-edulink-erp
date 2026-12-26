@@ -9,7 +9,7 @@ import {
   Prisma,
 } from "@prisma/client";
 
-const TX_OPTIONS = {
+export const TX_OPTIONS = {
   maxWait: 10000,
   timeout: 25000,
 };
@@ -55,7 +55,7 @@ async function generateReceiptNo(
  * Resolves (or auto-creates) the default Cash or Bank/UPI AccountBook for a college
  * so fee collection accounting sync NEVER crashes or drops entries.
  */
-async function ensureAccountBook(
+export async function ensureAccountBook(
   tx: Prisma.TransactionClient,
   collegeId: string,
   method: PaymentMethod,

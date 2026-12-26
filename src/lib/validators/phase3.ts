@@ -103,6 +103,43 @@ export const voidPaymentSchema = z.object({
   reason: z.string().trim().min(3, "Please enter a clear reason (min 3 characters)").max(300),
 });
 
+export const updatePaymentSchema = z.object({
+  amount: z.coerce.number().positive("Amount paid must be greater than zero").max(5000000),
+  paidAt: z.string().trim().min(1, "Payment date is required"),
+  method: z.enum([
+    PaymentMethod.CASH,
+    PaymentMethod.UPI,
+    PaymentMethod.BANK_TRANSFER,
+    PaymentMethod.CHEQUE,
+    PaymentMethod.CARD,
+    PaymentMethod.RAZORPAY,
+  ]),
+  referenceNo: z.string().trim().max(80).optional().or(z.literal("")),
+  notes: z.string().trim().max(300).optional().or(z.literal("")),
+  correctionReason: z
+    .string()
+    .trim()
+    .min(3, "Please provide a correction reason (min 3 characters)")
+    .max(300),
+  allocations: z
+    .array(
+      z.object({
+        allocationId: z.string().min(1),
+        amount: z.coerce.number().positive("Allocation amount must be positive").max(5000000),
+      })
+    )
+    .min(1)
+    .optional(),
+});
+
+export const deletePaymentSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Please enter a reason for deletion (min 3 characters)")
+    .max(300),
+});
+
 export const accountBookSchema = z.object({
   collegeId: z.string().optional(),
   name: z.string().trim().min(2, "Book name required").max(100),
