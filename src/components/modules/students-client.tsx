@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowUpRight,
   Download,
   Eye,
   FileWarning,
@@ -46,6 +48,8 @@ interface StudentRow {
   phone: string;
   aadhaarMasked: string;
   whatsappOptIn: boolean;
+  currentYear?: number;
+  currentSemester?: string | null;
   status: StudentStatus;
   admittedAt: string;
   photoUrl: string | null;
@@ -415,6 +419,13 @@ export function StudentsClient({
               </Button>
             </a>
           )}
+          {(isSuperAdmin || role === "COLLEGE_ADMIN") && (
+            <Link href="/students/promote">
+              <Button variant="outline" className="border-emerald-300 text-emerald-800 hover:bg-emerald-50">
+                <ArrowUpRight className="h-4 w-4" /> Promote Students
+              </Button>
+            </Link>
+          )}
           {canEdit && role !== "STUDENT" && (
             <Button
               onClick={() =>
@@ -700,6 +711,9 @@ export function StudentsClient({
                           {s.course.name}
                         </p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
+                          {s.currentYear
+                            ? `${s.currentYear === 1 ? "1st" : s.currentYear === 2 ? "2nd" : s.currentYear === 3 ? "3rd" : `${s.currentYear}th`} Year · `
+                            : ""}
                           Session: {s.session.label}
                         </p>
                       </td>

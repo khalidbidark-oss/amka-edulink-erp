@@ -5,25 +5,23 @@ import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { buildCollegeWhere } from "@/lib/tenant";
 import { feeHeadSchema } from "@/lib/validators/phase3";
+import { ensureStandardFeeHeadsForCollege } from "@/lib/year-fees";
 
-const STANDARD_FEE_HEADS = [
-  { name: "Tuition Fee", code: "TUITION", isRecurring: true, isLateFineEligible: true },
-  { name: "Admission Fee", code: "ADMISSION", isRecurring: false, isLateFineEligible: false },
-  { name: "Hostel Fee", code: "HOSTEL", isRecurring: true, isLateFineEligible: true },
-  { name: "Transport Fee", code: "TRANSPORT", isRecurring: true, isLateFineEligible: true },
-  { name: "Exam Fee", code: "EXAM", isRecurring: true, isLateFineEligible: true },
-  { name: "Library / Lab Fee", code: "LIB_LAB", isRecurring: true, isLateFineEligible: false },
-  { name: "University Registration Fee", code: "UNIV_REG", isRecurring: false, isLateFineEligible: false },
-  { name: "Miscellaneous", code: "MISC", isRecurring: false, isLateFineEligible: false },
-];
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("fees:read");
-    const where = buildCollegeWhere(ctx, req.nextUrl.searchParams.get("collegeId"));
+    const requestedCollegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
+    const includeInactive = req.nextUrl.searchParams.get("includeInactive") === "true";
+    const where = {
+      ...buildCollegeWhere(ctx, requestedCollegeId),
+      ...(includeInactive ? {} : { isActive: true }),
+    };
+
     const data = await db.feeHead.findMany({
       where,
-      orderBy: { name: "asc" },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       include: { college: { select: { id: true, code: true, name: true } } },
     });
     return NextResponse.json({ data }, { headers: { "Cache-Control": "no-store" } });
@@ -35,11 +33,12 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await requirePermission("fees:manage");
+    const isSuperAdmin = String(ctx.role).toUpperCase() === "SUPER_ADMIN";
     const body = await req.json();
 
     if (body.seedStandard) {
       let targetColleges: Array<{ id: string }> = [];
-      if (ctx.role === "SUPER_ADMIN") {
+      if (isSuperAdmin) {
         targetColleges = body.collegeId
           ? [{ id: String(body.collegeId) }]
           : await db.college.findMany({ where: { isActive: true }, select: { id: true } });
@@ -49,27 +48,23 @@ export async function POST(req: NextRequest) {
 
       let createdCount = 0;
       for (const col of targetColleges) {
-        for (const h of STANDARD_FEE_HEADS) {
-          const exists = await db.feeHead.findFirst({
-            where: { collegeId: col.id, code: h.code },
-            select: { id: true },
-          });
-          if (exists) continue;
-          await db.feeHead.create({
-            data: { collegeId: col.id, ...h },
-          });
-          createdCount += 1;
-        }
+        createdCount += await ensureStandardFeeHeadsForCollege(db, col.id);
       }
       return NextResponse.json(
-        { createdCount, message: `Added ${createdCount} standard fee head(s).` },
+        {
+          createdCount,
+          message:
+            createdCount > 0
+              ? `Added ${createdCount} standard Indian college fee head(s).`
+              : "All 10 standard fee heads are already configured.",
+        },
         { status: 201 }
       );
     }
 
     const parsed = feeHeadSchema.parse(body);
     let collegeId = parsed.collegeId?.trim() || ctx.collegeId || "";
-    if (!collegeId && ctx.role === "SUPER_ADMIN") {
+    if (!collegeId && isSuperAdmin) {
       const first = await db.college.findFirst({ where: { isActive: true }, select: { id: true } });
       collegeId = first?.id ?? "";
     }
@@ -82,8 +77,13 @@ export async function POST(req: NextRequest) {
         collegeId,
         name: parsed.name,
         code: parsed.code,
-        isRecurring: parsed.isRecurring ?? false,
+        frequency: parsed.frequency,
+        eligibilityScope: parsed.eligibilityScope,
+        description: parsed.description || null,
+        sortOrder: parsed.sortOrder ?? 99,
+        isRecurring: parsed.frequency === "ANNUAL" ? true : parsed.isRecurring ?? false,
         isLateFineEligible: parsed.isLateFineEligible ?? true,
+        isActive: parsed.isActive ?? true,
       },
       include: { college: { select: { id: true, code: true, name: true } } },
     });
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
       ipAddress: await getRequestIp(),
     });
 
-    return NextResponse.json({ data: created }, { status: 201 });
+    return NextResponse.json({ data: created, message: `Fee head "${created.name}" created.` }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
   }

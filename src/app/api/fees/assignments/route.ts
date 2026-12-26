@@ -59,6 +59,7 @@ export async function GET(req: NextRequest) {
         orderBy: [{ student: { fullName: "asc" } }, { createdAt: "desc" }],
         include: {
           college: { select: { id: true, code: true, name: true } },
+          session: { select: { id: true, label: true } },
           student: {
             select: {
               id: true,
@@ -68,8 +69,11 @@ export async function GET(req: NextRequest) {
               phone: true,
               guardianName: true,
               collegeId: true,
+              currentYear: true,
+              isKarnatakaStudent: true,
               course: { select: { id: true, code: true, name: true } },
               session: { select: { id: true, label: true } },
+              admissionSession: { select: { id: true, label: true } },
             },
           },
           installments: {
@@ -196,6 +200,13 @@ export async function POST(req: NextRequest) {
           collegeId: student.collegeId,
           studentId: student.id,
           feeStructureId: parsed.feeStructureId || null,
+          sessionId: parsed.sessionId || student.sessionId,
+          yearNumber: parsed.yearNumber ?? student.currentYear ?? 1,
+          yearLabel:
+            parsed.yearLabel ||
+            `${(parsed.yearNumber ?? student.currentYear ?? 1) === 1 ? "1st" : (parsed.yearNumber ?? student.currentYear ?? 1) === 2 ? "2nd" : (parsed.yearNumber ?? student.currentYear ?? 1) === 3 ? "3rd" : `${parsed.yearNumber ?? student.currentYear ?? 1}th`} Year`,
+          feeHeadId: parsed.feeHeadId || null,
+          headCode: parsed.headCode || null,
           title: parsed.title,
           grossAmount: parsed.grossAmount,
           discountAmount: parsed.discountAmount,
@@ -245,6 +256,13 @@ export async function POST(req: NextRequest) {
         collegeId: student.collegeId,
         studentId: student.id,
         feeStructureId: parsed.feeStructureId || null,
+        sessionId: parsed.sessionId || student.sessionId,
+        yearNumber: parsed.yearNumber ?? student.currentYear ?? 1,
+        yearLabel:
+          parsed.yearLabel ||
+          `${(parsed.yearNumber ?? student.currentYear ?? 1) === 1 ? "1st" : (parsed.yearNumber ?? student.currentYear ?? 1) === 2 ? "2nd" : (parsed.yearNumber ?? student.currentYear ?? 1) === 3 ? "3rd" : `${parsed.yearNumber ?? student.currentYear ?? 1}th`} Year`,
+        feeHeadId: parsed.feeHeadId || null,
+        headCode: parsed.headCode || null,
         title: parsed.title,
         grossAmount: parsed.grossAmount,
         discountAmount: parsed.discountAmount,

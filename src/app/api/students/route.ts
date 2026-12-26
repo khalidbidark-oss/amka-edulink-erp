@@ -7,6 +7,7 @@ import { handleApiError, parsePagination } from "@/lib/api-response";
 import { encryptSecret, maskAadhaar } from "@/lib/crypto";
 import { buildAgentScopedWhere, resolveWriteCollegeId } from "@/lib/tenant";
 import { getChecklistForStudent, TX_OPTIONS } from "@/lib/student-cleanup";
+import { assignYearFeesToStudentInTx, formatYearLabel } from "@/lib/year-fees";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,12 @@ const directEnrollSchema = z.object({
   aadhaar: z.string().trim().optional().or(z.literal("")),
   status: z.nativeEnum(StudentStatus).optional(),
   remarks: z.string().trim().max(500).optional().or(z.literal("")),
+  currentYear: z.coerce.number().int().min(1).max(6).optional().default(1),
+  isKarnatakaStudent: z.boolean().optional().nullable(),
+  autoAssignFees: z.boolean().optional().default(true),
+  tuitionDiscountAmount: z.coerce.number().min(0).max(5000000).optional().default(0),
+  tuitionDiscountReason: z.string().trim().max(200).optional().or(z.literal("")),
+  excludedFeeHeadIds: z.array(z.string()).optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -93,6 +100,8 @@ export async function GET(req: NextRequest) {
             motherName: true,
             bloodGroup: true,
             currentSemester: true,
+            currentYear: true,
+            isKarnatakaStudent: true,
             email: true,
             phone: true,
             city: true,
@@ -106,6 +115,7 @@ export async function GET(req: NextRequest) {
             college: { select: { id: true, name: true, code: true } },
             course: { select: { id: true, name: true, code: true, level: true } },
             session: { select: { id: true, label: true } },
+            admissionSession: { select: { id: true, label: true } },
             agent: { select: { id: true, agentCode: true, agencyName: true } },
             documents: {
               select: { id: true, docType: true, verificationStatus: true },
@@ -271,7 +281,10 @@ export async function POST(req: NextRequest) {
           dob: parsed.dob ? new Date(`${parsed.dob}T00:00:00.000Z`) : null,
           gender: parsed.gender || null,
           bloodGroup: parsed.bloodGroup || null,
-          currentSemester: parsed.currentSemester || "1st Year",
+          currentYear: parsed.currentYear ?? 1,
+          currentSemester: parsed.currentSemester || formatYearLabel(parsed.currentYear ?? 1),
+          admissionSessionId: session.id,
+          isKarnatakaStudent: parsed.isKarnatakaStudent ?? null,
           email: safeEmail,
           phone: parsed.phone,
           address: parsed.address || null,
@@ -293,6 +306,20 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      const autoFees = parsed.autoAssignFees !== false
+        ? await assignYearFeesToStudentInTx(tx, {
+            studentId: student.id,
+            collegeId,
+            courseId: course.id,
+            sessionId: session.id,
+            yearNumber: parsed.currentYear ?? 1,
+            isKarnatakaStudent: parsed.isKarnatakaStudent ?? null,
+            excludedFeeHeadIds: parsed.excludedFeeHeadIds,
+            tuitionDiscountAmount: parsed.tuitionDiscountAmount ?? 0,
+            tuitionDiscountReason: parsed.tuitionDiscountReason || null,
+          })
+        : { assignedCount: 0, totalNetAmount: 0, yearLabel: formatYearLabel(parsed.currentYear ?? 1) };
+
       await Promise.all([
         tx.course.update({
           where: { id: course.id },
@@ -313,24 +340,33 @@ export async function POST(req: NextRequest) {
               fullName: student.fullName,
               collegeName: college.name,
               courseName: course.name,
+              yearNumber: student.currentYear,
+              autoFeeHeadsAssigned: autoFees.assignedCount,
+              autoFeeTotal: autoFees.totalNetAmount,
             } as Prisma.InputJsonValue,
             ipAddress,
           },
         }),
       ]);
 
-      return { data: student };
+      return { data: student, autoFees };
     }, TX_OPTIONS);
 
     if ("error" in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
+    const feeNote =
+      result.autoFees.assignedCount > 0
+        ? ` Assigned ${result.autoFees.assignedCount} ${result.autoFees.yearLabel} fee head(s) (₹${result.autoFees.totalNetAmount.toLocaleString("en-IN")}).`
+        : "";
+
     return NextResponse.json(
       {
         success: true,
         data: result.data,
-        message: `Enrolled ${result.data.fullName} (${result.data.enrollmentNo})!`,
+        autoFees: result.autoFees,
+        message: `Enrolled ${result.data.fullName} (${result.data.enrollmentNo})!${feeNote}`,
       },
       { status: 201 }
     );

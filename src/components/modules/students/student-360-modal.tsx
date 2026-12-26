@@ -56,6 +56,8 @@ interface Student360Data {
   state: string | null;
   aadhaarMasked: string;
   currentSemester: string | null;
+  currentYear?: number;
+  admissionSession?: { label: string } | null;
   tenthPercent: string | null;
   twelfthPercent: string | null;
   neetRank: string | null;
@@ -79,6 +81,9 @@ interface Student360Data {
   studentFeeAssignments: Array<{
     id: string;
     title: string;
+    yearNumber?: number | null;
+    yearLabel?: string | null;
+    session?: { label: string } | null;
     netAmount: string;
     installments: Array<{ amountDue: string; lateFine: string; amountPaid: string; status: string }>;
   }>;
@@ -389,6 +394,50 @@ export function Student360Modal({
                 <div><p className="text-slate-500">Total Paid</p><p className="text-base font-bold text-emerald-700">{formatINR(data.feeSummary.totalPaid)}</p></div>
                 <div><p className="text-slate-500">Pending Balance</p><p className="text-base font-bold text-amber-700">{formatINR(data.feeSummary.totalPending)}</p></div>
               </div>
+              {data.studentFeeAssignments.length > 0 && (() => {
+                const buckets = new Map<string, { label: string; billed: number; paid: number; pending: number; items: typeof data.studentFeeAssignments }>();
+                for (const asg of data.studentFeeAssignments) {
+                  const lbl = asg.yearLabel
+                    ? `${asg.yearLabel}${asg.session?.label ? ` (${asg.session.label})` : ""}`
+                    : "General / Other Fees";
+                  let b = buckets.get(lbl);
+                  if (!b) {
+                    b = { label: lbl, billed: 0, paid: 0, pending: 0, items: [] };
+                    buckets.set(lbl, b);
+                  }
+                  const billed = asg.installments.reduce((s, i) => s + Number(i.amountDue) + Number(i.lateFine), 0);
+                  const paid = asg.installments.reduce((s, i) => s + Number(i.amountPaid), 0);
+                  b.billed += billed;
+                  b.paid += paid;
+                  b.pending += Math.max(0, billed - paid);
+                  b.items.push(asg);
+                }
+                return Array.from(buckets.values()).map((bucket) => (
+                  <div key={bucket.label} className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3.5 py-2 font-bold text-slate-900">
+                      <span>{bucket.label}</span>
+                      <span className="text-[11px] font-semibold">
+                        Billed {formatINR(bucket.billed)} · Paid <span className="text-emerald-700">{formatINR(bucket.paid)}</span> · Due <span className="text-amber-700">{formatINR(bucket.pending)}</span>
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {bucket.items.map((asg) => {
+                        const billed = asg.installments.reduce((s, i) => s + Number(i.amountDue) + Number(i.lateFine), 0);
+                        const paid = asg.installments.reduce((s, i) => s + Number(i.amountPaid), 0);
+                        const due = Math.max(0, billed - paid);
+                        return (
+                          <div key={asg.id} className="flex items-center justify-between px-3.5 py-1.5">
+                            <span className="text-slate-800">{asg.title}</span>
+                            <span className="tabular-nums text-[11px]">
+                              {formatINR(paid)} / {formatINR(billed)} {due > 0.01 ? <strong className="text-amber-700 ml-1">(Due {formatINR(due)})</strong> : <strong className="text-emerald-700 ml-1">(Paid)</strong>}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ));
+              })()}
               {data.payments.length === 0 ? (
                 <p className="text-slate-500 py-4 text-center">No fee payments recorded yet.</p>
               ) : (

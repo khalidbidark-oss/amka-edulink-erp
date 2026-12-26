@@ -24,6 +24,9 @@ interface OpenHeadLine {
   installmentId: string;
   title: string;
   label: string;
+  yearNumber: number;
+  yearLabel: string | null;
+  isArrear: boolean;
   remaining: number;
   selected: boolean;
   amount: string;
@@ -51,6 +54,7 @@ export function CollectPaymentModal({
   onSuccess: () => Promise<void>;
 }) {
   const [lines, setLines] = React.useState<OpenHeadLine[]>([]);
+  const [lumpSumInput, setLumpSumInput] = React.useState("");
   const [payDate, setPayDate] = React.useState(todayIsoDate());
   const [method, setMethod] = React.useState<PaymentModeOption>(canOfflinePay ? "CASH" : "RAZORPAY");
   const [refNo, setRefNo] = React.useState("");
@@ -71,6 +75,7 @@ export function CollectPaymentModal({
     if (!open) return;
     setError(null);
     setReceiptInfo(null);
+    setLumpSumInput("");
     setPayDate(todayIsoDate());
     setMethod(canOfflinePay ? "CASH" : "RAZORPAY");
     setRefNo("");
@@ -83,17 +88,52 @@ export function CollectPaymentModal({
       const isDefault = defaultAssignmentId
         ? a.id === defaultAssignmentId
         : true;
+      const currentYr = a.student.currentYear ?? 1;
+      const yrNum = a.yearNumber ?? 0;
       openLines.push({
         installmentId: m.targetInstallment.id,
         title: a.title,
         label: m.targetInstallment.label,
+        yearNumber: yrNum,
+        yearLabel: a.yearLabel ?? (yrNum > 0 ? `${yrNum === 1 ? "1st" : yrNum === 2 ? "2nd" : yrNum === 3 ? "3rd" : `${yrNum}th`} Year` : null),
+        isArrear: yrNum > 0 && yrNum < currentYr,
         remaining: m.remaining,
         selected: isDefault,
         amount: "",
       });
     }
+    // Sort previous-year arrears FIRST, then by yearNumber ascending
+    openLines.sort((x, y) => {
+      if (x.isArrear !== y.isArrear) return x.isArrear ? -1 : 1;
+      const ax = x.yearNumber || 99;
+      const ay = y.yearNumber || 99;
+      if (ax !== ay) return ax - ay;
+      return x.title.localeCompare(y.title);
+    });
     setLines(openLines);
   }, [open, assignments, defaultAssignmentId, canOfflinePay]);
+
+  function applyLumpSumAllocation() {
+    const budget = Number(lumpSumInput);
+    if (!Number.isFinite(budget) || budget <= 0) {
+      setError("Enter a valid lump-sum amount greater than ₹0 to auto-allocate.");
+      return;
+    }
+    setError(null);
+    let left = Math.round(budget * 100) / 100;
+    setLines((prev) =>
+      prev.map((l) => {
+        if (left <= 0.009) return { ...l, selected: false, amount: "" };
+        const take = Math.min(l.remaining, left);
+        left = Math.round((left - take) * 100) / 100;
+        return {
+          ...l,
+          selected: take > 0.009,
+          amount: take > 0.009 ? String(Math.round(take * 100) / 100) : "",
+        };
+      })
+    );
+  }
 
   const totalPendingAll = lines.reduce((s, l) => s + l.remaining, 0);
   const totalSelectedAmount = lines.reduce(
@@ -315,6 +355,33 @@ export function CollectPaymentModal({
             </div>
           </div>
 
+          {/* Lump-Sum Auto-Allocate Bar (Arrears First) */}
+          {lines.length > 1 && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs">
+              <div className="flex-1">
+                <p className="font-semibold text-emerald-900">Quick Lump-Sum Auto-Allocate</p>
+                <p className="text-[11px] text-emerald-800/80">
+                  Prioritizes previous-year arrears first. You can still edit any row below.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  max={totalPendingAll}
+                  placeholder="Enter total ₹"
+                  value={lumpSumInput}
+                  onChange={(e) => setLumpSumInput(e.target.value)}
+                  className="h-8 w-32 bg-white text-xs font-semibold"
+                />
+                <Button type="button" size="sm" variant="secondary" onClick={applyLumpSumAllocation}>
+                  Auto-Split
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* Fee Head Allocation Checkboxes */}
           <div className="space-y-2">
             <p className="text-xs font-semibold text-slate-700">
@@ -326,7 +393,9 @@ export function CollectPaymentModal({
                   key={line.installmentId}
                   className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border p-3 text-xs ${
                     line.selected
-                      ? "border-blue-300 bg-blue-50/40"
+                      ? line.isArrear
+                        ? "border-amber-300 bg-amber-50/40"
+                        : "border-blue-300 bg-blue-50/40"
                       : "border-slate-200 bg-slate-50/60"
                   }`}
                 >
@@ -346,7 +415,21 @@ export function CollectPaymentModal({
                       className="mt-0.5 h-4 w-4 rounded"
                     />
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 truncate">{line.title}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-semibold text-slate-900 truncate">{line.title}</p>
+                        {line.yearLabel && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              line.isArrear
+                                ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                : "bg-blue-100 text-blue-800 border border-blue-200"
+                            }`}
+                          >
+                            {line.yearLabel}
+                            {line.isArrear ? " · Arrear" : ""}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-500">
                         {line.label} · Pending:{" "}
                         <strong className="text-amber-700">{formatINR(line.remaining)}</strong>

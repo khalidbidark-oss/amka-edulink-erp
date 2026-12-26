@@ -79,6 +79,9 @@ export async function loadReceiptData(receiptId: string): Promise<LoadedReceiptD
                       select: {
                         id: true,
                         title: true,
+                        yearNumber: true,
+                        yearLabel: true,
+                        session: { select: { label: true } },
                         installments: {
                           select: {
                             amountDue: true,
@@ -147,6 +150,27 @@ export async function loadReceiptData(receiptId: string): Promise<LoadedReceiptD
     receipt.college.state?.trim(),
   ].filter(Boolean);
 
+  const receiptYears = Array.from(
+    new Set(
+      receipt.payment.allocations
+        .map((a) => a.installment.assignment.yearLabel)
+        .filter((v): v is string => Boolean(v))
+    )
+  );
+  const receiptSessions = Array.from(
+    new Set(
+      receipt.payment.allocations
+        .map((a) => a.installment.assignment.session?.label)
+        .filter((v): v is string => Boolean(v))
+    )
+  );
+  const sessionDisplay =
+    receiptSessions.length > 0 && receiptYears.length > 0
+      ? `${receiptSessions.join("/")} · ${receiptYears.join(", ")}`
+      : receiptSessions.length > 0
+        ? receiptSessions.join("/")
+        : receipt.payment.student.session.label;
+
   return {
     id: receipt.id,
     collegeId: receipt.collegeId,
@@ -162,7 +186,7 @@ export async function loadReceiptData(receiptId: string): Promise<LoadedReceiptD
     fatherName: receipt.payment.student.guardianName ?? null,
     enrollmentNo: receipt.payment.student.enrollmentNo,
     courseName: `${receipt.payment.student.course.name} (${receipt.payment.student.course.code})`,
-    sessionLabel: receipt.payment.student.session.label,
+    sessionLabel: sessionDisplay,
     paymentMethod: formatReceiptPaymentMethod(receipt.payment.method),
     referenceNo:
       receipt.payment.razorpayPaymentId ??
@@ -178,10 +202,16 @@ export async function loadReceiptData(receiptId: string): Promise<LoadedReceiptD
       seenAssignmentIds.size > 0 ? Math.round(totalPaidTillDate * 100) / 100 : undefined,
     remainingBalance: seenAssignmentIds.size > 0 ? remainingBalance : undefined,
     isTestMode: receipt.payment.isTestMode,
-    allocations: receipt.payment.allocations.map((a) => ({
-      label: `${a.installment.assignment.title}${a.installment.label !== "Flexible Fee Balance" ? ` — ${a.installment.label}` : ""}`,
-      amount: Number(a.amount),
-    })),
+    allocations: receipt.payment.allocations.map((a) => {
+      const asg = a.installment.assignment;
+      const yearTag = asg.yearLabel ? ` (${asg.yearLabel})` : "";
+      const instTag =
+        a.installment.label !== "Flexible Fee Balance" ? ` — ${a.installment.label}` : "";
+      return {
+        label: `${asg.title}${yearTag}${instTag}`,
+        amount: Number(a.amount),
+      };
+    }),
     logoUrl: logoSetting
       ? `/api/public/media/site-logo?v=${logoSetting.updatedAt.getTime()}`
       : "/logo.svg",

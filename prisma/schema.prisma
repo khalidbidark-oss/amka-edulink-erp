@@ -282,7 +282,9 @@ model College {
   commissionLedgers    CommissionLedger[]
   // Phase 3 relations
   feeHeads             FeeHead[]
+  yearFeeStructures    CourseYearFeeStructure[]
   studentFeeAssignments StudentFeeAssignment[]
+  studentPromotions    StudentPromotion[]
   feeInstallments      FeeInstallment[]
   payments             Payment[]
   receipts             Receipt[]
@@ -356,12 +358,17 @@ model AcademicSession {
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
-  college       College?       @relation(fields: [collegeId], references: [id], onDelete: SetNull)
-  feeStructures FeeStructure[]
-  applications  Application[]
-  students      Student[]
+  college               College?                 @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  feeStructures         FeeStructure[]
+  yearFeeStructures     CourseYearFeeStructure[]
+  studentFeeAssignments StudentFeeAssignment[]
+  applications          Application[]
+  students              Student[]
+  admissionStudents     Student[]                @relation("StudentAdmissionSession")
+  promotionsFrom        StudentPromotion[]       @relation("PromotionFromSession")
+  promotionsTo          StudentPromotion[]       @relation("PromotionToSession")
   // Phase 5 relations
-  exams         Exam[]
+  exams                 Exam[]
 
   @@unique([collegeId, label])
   @@index([collegeId])
@@ -390,9 +397,11 @@ model Course {
   college         College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   university      University       @relation(fields: [universityId], references: [id], onDelete: Restrict)
   feeStructures   FeeStructure[]
+  yearFeeStructures CourseYearFeeStructure[]
   leads           Lead[]
   applications    Application[]
   students              Student[]
+  promotions            StudentPromotion[]
   commissionRules       CommissionRule[]
   // Phase 4 relations
   subjects              Subject[]
@@ -737,8 +746,11 @@ model Student {
   guardianName     String?
   motherName       String?
   bloodGroup       String?
-  currentSemester  String?
-  tenthPercent     Decimal?      @db.Decimal(5, 2)
+  currentSemester    String?
+  currentYear        Int           @default(1)
+  admissionSessionId String?
+  isKarnatakaStudent Boolean?
+  tenthPercent       Decimal?      @db.Decimal(5, 2)
   twelfthPercent   Decimal?      @db.Decimal(5, 2)
   neetRank         String?
   remarks          String?
@@ -760,13 +772,15 @@ model Student {
   user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
   application    Application?    @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   course         Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  session        AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  agent          AgentProfile?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
-  documents             Document[]
-  consentRecords        ConsentRecord[]
+  session          AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  admissionSession AcademicSession? @relation("StudentAdmissionSession", fields: [admissionSessionId], references: [id], onDelete: SetNull)
+  agent            AgentProfile?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  documents        Document[]
+  consentRecords   ConsentRecord[]
   // Phase 3 relations
   studentFeeAssignments StudentFeeAssignment[]
   payments              Payment[]
+  promotions            StudentPromotion[]
   // Phase 4 relations
   attendanceRecords     AttendanceRecord[]
   idCards               IdCard[]
@@ -785,6 +799,7 @@ model Student {
   @@unique([collegeId, enrollmentNo])
   @@index([collegeId])
   @@index([collegeId, courseId])
+  @@index([collegeId, courseId, sessionId, currentYear])
   @@index([agentId])
 }
 
@@ -886,42 +901,62 @@ model CommissionLedger {
 // ============================================================
 
 model FeeHead {
-  id                 String   @id @default(cuid())
+  id                 String           @id @default(cuid())
   collegeId          String
   name               String
   code               String
-  isRecurring        Boolean  @default(false)
-  isLateFineEligible Boolean  @default(true)
-  isActive           Boolean  @default(true)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  frequency          FeeHeadFrequency @default(ANNUAL)
+  eligibilityScope   String           @default("ALL")
+  description        String?
+  sortOrder          Int              @default(0)
+  isRecurring        Boolean          @default(false)
+  isLateFineEligible Boolean          @default(true)
+  isActive           Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
-  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  college               College                @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  yearFeeItems          CourseYearFeeItem[]
+  studentFeeAssignments StudentFeeAssignment[]
 
   @@unique([collegeId, code])
   @@index([collegeId])
 }
 
 model StudentFeeAssignment {
-  id             String   @id @default(cuid())
-  collegeId      String
-  studentId      String
-  feeStructureId String?
-  title          String
-  grossAmount    Decimal  @db.Decimal(12, 2)
-  discountAmount Decimal  @default(0) @db.Decimal(12, 2)
-  discountReason String?
-  netAmount      Decimal  @db.Decimal(12, 2)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  collegeId          String
+  studentId          String
+  feeStructureId     String?
+  yearFeeStructureId String?
+  sessionId          String?
+  yearNumber         Int?
+  yearLabel          String?
+  feeHeadId          String?
+  headCode           String?
+  promotionBatchId   String?
+  isCarryForward     Boolean  @default(false)
+  title              String
+  grossAmount        Decimal  @db.Decimal(12, 2)
+  discountAmount     Decimal  @default(0) @db.Decimal(12, 2)
+  discountReason     String?
+  netAmount          Decimal  @db.Decimal(12, 2)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  college      College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  student      Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  feeStructure FeeStructure?    @relation(fields: [feeStructureId], references: [id], onDelete: SetNull)
-  installments FeeInstallment[]
+  college          College                 @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  student          Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  feeStructure     FeeStructure?           @relation(fields: [feeStructureId], references: [id], onDelete: SetNull)
+  yearFeeStructure CourseYearFeeStructure? @relation(fields: [yearFeeStructureId], references: [id], onDelete: SetNull)
+  session          AcademicSession?        @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  feeHead          FeeHead?                @relation(fields: [feeHeadId], references: [id], onDelete: SetNull)
+  installments     FeeInstallment[]
 
   @@index([collegeId])
   @@index([studentId])
+  @@index([studentId, yearNumber])
+  @@index([sessionId])
+  @@index([promotionBatchId])
 }
 
 
@@ -1895,4 +1930,105 @@ model AgentEnquiry {
   @@index([status, createdAt])
   @@index([email])
   @@map("agent_enquiries")
+}
+
+// ============================================================
+// Itemized Year-Wise Fee Structures & Student Promotions
+// ============================================================
+
+enum FeeHeadFrequency {
+  ANNUAL
+  ONE_TIME_YEAR_1
+  OPTIONAL
+}
+
+enum PromotionAction {
+  PROMOTED
+  PROMOTED_WITH_BACKLOGS
+  DETAINED
+  GRADUATED
+}
+
+model CourseYearFeeStructure {
+  id          String   @id @default(cuid())
+  collegeId   String
+  courseId    String
+  sessionId   String
+  yearNumber  Int
+  yearLabel   String
+  totalAmount Decimal  @default(0) @db.Decimal(12, 2)
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  college               College                @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course                Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  session               AcademicSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  items                 CourseYearFeeItem[]
+  studentFeeAssignments StudentFeeAssignment[]
+
+  @@unique([collegeId, courseId, sessionId, yearNumber])
+  @@index([collegeId, courseId])
+  @@index([sessionId])
+  @@map("course_year_fee_structures")
+}
+
+model CourseYearFeeItem {
+  id               String           @id @default(cuid())
+  structureId      String
+  feeHeadId        String
+  headName         String
+  headCode         String
+  amount           Decimal          @db.Decimal(12, 2)
+  frequency        FeeHeadFrequency @default(ANNUAL)
+  isOptional       Boolean          @default(false)
+  eligibilityScope String           @default("ALL")
+  sortOrder        Int              @default(0)
+
+  structure CourseYearFeeStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  feeHead   FeeHead                @relation(fields: [feeHeadId], references: [id], onDelete: Restrict)
+
+  @@unique([structureId, feeHeadId])
+  @@index([structureId])
+  @@index([feeHeadId])
+  @@map("course_year_fee_items")
+}
+
+model StudentPromotion {
+  id                     String          @id @default(cuid())
+  batchId                String
+  collegeId              String
+  courseId               String
+  studentId              String
+  fromYear               Int
+  toYear                 Int?
+  fromSessionId          String
+  toSessionId            String?
+  fromStatus             StudentStatus
+  toStatus               StudentStatus
+  action                 PromotionAction
+  pendingDuesAtPromotion Decimal         @default(0) @db.Decimal(12, 2)
+  feesAutoAssigned       Boolean         @default(false)
+  assignedFeeTotal       Decimal         @default(0) @db.Decimal(12, 2)
+  assignedFeeCount       Int             @default(0)
+  remarks                String?
+  promotedById           String?
+  promotedByName         String?
+  promotedAt             DateTime        @default(now())
+  rolledBackAt           DateTime?
+  rolledBackById         String?
+  rollbackReason         String?
+
+  college     College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course      Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student     Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fromSession AcademicSession  @relation("PromotionFromSession", fields: [fromSessionId], references: [id], onDelete: Restrict)
+  toSession   AcademicSession? @relation("PromotionToSession", fields: [toSessionId], references: [id], onDelete: SetNull)
+
+  @@index([batchId])
+  @@index([studentId, promotedAt])
+  @@index([collegeId, courseId])
+  @@index([promotedAt])
+  @@map("student_promotions")
 }

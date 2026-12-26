@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Archive,
+  ArrowUpRight,
   CalendarCheck2,
   CalendarClock,
   CalendarRange,
@@ -385,11 +387,18 @@ export function SessionsClient({
             Manage global multi-college academic years, lifecycle status, and independent admission windows.
           </p>
         </div>
-        {canWrite && (
-          <Button onClick={openCreateModal}>
-            <Plus className="h-4 w-4" /> Add Session
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/students/promote">
+            <Button variant="outline" className="border-emerald-300 text-emerald-800 hover:bg-emerald-50">
+              <ArrowUpRight className="h-4 w-4" /> Promote Students
+            </Button>
+          </Link>
+          {canWrite && (
+            <Button onClick={openCreateModal}>
+              <Plus className="h-4 w-4" /> Add Session
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* 4 Executive KPI Cards */}

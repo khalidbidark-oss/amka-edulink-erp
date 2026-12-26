@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
+import { assignYearFeesToStudentInTx } from "@/lib/year-fees";
 
 export const dynamic = "force-dynamic";
 
@@ -152,6 +153,9 @@ export async function POST(
           applicationId: app.id,
           courseId: course.id,
           sessionId: session.id,
+          admissionSessionId: session.id,
+          currentYear: 1,
+          currentSemester: "1st Year",
           agentId: lead.agentId,
           enrollmentNo,
           fullName: lead.fullName,
@@ -170,6 +174,15 @@ export async function POST(
           aadhaarLast4: lead.aadhaarLast4,
           whatsappOptIn: true,
         },
+      });
+
+      const autoFees = await assignYearFeesToStudentInTx(tx, {
+        studentId: student.id,
+        collegeId: college.id,
+        courseId: course.id,
+        sessionId: session.id,
+        yearNumber: 1,
+        isKarnatakaStudent: null,
       });
 
       await Promise.all([
@@ -223,6 +236,8 @@ export async function POST(
         collegeName: college.name,
         courseName: course.name,
         referenceNo: refNo,
+        year1FeeHeadsAssigned: autoFees.assignedCount,
+        year1FeeTotal: autoFees.totalNetAmount,
       };
     }, TX_OPTIONS);
 

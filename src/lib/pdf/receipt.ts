@@ -55,12 +55,12 @@ function drawVectorScissors(doc: PDFKit.PDFDocument, cx: number, cy: number) {
 function compactAllocations(
   allocations: Array<{ label: string; amount: number }>
 ): Array<{ label: string; amount: number }> {
-  if (allocations.length <= 3) return allocations;
-  const firstTwo = allocations.slice(0, 2);
-  const rest = allocations.slice(2);
+  if (allocations.length <= 6) return allocations;
+  const firstFive = allocations.slice(0, 5);
+  const rest = allocations.slice(5);
   const restTotal = Math.round(rest.reduce((s, r) => s + r.amount, 0) * 100) / 100;
   return [
-    ...firstTwo,
+    ...firstFive,
     { label: `Other Fee Heads (+${rest.length} more)`, amount: restTotal },
   ];
 }
@@ -277,15 +277,16 @@ function drawReceiptHalf(
   y += 17;
 
   const shownRows = compactAllocations(data.allocations);
-  const rowH = 15.5;
-  doc.font("Helvetica").fontSize(7.6).fillColor("#0f172a");
+  const dense = shownRows.length >= 4;
+  const rowH = dense ? 10.5 : 14.5;
+  doc.font("Helvetica").fontSize(dense ? 6.5 : 7.4).fillColor("#0f172a");
   for (const row of shownRows) {
-    doc.text(row.label, tableX + 8, y + 4, {
+    doc.text(row.label, tableX + 8, y + (dense ? 2.2 : 3.6), {
       width: tableW - 134,
       lineBreak: false,
       ellipsis: true,
     });
-    doc.text(formatPdfINR(row.amount), tableX + tableW - 118, y + 4, {
+    doc.text(formatPdfINR(row.amount), tableX + tableW - 118, y + (dense ? 2.2 : 3.6), {
       width: 110,
       align: "right",
       lineBreak: false,
@@ -299,8 +300,8 @@ function drawReceiptHalf(
       .stroke();
   }
 
-  // Reserve consistent space up to Amount Paid banner
-  const bannerY = Math.max(y + 5, topY + 216);
+  // Reserve consistent space up to Amount Paid banner (keeps both halves strictly on 1 A4 page)
+  const bannerY = Math.max(y + 4, topY + 216);
   doc.rect(tableX, bannerY, tableW, 23).fill("#0f172a");
   doc
     .fillColor("#ffffff")

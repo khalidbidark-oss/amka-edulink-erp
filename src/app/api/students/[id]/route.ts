@@ -31,6 +31,8 @@ const updateStudentSchema = z.object({
   courseId: z.string().trim().optional(),
   sessionId: z.string().trim().optional(),
   currentSemester: z.string().trim().max(40).optional().nullable().or(z.literal("")),
+  currentYear: z.coerce.number().int().min(1).max(6).optional(),
+  isKarnatakaStudent: z.boolean().optional().nullable(),
   tenthPercent: z.coerce.number().min(0).max(100).optional().nullable(),
   twelfthPercent: z.coerce.number().min(0).max(100).optional().nullable(),
   neetRank: z.string().trim().max(40).optional().nullable().or(z.literal("")),
@@ -62,6 +64,7 @@ export async function GET(
         college: { select: { id: true, name: true, code: true, contactPhone: true, contactEmail: true } },
         course: { select: { id: true, name: true, code: true, level: true } },
         session: { select: { id: true, label: true } },
+        admissionSession: { select: { id: true, label: true } },
         agent: { select: { id: true, agentCode: true, agencyName: true } },
         application: { select: { id: true, applicationNo: true, status: true } },
         documents: {
@@ -78,8 +81,9 @@ export async function GET(
           },
         },
         studentFeeAssignments: {
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ yearNumber: "asc" }, { createdAt: "desc" }],
           include: {
+            session: { select: { id: true, label: true } },
             installments: {
               select: { amountDue: true, lateFine: true, amountPaid: true, status: true },
             },
@@ -333,6 +337,8 @@ export async function PATCH(
           ...(parsed.gender !== undefined ? { gender: parsed.gender || null } : {}),
           ...(parsed.bloodGroup !== undefined ? { bloodGroup: parsed.bloodGroup || null } : {}),
           ...(parsed.currentSemester !== undefined ? { currentSemester: parsed.currentSemester || null } : {}),
+          ...(parsed.currentYear !== undefined ? { currentYear: parsed.currentYear } : {}),
+          ...(parsed.isKarnatakaStudent !== undefined ? { isKarnatakaStudent: parsed.isKarnatakaStudent } : {}),
           ...(parsed.phone !== undefined ? { phone: parsed.phone } : {}),
           ...(parsed.email !== undefined && parsed.email !== "" ? { email: parsed.email } : {}),
           ...(parsed.address !== undefined ? { address: parsed.address || null } : {}),

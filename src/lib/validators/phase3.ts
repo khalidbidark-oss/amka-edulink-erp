@@ -1,23 +1,52 @@
 import { z } from "zod";
-import { AccountBookType, LedgerDirection, PaymentMethod } from "@prisma/client";
+import { AccountBookType, FeeHeadFrequency, LedgerDirection, PaymentMethod } from "@prisma/client";
 
 export const feeHeadSchema = z.object({
   collegeId: z.string().trim().optional().nullable(),
-  name: z.string().trim().min(2, "Fee head name is required").max(80),
+  name: z.string().trim().min(2, "Fee head name is required").max(100),
   code: z
     .string()
     .trim()
     .toUpperCase()
     .min(2)
-    .max(20)
+    .max(24)
     .regex(/^[A-Z0-9_-]+$/, "Code may only contain letters, numbers, - and _"),
+  frequency: z.nativeEnum(FeeHeadFrequency).optional().default(FeeHeadFrequency.ANNUAL),
+  eligibilityScope: z.enum(["ALL", "NON_KARNATAKA"]).optional().default("ALL"),
+  description: z.string().trim().max(240).optional().or(z.literal("")),
+  sortOrder: z.coerce.number().int().min(0).max(999).optional().default(0),
   isRecurring: z.boolean().optional(),
   isLateFineEligible: z.boolean().optional(),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const feeHeadUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(2)
+    .max(24)
+    .regex(/^[A-Z0-9_-]+$/, "Code may only contain letters, numbers, - and _")
+    .optional(),
+  frequency: z.nativeEnum(FeeHeadFrequency).optional(),
+  eligibilityScope: z.enum(["ALL", "NON_KARNATAKA"]).optional(),
+  description: z.string().trim().max(240).optional().nullable().or(z.literal("")),
+  sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+  isRecurring: z.boolean().optional(),
+  isLateFineEligible: z.boolean().optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const assignFeeSchema = z.object({
   studentId: z.string().min(1, "Student is required"),
   feeStructureId: z.string().optional().nullable(),
+  sessionId: z.string().trim().optional().nullable(),
+  yearNumber: z.coerce.number().int().min(1).max(6).optional().nullable(),
+  yearLabel: z.string().trim().max(40).optional().nullable(),
+  feeHeadId: z.string().trim().optional().nullable(),
+  headCode: z.string().trim().max(24).optional().nullable(),
   title: z.string().trim().min(2, "Title is required").max(120),
   grossAmount: z.coerce.number().positive("Amount must be positive").max(5000000),
   discountAmount: z.coerce.number().min(0).max(5000000).default(0),

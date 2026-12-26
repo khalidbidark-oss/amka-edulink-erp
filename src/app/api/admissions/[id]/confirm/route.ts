@@ -4,6 +4,7 @@ import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
+import { assignYearFeesToStudentInTx } from "@/lib/year-fees";
 import {
   ApplicationStatus,
   CommissionCalcType,
@@ -66,6 +67,9 @@ export async function POST(
           applicationId: app.id,
           courseId: app.courseId,
           sessionId: app.sessionId,
+          admissionSessionId: app.sessionId,
+          currentYear: 1,
+          currentSemester: "1st Year",
           agentId: app.agentId,
           enrollmentNo,
           fullName: app.applicantName,
@@ -81,6 +85,15 @@ export async function POST(
           aadhaarLast4: app.aadhaarLast4,
           whatsappOptIn: app.whatsappOptIn,
         },
+      });
+
+      const autoFees = await assignYearFeesToStudentInTx(tx, {
+        studentId: student.id,
+        collegeId: app.collegeId,
+        courseId: app.courseId,
+        sessionId: app.sessionId,
+        yearNumber: 1,
+        isKarnatakaStudent: null,
       });
 
       await tx.document.updateMany({
@@ -171,7 +184,7 @@ export async function POST(
         }
       }
 
-      return { student, accruedCommission, collegeId: app.collegeId, appNo: app.applicationNo };
+      return { student, accruedCommission, autoFees, collegeId: app.collegeId, appNo: app.applicationNo };
     });
 
     await writeAuditLog({
@@ -185,6 +198,7 @@ export async function POST(
         applicationNo: result.appNo,
         enrollmentNo: result.student.enrollmentNo,
         accruedCommission: result.accruedCommission,
+        year1FeeHeadsAssigned: result.autoFees.assignedCount,
       },
       ipAddress: ip,
     });
@@ -195,6 +209,8 @@ export async function POST(
           studentId: result.student.id,
           enrollmentNo: result.student.enrollmentNo,
           accruedCommission: result.accruedCommission,
+          year1FeeHeadsAssigned: result.autoFees.assignedCount,
+          year1FeeTotal: result.autoFees.totalNetAmount,
         },
       },
       { status: 201 }

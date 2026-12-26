@@ -33,11 +33,19 @@ export interface InstallmentItem {
 export interface AssignmentRow {
   id: string;
   title: string;
+  sessionId?: string | null;
+  yearNumber?: number | null;
+  yearLabel?: string | null;
+  feeHeadId?: string | null;
+  headCode?: string | null;
+  promotionBatchId?: string | null;
+  isCarryForward?: boolean;
   grossAmount: string;
   discountAmount: string;
   discountReason: string | null;
   netAmount: string;
   college: { id?: string; code: string; name?: string };
+  session?: { id: string; label: string } | null;
   student: {
     id: string;
     enrollmentNo: string;
@@ -45,8 +53,11 @@ export interface AssignmentRow {
     phone?: string | null;
     guardianName?: string | null;
     collegeId?: string;
+    currentYear?: number;
+    isKarnatakaStudent?: boolean | null;
     course: { id?: string; code: string; name?: string };
     session: { id?: string; label: string };
+    admissionSession?: { id: string; label: string } | null;
   };
   installments: InstallmentItem[];
 }
@@ -225,4 +236,90 @@ export function groupAssignmentsByStudent(items: AssignmentRow[]): StudentGroup[
           : "Partial") as StudentGroup["status"],
     }))
     .sort((x, y) => x.student.fullName.localeCompare(y.student.fullName));
+}
+
+export interface YearFeeGroup {
+  key: string;
+  yearNumber: number;
+  label: string;
+  sessionLabel: string | null;
+  isArrearYear: boolean;
+  items: AssignmentRow[];
+  totalBilled: number;
+  totalPaid: number;
+  totalPending: number;
+}
+
+export function groupAssignmentsByYear(
+  assignments: AssignmentRow[],
+  studentCurrentYear = 1
+): {
+  groups: YearFeeGroup[];
+  previousYearArrears: number;
+  currentYearBalance: number;
+  totalBilled: number;
+  totalPaid: number;
+  totalPending: number;
+} {
+  const map = new Map<string, YearFeeGroup>();
+  const currentYr = Math.max(1, studentCurrentYear);
+
+  for (const a of assignments) {
+    const yr = a.yearNumber ?? 0;
+    const sessLbl = a.session?.label ?? null;
+    const key = yr > 0 ? `Y${yr}-${sessLbl ?? ""}` : "GENERAL";
+    const label =
+      yr > 0
+        ? `${a.yearLabel || `${yr === 1 ? "1st" : yr === 2 ? "2nd" : yr === 3 ? "3rd" : `${yr}th`} Year`}${sessLbl ? ` (${sessLbl})` : ""}`
+        : "General / Other Fees";
+    let g = map.get(key);
+    if (!g) {
+      g = {
+        key,
+        yearNumber: yr,
+        label,
+        sessionLabel: sessLbl,
+        isArrearYear: yr > 0 && yr < currentYr,
+        items: [],
+        totalBilled: 0,
+        totalPaid: 0,
+        totalPending: 0,
+      };
+      map.set(key, g);
+    }
+    const m = getAssignmentMetrics(a);
+    g.items.push(a);
+    g.totalBilled = Math.round((g.totalBilled + m.totalBilled) * 100) / 100;
+    g.totalPaid = Math.round((g.totalPaid + m.totalPaid) * 100) / 100;
+    g.totalPending = Math.round((g.totalPending + m.remaining) * 100) / 100;
+  }
+
+  const groups = Array.from(map.values()).sort((a, b) => {
+    if (a.yearNumber === 0 && b.yearNumber !== 0) return 1;
+    if (b.yearNumber === 0 && a.yearNumber !== 0) return -1;
+    return a.yearNumber - b.yearNumber;
+  });
+
+  let previousYearArrears = 0;
+  let currentYearBalance = 0;
+  let totalBilled = 0;
+  let totalPaid = 0;
+  let totalPending = 0;
+
+  for (const g of groups) {
+    totalBilled += g.totalBilled;
+    totalPaid += g.totalPaid;
+    totalPending += g.totalPending;
+    if (g.isArrearYear) previousYearArrears += g.totalPending;
+    else currentYearBalance += g.totalPending;
+  }
+
+  return {
+    groups,
+    previousYearArrears: Math.round(previousYearArrears * 100) / 100,
+    currentYearBalance: Math.round(currentYearBalance * 100) / 100,
+    totalBilled: Math.round(totalBilled * 100) / 100,
+    totalPaid: Math.round(totalPaid * 100) / 100,
+    totalPending: Math.round(totalPending * 100) / 100,
+  };
 }

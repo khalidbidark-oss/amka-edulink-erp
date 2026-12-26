@@ -3199,3 +3199,214 @@ ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "neetRank" TEXT;
 ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "remarks" TEXT;
 ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "photoDriver" TEXT;
 ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "docChecklist" JSONB;
+
+-- ============================================================
+-- Itemized Year-Wise Fee Structures & Student Promotions Migration
+-- ============================================================
+DO $$ BEGIN
+  CREATE TYPE "FeeHeadFrequency" AS ENUM ('ANNUAL', 'ONE_TIME_YEAR_1', 'OPTIONAL');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE "PromotionAction" AS ENUM ('PROMOTED', 'PROMOTED_WITH_BACKLOGS', 'DETAINED', 'GRADUATED');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "currentYear" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "admissionSessionId" TEXT;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "isKarnatakaStudent" BOOLEAN;
+
+UPDATE "public"."Student"
+SET "admissionSessionId" = "sessionId"
+WHERE "admissionSessionId" IS NULL;
+
+DO $$ BEGIN
+  ALTER TABLE "public"."Student"
+    ADD CONSTRAINT "Student_admissionSessionId_fkey"
+    FOREIGN KEY ("admissionSessionId") REFERENCES "public"."AcademicSession"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "Student_collegeId_courseId_sessionId_currentYear_idx"
+  ON "public"."Student"("collegeId", "courseId", "sessionId", "currentYear");
+
+ALTER TABLE "public"."FeeHead" ADD COLUMN IF NOT EXISTS "frequency" "FeeHeadFrequency" NOT NULL DEFAULT 'ANNUAL';
+ALTER TABLE "public"."FeeHead" ADD COLUMN IF NOT EXISTS "eligibilityScope" TEXT NOT NULL DEFAULT 'ALL';
+ALTER TABLE "public"."FeeHead" ADD COLUMN IF NOT EXISTS "description" TEXT;
+ALTER TABLE "public"."FeeHead" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS "public"."course_year_fee_structures" (
+  "id" TEXT NOT NULL,
+  "collegeId" TEXT NOT NULL,
+  "courseId" TEXT NOT NULL,
+  "sessionId" TEXT NOT NULL,
+  "yearNumber" INTEGER NOT NULL,
+  "yearLabel" TEXT NOT NULL,
+  "totalAmount" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "notes" TEXT,
+  "isActive" BOOLEAN NOT NULL DEFAULT true,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "course_year_fee_structures_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "course_year_fee_structures_collegeId_courseId_sessionId_year_key"
+  ON "public"."course_year_fee_structures"("collegeId", "courseId", "sessionId", "yearNumber");
+CREATE INDEX IF NOT EXISTS "course_year_fee_structures_collegeId_courseId_idx"
+  ON "public"."course_year_fee_structures"("collegeId", "courseId");
+CREATE INDEX IF NOT EXISTS "course_year_fee_structures_sessionId_idx"
+  ON "public"."course_year_fee_structures"("sessionId");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."course_year_fee_structures"
+    ADD CONSTRAINT "course_year_fee_structures_collegeId_fkey"
+    FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."course_year_fee_structures"
+    ADD CONSTRAINT "course_year_fee_structures_courseId_fkey"
+    FOREIGN KEY ("courseId") REFERENCES "public"."Course"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."course_year_fee_structures"
+    ADD CONSTRAINT "course_year_fee_structures_sessionId_fkey"
+    FOREIGN KEY ("sessionId") REFERENCES "public"."AcademicSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS "public"."course_year_fee_items" (
+  "id" TEXT NOT NULL,
+  "structureId" TEXT NOT NULL,
+  "feeHeadId" TEXT NOT NULL,
+  "headName" TEXT NOT NULL,
+  "headCode" TEXT NOT NULL,
+  "amount" DECIMAL(12,2) NOT NULL,
+  "frequency" "FeeHeadFrequency" NOT NULL DEFAULT 'ANNUAL',
+  "isOptional" BOOLEAN NOT NULL DEFAULT false,
+  "eligibilityScope" TEXT NOT NULL DEFAULT 'ALL',
+  "sortOrder" INTEGER NOT NULL DEFAULT 0,
+  CONSTRAINT "course_year_fee_items_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "course_year_fee_items_structureId_feeHeadId_key"
+  ON "public"."course_year_fee_items"("structureId", "feeHeadId");
+CREATE INDEX IF NOT EXISTS "course_year_fee_items_structureId_idx"
+  ON "public"."course_year_fee_items"("structureId");
+CREATE INDEX IF NOT EXISTS "course_year_fee_items_feeHeadId_idx"
+  ON "public"."course_year_fee_items"("feeHeadId");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."course_year_fee_items"
+    ADD CONSTRAINT "course_year_fee_items_structureId_fkey"
+    FOREIGN KEY ("structureId") REFERENCES "public"."course_year_fee_structures"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."course_year_fee_items"
+    ADD CONSTRAINT "course_year_fee_items_feeHeadId_fkey"
+    FOREIGN KEY ("feeHeadId") REFERENCES "public"."FeeHead"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "yearFeeStructureId" TEXT;
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "sessionId" TEXT;
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "yearNumber" INTEGER;
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "yearLabel" TEXT;
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "feeHeadId" TEXT;
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "headCode" TEXT;
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "promotionBatchId" TEXT;
+ALTER TABLE "public"."StudentFeeAssignment" ADD COLUMN IF NOT EXISTS "isCarryForward" BOOLEAN NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS "StudentFeeAssignment_studentId_yearNumber_idx"
+  ON "public"."StudentFeeAssignment"("studentId", "yearNumber");
+CREATE INDEX IF NOT EXISTS "StudentFeeAssignment_sessionId_idx"
+  ON "public"."StudentFeeAssignment"("sessionId");
+CREATE INDEX IF NOT EXISTS "StudentFeeAssignment_promotionBatchId_idx"
+  ON "public"."StudentFeeAssignment"("promotionBatchId");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."StudentFeeAssignment"
+    ADD CONSTRAINT "StudentFeeAssignment_yearFeeStructureId_fkey"
+    FOREIGN KEY ("yearFeeStructureId") REFERENCES "public"."course_year_fee_structures"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."StudentFeeAssignment"
+    ADD CONSTRAINT "StudentFeeAssignment_sessionId_fkey"
+    FOREIGN KEY ("sessionId") REFERENCES "public"."AcademicSession"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."StudentFeeAssignment"
+    ADD CONSTRAINT "StudentFeeAssignment_feeHeadId_fkey"
+    FOREIGN KEY ("feeHeadId") REFERENCES "public"."FeeHead"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS "public"."student_promotions" (
+  "id" TEXT NOT NULL,
+  "batchId" TEXT NOT NULL,
+  "collegeId" TEXT NOT NULL,
+  "courseId" TEXT NOT NULL,
+  "studentId" TEXT NOT NULL,
+  "fromYear" INTEGER NOT NULL,
+  "toYear" INTEGER,
+  "fromSessionId" TEXT NOT NULL,
+  "toSessionId" TEXT,
+  "fromStatus" "StudentStatus" NOT NULL,
+  "toStatus" "StudentStatus" NOT NULL,
+  "action" "PromotionAction" NOT NULL,
+  "pendingDuesAtPromotion" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "feesAutoAssigned" BOOLEAN NOT NULL DEFAULT false,
+  "assignedFeeTotal" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "assignedFeeCount" INTEGER NOT NULL DEFAULT 0,
+  "remarks" TEXT,
+  "promotedById" TEXT,
+  "promotedByName" TEXT,
+  "promotedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "rolledBackAt" TIMESTAMP(3),
+  "rolledBackById" TEXT,
+  "rollbackReason" TEXT,
+  CONSTRAINT "student_promotions_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "student_promotions_batchId_idx" ON "public"."student_promotions"("batchId");
+CREATE INDEX IF NOT EXISTS "student_promotions_studentId_promotedAt_idx" ON "public"."student_promotions"("studentId", "promotedAt");
+CREATE INDEX IF NOT EXISTS "student_promotions_collegeId_courseId_idx" ON "public"."student_promotions"("collegeId", "courseId");
+CREATE INDEX IF NOT EXISTS "student_promotions_promotedAt_idx" ON "public"."student_promotions"("promotedAt");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."student_promotions"
+    ADD CONSTRAINT "student_promotions_collegeId_fkey"
+    FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."student_promotions"
+    ADD CONSTRAINT "student_promotions_courseId_fkey"
+    FOREIGN KEY ("courseId") REFERENCES "public"."Course"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."student_promotions"
+    ADD CONSTRAINT "student_promotions_studentId_fkey"
+    FOREIGN KEY ("studentId") REFERENCES "public"."Student"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."student_promotions"
+    ADD CONSTRAINT "student_promotions_fromSessionId_fkey"
+    FOREIGN KEY ("fromSessionId") REFERENCES "public"."AcademicSession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."student_promotions"
+    ADD CONSTRAINT "student_promotions_toSessionId_fkey"
+    FOREIGN KEY ("toSessionId") REFERENCES "public"."AcademicSession"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+

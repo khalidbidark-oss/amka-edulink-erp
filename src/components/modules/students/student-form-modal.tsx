@@ -61,6 +61,11 @@ export function StudentFormModal({
     courseId: "",
     sessionId: "",
     currentSemester: "1st Year",
+    currentYear: 1,
+    isKarnatakaStudent: "NON_KARNATAKA" as "NON_KARNATAKA" | "KARNATAKA",
+    autoAssignFees: true,
+    tuitionDiscountAmount: "0",
+    tuitionDiscountReason: "",
     tenthPercent: "",
     twelfthPercent: "",
     neetRank: "",
@@ -94,6 +99,11 @@ export function StudentFormModal({
         courseId: defCourse,
         sessionId: defSession,
         currentSemester: "1st Year",
+        currentYear: 1,
+        isKarnatakaStudent: "NON_KARNATAKA",
+        autoAssignFees: true,
+        tuitionDiscountAmount: "0",
+        tuitionDiscountReason: "",
         tenthPercent: "",
         twelfthPercent: "",
         neetRank: "",
@@ -135,6 +145,11 @@ export function StudentFormModal({
           courseId: d.courseId ?? "",
           sessionId: d.sessionId ?? "",
           currentSemester: d.currentSemester ?? "",
+          currentYear: Number(d.currentYear || 1),
+          isKarnatakaStudent: d.isKarnatakaStudent === true ? "KARNATAKA" : "NON_KARNATAKA",
+          autoAssignFees: false,
+          tuitionDiscountAmount: "0",
+          tuitionDiscountReason: "",
           tenthPercent: d.tenthPercent !== null && d.tenthPercent !== undefined ? String(Number(d.tenthPercent)) : "",
           twelfthPercent: d.twelfthPercent !== null && d.twelfthPercent !== undefined ? String(Number(d.twelfthPercent)) : "",
           neetRank: d.neetRank ?? "",
@@ -181,6 +196,15 @@ export function StudentFormModal({
         courseId: form.courseId,
         sessionId: form.sessionId,
         currentSemester: form.currentSemester.trim(),
+        currentYear: Number(form.currentYear || 1),
+        isKarnatakaStudent: form.isKarnatakaStudent === "KARNATAKA",
+        ...(mode === "create"
+          ? {
+              autoAssignFees: form.autoAssignFees,
+              tuitionDiscountAmount: Number(form.tuitionDiscountAmount) || 0,
+              tuitionDiscountReason: form.tuitionDiscountReason.trim(),
+            }
+          : {}),
         tenthPercent: form.tenthPercent !== "" ? Number(form.tenthPercent) : null,
         twelfthPercent: form.twelfthPercent !== "" ? Number(form.twelfthPercent) : null,
         neetRank: form.neetRank.trim(),
@@ -295,7 +319,38 @@ export function StudentFormModal({
                 {colSessions.map((s) => <option key={s.id} value={s.id}>{s.label}{!s.collegeId ? " (Global)" : ""}</option>)}
               </Select>
             </div>
-            <div><Label>Current Year / Semester</Label><Input value={form.currentSemester} onChange={(e) => setForm({ ...form, currentSemester: e.target.value })} placeholder="e.g. 1st Year / Sem 1" /></div>
+            <div>
+              <Label>Academic Year *</Label>
+              <Select
+                value={String(form.currentYear)}
+                onChange={(e) => {
+                  const y = Number(e.target.value);
+                  const lbl = y === 1 ? "1st Year" : y === 2 ? "2nd Year" : y === 3 ? "3rd Year" : `${y}th Year`;
+                  setForm({ ...form, currentYear: y, currentSemester: lbl });
+                }}
+              >
+                {[1, 2, 3, 4, 5].map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y === 1 ? "1st Year" : y === 2 ? "2nd Year" : y === 3 ? "3rd Year" : `${y}th Year`}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Domicile (Eligibility Fee)</Label>
+              <Select
+                value={form.isKarnatakaStudent}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    isKarnatakaStudent: e.target.value as "NON_KARNATAKA" | "KARNATAKA",
+                  })
+                }
+              >
+                <option value="NON_KARNATAKA">Non-Karnataka / Other Board</option>
+                <option value="KARNATAKA">Karnataka Local (Exempt Eligible Flag)</option>
+              </Select>
+            </div>
             <div>
               <Label>Assigned Agent</Label>
               <Select value={form.agentId} onChange={(e) => setForm({ ...form, agentId: e.target.value })}>
@@ -325,6 +380,46 @@ export function StudentFormModal({
             <div className="sm:col-span-2"><Label>Address</Label><Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
             <div><Label>City</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></div>
           </div>
+
+          {mode === "create" && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5 text-xs">
+              <label className="flex items-start gap-2 cursor-pointer text-emerald-950">
+                <input
+                  type="checkbox"
+                  checked={form.autoAssignFees}
+                  onChange={(e) => setForm({ ...form, autoAssignFees: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 rounded"
+                />
+                <span>
+                  <strong>Auto-assign Course Year-Wise Itemized Fees</strong> (College/Tuition, Registration, Eligibility, Library, Sports, ID Card &amp; Dress)
+                </span>
+              </label>
+              {form.autoAssignFees && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6">
+                  <div>
+                    <Label>Tuition Fee Concession / Discount (INR)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={form.tuitionDiscountAmount}
+                      onChange={(e) => setForm({ ...form, tuitionDiscountAmount: e.target.value })}
+                      className="bg-white h-8"
+                      placeholder="0 (applies to Tuition only)"
+                    />
+                  </div>
+                  <div>
+                    <Label>Concession Reason (optional)</Label>
+                    <Input
+                      value={form.tuitionDiscountReason}
+                      onChange={(e) => setForm({ ...form, tuitionDiscountReason: e.target.value })}
+                      className="bg-white h-8"
+                      placeholder="e.g., Merit Scholarship"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div>
             <Label>Remarks</Label>

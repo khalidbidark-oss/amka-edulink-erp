@@ -39,6 +39,7 @@ import {
 import { formatDate, formatINR } from "@/lib/utils";
 import type { UserRole } from "@prisma/client";
 import { CollectPaymentModal } from "./fees/collect-payment-modal";
+import { YearFeeBuilderModal } from "./courses/year-fee-builder-modal";
 import {
   DeletePaymentModal,
   EditPaymentModal,
@@ -49,6 +50,7 @@ import {
   formatMethodLabel,
   getAssignmentMetrics,
   groupAssignmentsByStudent,
+  groupAssignmentsByYear,
   todayIsoDate,
   type AssignmentRow,
   type StudentGroup,
@@ -58,8 +60,22 @@ interface FeeHeadRow {
   id: string;
   code: string;
   name: string;
+  frequency?: "ANNUAL" | "ONE_TIME_YEAR_1" | "OPTIONAL";
+  eligibilityScope?: string;
+  isActive?: boolean;
   isRecurring: boolean;
   college: { id: string; code: string; name: string };
+}
+
+interface YearFeeTemplateRow {
+  id: string;
+  yearNumber: number;
+  yearLabel: string;
+  totalAmount: string;
+  college: { id: string; code: string; name: string };
+  course: { id: string; code: string; name: string; durationMonths: number };
+  session: { id: string; label: string };
+  items: Array<{ id: string; headName: string; amount: string; frequency: string }>;
 }
 
 interface FeeTemplateRow {
@@ -126,6 +142,15 @@ export function FeesClient({
   const [items, setItems] = React.useState<AssignmentRow[]>([]);
   const [heads, setHeads] = React.useState<FeeHeadRow[]>([]);
   const [templates, setTemplates] = React.useState<FeeTemplateRow[]>([]);
+  const [yearTemplates, setYearTemplates] = React.useState<YearFeeTemplateRow[]>([]);
+  const [builderCourse, setBuilderCourse] = React.useState<{
+    id: string;
+    name: string;
+    code: string;
+    collegeId: string;
+    durationMonths: number;
+  } | null>(null);
+  const [editHeadTarget, setEditHeadTarget] = React.useState<FeeHeadRow | null>(null);
   const [daybook, setDaybook] = React.useState<DayBookPaymentRow[]>([]);
   const [daybookTotals, setDaybookTotals] = React.useState({
     cash: 0,
@@ -225,7 +250,10 @@ export function FeesClient({
     collegeId: "",
     name: "",
     code: "",
+    frequency: "ANNUAL" as "ANNUAL" | "ONE_TIME_YEAR_1" | "OPTIONAL",
+    eligibilityScope: "ALL" as "ALL" | "NON_KARNATAKA",
     isRecurring: true,
+    isActive: true,
   });
 
   const load = React.useCallback(async () => {
@@ -237,10 +265,11 @@ export function FeesClient({
         ...(duesOnly ? { duesOnly: "true" } : {}),
         ...(collegeFilter ? { collegeId: collegeFilter } : {}),
       });
-      const [aRes, hRes, tRes] = await Promise.all([
+      const [aRes, hRes, tRes, ytRes] = await Promise.all([
         fetch(`/api/fees/assignments?${qs}`, { cache: "no-store" }),
-        fetch(`/api/fees/heads${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`, { cache: "no-store" }),
+        fetch(`/api/fees/heads?includeInactive=true${collegeFilter ? `&collegeId=${collegeFilter}` : ""}`, { cache: "no-store" }),
         fetch("/api/fee-structures?limit=100", { cache: "no-store" }),
+        fetch(`/api/fee-structures/year-wise${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`, { cache: "no-store" }),
       ]);
 
       const aJson = await aRes.json();
@@ -262,6 +291,9 @@ export function FeesClient({
 
       const tJson = await tRes.json();
       if (tRes.ok) setTemplates(tJson.data ?? []);
+
+      const ytJson = await ytRes.json();
+      if (ytRes.ok) setYearTemplates(ytJson.data ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error");
     } finally {
@@ -521,18 +553,24 @@ export function FeesClient({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch("/api/fees/heads", {
-        method: "POST",
+      const url = editHeadTarget ? `/api/fees/heads/${editHeadTarget.id}` : "/api/fees/heads";
+      const method = editHeadTarget ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(headForm),
+        body: JSON.stringify({
+          ...headForm,
+          isRecurring: headForm.frequency === "ANNUAL",
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error || "Could not create fee head.");
+        toast.error(json.error || "Could not save fee head.");
         return;
       }
-      toast.success("Fee head created!");
+      toast.success(editHeadTarget ? "Fee head updated!" : "Fee head created!");
       setHeadModal(false);
+      setEditHeadTarget(null);
       await refreshAll();
     } finally {
       setSubmitting(false);
@@ -933,7 +971,16 @@ export function FeesClient({
                   <Button
                     size="sm"
                     onClick={() => {
-                      setHeadForm({ collegeId: collegeFilter || colleges[0]?.id || "", name: "", code: "", isRecurring: true });
+                      setEditHeadTarget(null);
+                      setHeadForm({
+                        collegeId: collegeFilter || colleges[0]?.id || "",
+                        name: "",
+                        code: "",
+                        frequency: "ANNUAL",
+                        eligibilityScope: "ALL",
+                        isRecurring: true,
+                        isActive: true,
+                      });
                       setHeadModal(true);
                     }}
                   >
@@ -944,24 +991,62 @@ export function FeesClient({
             </div>
             <div className="flex flex-wrap gap-2">
               {heads.length === 0 ? (
-                <p className="text-xs text-slate-500">Click &ldquo;Seed Standard Heads&rdquo; to instantly add Tuition, Admission, Hostel, Transport, Exam, Library/Lab, Univ Reg &amp; Misc heads.</p>
+                <p className="text-xs text-slate-500">Click &ldquo;Seed Standard Heads&rdquo; to instantly add all 10 standard Indian college fee heads.</p>
               ) : (
                 heads.map((h) => (
                   <div
                     key={h.id}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+                    className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      h.isActive === false
+                        ? "border-slate-200 bg-slate-100 text-slate-400"
+                        : "border-slate-200 bg-slate-50 text-slate-800"
+                    }`}
                   >
-                    <span className="font-semibold text-slate-800">{h.name}</span>
+                    <span className="font-semibold">{h.name}</span>
                     <span className="font-mono text-[10px] text-slate-500">({h.code} · {h.college.code})</span>
+                    {h.frequency === "ONE_TIME_YEAR_1" && (
+                      <Badge variant="info" className="text-[9px] px-1.5 py-0">1st Yr Only</Badge>
+                    )}
+                    {h.frequency === "ANNUAL" && (
+                      <Badge variant="success" className="text-[9px] px-1.5 py-0">Annual</Badge>
+                    )}
+                    {h.frequency === "OPTIONAL" && (
+                      <Badge variant="muted" className="text-[9px] px-1.5 py-0">Optional</Badge>
+                    )}
+                    {h.eligibilityScope === "NON_KARNATAKA" && (
+                      <Badge variant="warning" className="text-[9px] px-1.5 py-0">Non-KA</Badge>
+                    )}
                     {isSuperAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => deleteFeeHead(h.id, h.name)}
-                        className="text-slate-400 hover:text-red-600 cursor-pointer"
-                        title="Delete fee head"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditHeadTarget(h);
+                            setHeadForm({
+                              collegeId: h.college.id,
+                              name: h.name,
+                              code: h.code,
+                              frequency: h.frequency ?? (h.isRecurring ? "ANNUAL" : "ONE_TIME_YEAR_1"),
+                              eligibilityScope: h.eligibilityScope === "NON_KARNATAKA" ? "NON_KARNATAKA" : "ALL",
+                              isRecurring: h.isRecurring,
+                              isActive: h.isActive !== false,
+                            });
+                            setHeadModal(true);
+                          }}
+                          className="text-slate-400 hover:text-blue-700 cursor-pointer"
+                          title="Edit fee head"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteFeeHead(h.id, h.name)}
+                          className="text-slate-400 hover:text-red-600 cursor-pointer"
+                          title="Delete fee head"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </>
                     )}
                   </div>
                 ))
@@ -1197,8 +1282,112 @@ export function FeesClient({
         </Card>
       )}
 
-      {/* TAB 4: Fee Structure Templates + 1-Click Bulk Assign */}
+      {/* TAB 4: Year-Wise Itemized Course Fee Structures + Legacy Templates */}
       {tab === "templates" && (
+        <div className="space-y-4">
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Year-Wise Itemized Course Fee Structures ({yearTemplates.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Separate Year 1 (with Registration &amp; Eligibility extras) from recurring Years 2, 3, 4 fees.
+                </p>
+              </div>
+              {canManage && courses.length > 0 && (
+                <Select
+                  value=""
+                  onChange={(e) => {
+                    const c = courses.find((x) => x.id === e.target.value);
+                    if (!c) return;
+                    setBuilderCourse({
+                      id: c.id,
+                      name: c.name,
+                      code: c.code,
+                      collegeId: c.collegeId,
+                      durationMonths: 48,
+                    });
+                  }}
+                  className="w-60 h-8 text-xs"
+                >
+                  <option value="">+ Build / Edit Course Fees...</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </div>
+            {yearTemplates.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500">
+                No year-wise itemized structures saved yet. Pick a course above (or go to Courses &amp; Fees → Year-Wise Fees) to configure 1st, 2nd, 3rd &amp; 4th Year fees.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-100">
+                    <tr>
+                      <th className="px-4 py-2.5">College / Course</th>
+                      <th className="px-4 py-2.5">Session &amp; Year</th>
+                      <th className="px-4 py-2.5">Itemized Fee Heads</th>
+                      <th className="px-4 py-2.5 text-right">Year Total</th>
+                      {canManage && <th className="px-4 py-2.5 text-right">Action</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {yearTemplates.map((yt) => (
+                      <tr key={yt.id} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3">
+                          <Badge variant="info">{yt.college.code}</Badge>{" "}
+                          <span className="font-semibold text-slate-900">{yt.course.name}</span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <Badge variant={yt.yearNumber === 1 ? "warning" : "success"}>
+                            {yt.yearLabel}
+                          </Badge>
+                          <span className="ml-1.5 text-slate-500">{yt.session.label}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1">
+                            {yt.items.map((it) => (
+                              <span key={it.id} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
+                                {it.headName}: {formatINR(it.amount)}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">
+                          {formatINR(yt.totalAmount)}
+                        </td>
+                        {canManage && (
+                          <td className="px-4 py-3 text-right">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setBuilderCourse({
+                                  id: yt.course.id,
+                                  name: yt.course.name,
+                                  code: yt.course.code,
+                                  collegeId: yt.college.id,
+                                  durationMonths: yt.course.durationMonths || 48,
+                                })
+                              }
+                            >
+                              <Pencil className="h-3 w-3" /> Edit Year Fees
+                            </Button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
         <Card>
           {templates.length === 0 ? (
             <EmptyState
@@ -1256,6 +1445,7 @@ export function FeesClient({
             </div>
           )}
         </Card>
+        </div>
       )}
 
       {/* TAB 5: Day Book & Reports */}
@@ -1444,21 +1634,36 @@ export function FeesClient({
         }
         size="xl"
       >
-        {ledgerStudent && (
+        {ledgerStudent && (() => {
+          const yearSummary = groupAssignmentsByYear(
+            ledgerStudent.assignments,
+            ledgerStudent.student.currentYear ?? 1
+          );
+          return (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs">
-              <div className="flex gap-6">
+              <div className="flex flex-wrap gap-5">
                 <div>
-                  <p className="text-slate-500">Total Net</p>
-                  <p className="text-base font-bold">{formatINR(ledgerStudent.totalBilled)}</p>
+                  <p className="text-slate-500">Total Billed</p>
+                  <p className="text-base font-bold text-slate-900">{formatINR(yearSummary.totalBilled)}</p>
                 </div>
                 <div>
                   <p className="text-slate-500">Total Paid</p>
-                  <p className="text-base font-bold text-emerald-700">{formatINR(ledgerStudent.totalPaid)}</p>
+                  <p className="text-base font-bold text-emerald-700">{formatINR(yearSummary.totalPaid)}</p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Pending</p>
-                  <p className="text-base font-bold text-amber-700">{formatINR(ledgerStudent.totalPending)}</p>
+                  <p className="text-slate-500">Previous Yr Arrears</p>
+                  <p className={`text-base font-bold ${yearSummary.previousYearArrears > 0.01 ? "text-red-700" : "text-slate-400"}`}>
+                    {formatINR(yearSummary.previousYearArrears)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Current Yr Balance</p>
+                  <p className="text-base font-bold text-amber-700">{formatINR(yearSummary.currentYearBalance)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Total Net Pending</p>
+                  <p className="text-base font-bold text-blue-900">{formatINR(yearSummary.totalPending)}</p>
                 </div>
               </div>
               <a
@@ -1471,7 +1676,24 @@ export function FeesClient({
               </a>
             </div>
 
-            {ledgerStudent.assignments.map((a) => {
+            {yearSummary.groups.map((yg) => (
+              <div key={yg.key} className="space-y-2.5">
+                <div className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-2 text-xs font-bold border ${
+                  yg.isArrearYear && yg.totalPending > 0.01
+                    ? "bg-amber-50 border-amber-200 text-amber-950"
+                    : "bg-slate-100 border-slate-200 text-slate-900"
+                }`}>
+                  <div className="flex items-center gap-2">
+                    <span>{yg.label}</span>
+                    {yg.isArrearYear && yg.totalPending > 0.01 && (
+                      <Badge variant="warning">Previous Year Balance Due</Badge>
+                    )}
+                  </div>
+                  <span className="tabular-nums font-semibold">
+                    Billed {formatINR(yg.totalBilled)} · Paid <span className="text-emerald-700">{formatINR(yg.totalPaid)}</span> · Pending <span className="text-amber-700">{formatINR(yg.totalPending)}</span>
+                  </span>
+                </div>
+            {yg.items.map((a) => {
               const m = getAssignmentMetrics(a);
               return (
                 <div key={a.id} className="rounded-xl border border-slate-200 overflow-hidden">
@@ -1571,8 +1793,11 @@ export function FeesClient({
                 </div>
               );
             })}
+              </div>
+            ))}
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* Assign Fee Modal */}
@@ -1770,10 +1995,19 @@ export function FeesClient({
         />
       )}
 
-      {/* Add Fee Head Modal */}
-      <Modal open={headModal} onClose={() => !submitting && setHeadModal(false)} title="Add Fee Head">
+      {/* Add / Edit Fee Head Modal */}
+      <Modal
+        open={headModal}
+        onClose={() => {
+          if (!submitting) {
+            setHeadModal(false);
+            setEditHeadTarget(null);
+          }
+        }}
+        title={editHeadTarget ? `Edit Fee Head — ${editHeadTarget.name}` : "Add Fee Head"}
+      >
         <form onSubmit={submitHead} className="space-y-4">
-          {isSuperAdmin && (
+          {isSuperAdmin && !editHeadTarget && (
             <div>
               <Label>College *</Label>
               <Select value={headForm.collegeId} onChange={(e) => setHeadForm({ ...headForm, collegeId: e.target.value })} required>
@@ -1784,22 +2018,70 @@ export function FeesClient({
           )}
           <div>
             <Label>Name *</Label>
-            <Input value={headForm.name} onChange={(e) => setHeadForm({ ...headForm, name: e.target.value })} placeholder="e.g. Lab Fee" required />
+            <Input value={headForm.name} onChange={(e) => setHeadForm({ ...headForm, name: e.target.value })} placeholder="e.g. Lab / Clinical Fee" required />
           </div>
           <div>
             <Label>Code *</Label>
-            <Input value={headForm.code} onChange={(e) => setHeadForm({ ...headForm, code: e.target.value.toUpperCase() })} placeholder="e.g. LAB_FEE" required />
+            <Input value={headForm.code} onChange={(e) => setHeadForm({ ...headForm, code: e.target.value.toUpperCase() })} placeholder="e.g. LAB_CLINICAL" required />
           </div>
-          <label className="flex items-center gap-2 text-xs cursor-pointer">
-            <input type="checkbox" checked={headForm.isRecurring} onChange={(e) => setHeadForm({ ...headForm, isRecurring: e.target.checked })} className="h-4 w-4 rounded" />
-            <span>Recurring yearly/semester fee head</span>
-          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Frequency</Label>
+              <Select
+                value={headForm.frequency}
+                onChange={(e) =>
+                  setHeadForm({
+                    ...headForm,
+                    frequency: e.target.value as "ANNUAL" | "ONE_TIME_YEAR_1" | "OPTIONAL",
+                  })
+                }
+              >
+                <option value="ANNUAL">Annual (Every Year)</option>
+                <option value="ONE_TIME_YEAR_1">One-Time (1st Year Only)</option>
+                <option value="OPTIONAL">Optional</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Eligibility Flag</Label>
+              <Select
+                value={headForm.eligibilityScope}
+                onChange={(e) =>
+                  setHeadForm({
+                    ...headForm,
+                    eligibilityScope: e.target.value as "ALL" | "NON_KARNATAKA",
+                  })
+                }
+              >
+                <option value="ALL">Applicable to All</option>
+                <option value="NON_KARNATAKA">Non-Karnataka / Other Board</option>
+              </Select>
+            </div>
+          </div>
+          {editHeadTarget && (
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={headForm.isActive}
+                onChange={(e) => setHeadForm({ ...headForm, isActive: e.target.checked })}
+                className="h-4 w-4 rounded"
+              />
+              <span>Active (show in Year-Wise Fee Builder)</span>
+            </label>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setHeadModal(false)}>Cancel</Button>
             <Button type="submit" disabled={submitting}>{submitting ? "Saving..." : "Save Fee Head"}</Button>
           </div>
         </form>
       </Modal>
+
+      {/* Year-Wise Itemized Course Fee Builder Modal */}
+      <YearFeeBuilderModal
+        course={builderCourse}
+        isSuperAdmin={isSuperAdmin}
+        onClose={() => setBuilderCourse(null)}
+        onSaved={refreshAll}
+      />
     </div>
   );
 }

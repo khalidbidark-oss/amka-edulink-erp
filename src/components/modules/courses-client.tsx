@@ -7,8 +7,10 @@ import {
   Pencil,
   Download,
   IndianRupee,
+  Layers,
   Trash2,
 } from "lucide-react";
+import { YearFeeBuilderModal } from "./courses/year-fee-builder-modal";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -107,6 +109,7 @@ export function CoursesClient({
   // Fee Structure Modal
   const [feeModal, setFeeModal] = React.useState(false);
   const [feeCourse, setFeeCourse] = React.useState<CourseItem | null>(null);
+  const [yearFeeCourse, setYearFeeCourse] = React.useState<CourseItem | null>(null);
   const [feeForm, setFeeForm] = React.useState({
     sessionId: "",
     title: "",
@@ -448,13 +451,24 @@ export function CoursesClient({
                         <td className="px-5 py-3.5 text-right">
                           <div className="inline-flex items-center gap-1">
                             {canWriteFee && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => openFeeModal(c)}
-                              >
-                                <IndianRupee className="h-3.5 w-3.5" /> Fees
-                              </Button>
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setYearFeeCourse(c)}
+                                  title="Configure Year-Wise Itemized Fees (1st, 2nd, 3rd, 4th Year)"
+                                >
+                                  <Layers className="h-3.5 w-3.5 text-blue-700" /> Year-Wise Fees
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => openFeeModal(c)}
+                                  title="Legacy Single Fee Template"
+                                >
+                                  <IndianRupee className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
                             )}
                             {canWriteCourse && (
                               <Button
@@ -765,6 +779,14 @@ export function CoursesClient({
           </div>
         </form>
       </Modal>
+
+      {/* Year-Wise Itemized Course Fee Builder Modal */}
+      <YearFeeBuilderModal
+        course={yearFeeCourse}
+        isSuperAdmin={isSuperAdmin}
+        onClose={() => setYearFeeCourse(null)}
+        onSaved={load}
+      />
     </div>
   );
 }
