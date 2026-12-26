@@ -132,6 +132,7 @@ enum PaymentStatus {
   CAPTURED
   FAILED
   REFUNDED
+  VOIDED
 }
 
 enum AccountBookType {
@@ -922,6 +923,10 @@ model Payment {
   isTestMode        Boolean       @default(true)
   paidAt            DateTime?
   createdById       String?
+  receivedByName    String?
+  voidedAt          DateTime?
+  voidReason        String?
+  voidedById        String?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 

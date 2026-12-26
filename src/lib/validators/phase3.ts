@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AccountBookType, LedgerDirection, PaymentMethod } from "@prisma/client";
 
 export const feeHeadSchema = z.object({
-  collegeId: z.string().optional(),
+  collegeId: z.string().trim().optional().nullable(),
   name: z.string().trim().min(2, "Fee head name is required").max(80),
   code: z
     .string()
@@ -27,6 +27,26 @@ export const assignFeeSchema = z.object({
   firstDueDate: z.string().trim().optional().or(z.literal("")),
 });
 
+export const updateAssignmentSchema = z.object({
+  title: z.string().trim().min(2, "Title is required").max(120).optional(),
+  grossAmount: z.coerce.number().positive("Gross amount must be positive").max(5000000).optional(),
+  discountAmount: z.coerce.number().min(0).max(5000000).optional(),
+  discountReason: z.string().trim().max(240).optional().or(z.literal("")),
+  dueDate: z.string().trim().optional().or(z.literal("")),
+});
+
+export const bulkAssignFeeSchema = z.object({
+  feeStructureId: z.string().trim().optional().nullable(),
+  collegeId: z.string().trim().optional().nullable(),
+  courseId: z.string().trim().optional().nullable(),
+  sessionId: z.string().trim().optional().nullable(),
+  title: z.string().trim().min(2, "Fee title is required").max(120),
+  grossAmount: z.coerce.number().positive("Amount must be positive").max(5000000),
+  discountAmount: z.coerce.number().min(0).max(5000000).default(0),
+  discountReason: z.string().trim().max(240).optional().or(z.literal("")),
+  dueDate: z.string().trim().optional().or(z.literal("")),
+});
+
 export const lateFineSchema = z.object({
   lateFine: z.coerce.number().min(0, "Late fine cannot be negative").max(100000),
   reason: z.string().trim().max(200).optional().or(z.literal("")),
@@ -44,20 +64,43 @@ export const verifyRazorpaySchema = z.object({
   razorpaySignature: z.string().min(1),
 });
 
-export const manualPaymentSchema = z.object({
-  installmentId: z.string().min(1, "Fee record is required"),
-  amount: z.coerce.number().positive("Amount must be greater than zero").max(5000000),
-  method: z.enum([
-    PaymentMethod.CASH,
-    PaymentMethod.BANK_TRANSFER,
-    PaymentMethod.UPI,
-    PaymentMethod.CHEQUE,
-    PaymentMethod.CARD,
-  ]),
-  paidAt: z.string().trim().optional().or(z.literal("")),
-  referenceNo: z.string().trim().max(80).optional().or(z.literal("")),
-  notes: z.string().trim().max(300).optional().or(z.literal("")),
-  accountBookId: z.string().optional().nullable(),
+const manualMethodSchema = z.enum([
+  PaymentMethod.CASH,
+  PaymentMethod.BANK_TRANSFER,
+  PaymentMethod.UPI,
+  PaymentMethod.CHEQUE,
+  PaymentMethod.CARD,
+]);
+
+export const manualPaymentSchema = z
+  .object({
+    // Legacy single-head payload
+    installmentId: z.string().min(1).optional(),
+    amount: z.coerce.number().positive("Amount must be greater than zero").max(5000000).optional(),
+    // Multi-head combined payment payload
+    allocations: z
+      .array(
+        z.object({
+          installmentId: z.string().min(1, "Fee head is required"),
+          amount: z.coerce.number().positive("Allocation amount must be positive").max(5000000),
+        })
+      )
+      .min(1)
+      .optional(),
+    method: manualMethodSchema,
+    paidAt: z.string().trim().optional().or(z.literal("")),
+    referenceNo: z.string().trim().max(80).optional().or(z.literal("")),
+    notes: z.string().trim().max(300).optional().or(z.literal("")),
+    accountBookId: z.string().optional().nullable(),
+  })
+  .refine(
+    (d) => (Array.isArray(d.allocations) && d.allocations.length > 0) || (Boolean(d.installmentId) && Boolean(d.amount)),
+    { message: "Specify at least one fee head and a positive amount to collect." }
+  );
+
+export const voidPaymentSchema = z.object({
+  action: z.enum(["VOID", "REFUND"]).default("VOID"),
+  reason: z.string().trim().min(3, "Please enter a clear reason (min 3 characters)").max(300),
 });
 
 export const accountBookSchema = z.object({
@@ -85,7 +128,6 @@ export const ledgerTxnSchema = z.object({
   txnDate: z.string().min(1, "Transaction date is required"),
 });
 
-/** Splits netAmount evenly across N installments, placing any rounding remainder on installment 1. */
 export function splitInstallments(netAmount: number, count: number): number[] {
   const safeCount = Math.max(1, Math.floor(count));
   const totalPaise = Math.round(netAmount * 100);
@@ -96,7 +138,6 @@ export function splitInstallments(netAmount: number, count: number): number[] {
   );
 }
 
-/** Computes running book balance: opening + INCOME - EXPENSE - PAYOUT */
 export function computeBookBalance(
   openingBalance: number,
   txns: Array<{ direction: LedgerDirection; amount: number }>
@@ -107,4 +148,25 @@ export function computeBookBalance(
     else bal -= t.amount;
   }
   return Math.round(bal * 100) / 100;
+}
+
+/**
+ * Safely parses YYYY-MM-DD, MM/DD/YYYY, DD-MM-YYYY, or ISO date strings.
+ */
+export function parseFlexibleDate(raw: string | null | undefined): Date {
+  if (!raw || !raw.trim()) return new Date();
+  const s = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const d = new Date(`${s}T12:00:00.000Z`);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (mdy) {
+    const mm = mdy[1].padStart(2, "0");
+    const dd = mdy[2].padStart(2, "0");
+    const d = new Date(`${mdy[3]}-${mm}-${dd}T12:00:00.000Z`);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  const parsed = new Date(s);
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
 }

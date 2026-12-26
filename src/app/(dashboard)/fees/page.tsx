@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
 import { getSessionContext } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { FeesClient } from "@/components/modules/fees-client";
@@ -9,12 +10,49 @@ export default async function FeesPage() {
   const user = await getSessionContext();
   if (!user) redirect("/login");
   if (!hasPermission(user.role, "fees:read")) redirect("/dashboard");
+
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
+  const [colleges, courses, sessions] = await Promise.all([
+    isSuperAdmin
+      ? db.college.findMany({
+          where: { isActive: true },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, code: true },
+        })
+      : Promise.resolve([]),
+    user.role !== "STUDENT"
+      ? db.course.findMany({
+          where: {
+            isActive: true,
+            ...(!isSuperAdmin && user.collegeId ? { collegeId: user.collegeId } : {}),
+          },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, code: true, collegeId: true },
+        })
+      : Promise.resolve([]),
+    user.role !== "STUDENT"
+      ? db.academicSession.findMany({
+          where: {
+            isActive: true,
+            ...(!isSuperAdmin && user.collegeId ? { collegeId: user.collegeId } : {}),
+          },
+          orderBy: { startDate: "desc" },
+          select: { id: true, label: true, collegeId: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
   return (
     <FeesClient
       role={user.role}
+      isSuperAdmin={isSuperAdmin}
+      collectorName={user.fullName}
       canManage={hasPermission(user.role, "fees:manage")}
       canPay={hasPermission(user.role, "fees:pay")}
       canExport={hasPermission(user.role, "reports:export")}
+      colleges={colleges}
+      courses={courses}
+      sessions={sessions}
     />
   );
 }

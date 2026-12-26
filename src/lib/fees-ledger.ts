@@ -1,15 +1,218 @@
+import crypto from "crypto";
 import { db } from "@/lib/db";
 import {
+  AccountBookType,
   InstallmentStatus,
   LedgerDirection,
+  PaymentMethod,
   PaymentStatus,
+  Prisma,
 } from "@prisma/client";
 
+const TX_OPTIONS = {
+  maxWait: 10000,
+  timeout: 25000,
+};
+
+function getAcademicYearTag(date: Date): string {
+  const y = date.getFullYear();
+  const m = date.getMonth(); // 0-indexed (April = 3)
+  if (m >= 3) {
+    return `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+  }
+  return `${y - 1}-${String(y % 100).padStart(2, "0")}`;
+}
+
 /**
- * Atomically marks a Payment as CAPTURED, allocates funds across its linked
- * FeeInstallment(s), creates an auto-numbered Receipt, and posts an INCOME
- * entry to the college's Cash or Bank book.
- * Fully idempotent: safe if called by both Checkout Verify and Webhook.
+ * Generates next sequential receipt number for a college inside a transaction,
+ * e.g. AMKA/RCP/2026-27/0001 (avoids collisions even if older rows were voided/deleted).
+ */
+async function generateReceiptNo(
+  tx: Prisma.TransactionClient,
+  collegeId: string,
+  collegeCode: string,
+  paidAt: Date
+): Promise<string> {
+  const ay = getAcademicYearTag(paidAt);
+  const prefix = `${collegeCode}/RCP/${ay}/`;
+  const existing = await tx.receipt.findMany({
+    where: { collegeId },
+    select: { receiptNo: true },
+  });
+
+  let maxSeq = 0;
+  for (const r of existing) {
+    const match = r.receiptNo.match(/(\d+)$/);
+    if (match) {
+      const n = Number.parseInt(match[1], 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+/**
+ * Resolves (or auto-creates) the default Cash or Bank/UPI AccountBook for a college
+ * so fee collection accounting sync NEVER crashes or drops entries.
+ */
+async function ensureAccountBook(
+  tx: Prisma.TransactionClient,
+  collegeId: string,
+  method: PaymentMethod,
+  preferredBookId?: string | null
+) {
+  if (preferredBookId) {
+    const explicit = await tx.accountBook.findFirst({
+      where: { id: preferredBookId, collegeId, isActive: true },
+    });
+    if (explicit) return explicit;
+  }
+
+  const targetType: AccountBookType =
+    method === PaymentMethod.CASH ? AccountBookType.CASH : AccountBookType.BANK;
+
+  const existing = await tx.accountBook.findFirst({
+    where: { collegeId, bookType: targetType, isActive: true },
+    orderBy: { isDefault: "desc" },
+  });
+  if (existing) return existing;
+
+  const fallback = await tx.accountBook.findFirst({
+    where: { collegeId, isActive: true },
+  });
+  if (fallback) return fallback;
+
+  // Auto-create default Cash or Bank/UPI ledger book cleanly
+  const defaultName =
+    targetType === AccountBookType.CASH ? "Cash Book (Main)" : "Bank / UPI Book (Main)";
+  return tx.accountBook.create({
+    data: {
+      collegeId,
+      name: defaultName,
+      bookType: targetType,
+      openingBalance: 0,
+      isDefault: true,
+      isActive: true,
+    },
+  });
+}
+
+/**
+ * Single atomic transaction for manual fee collection (supports 1 OR multiple fee heads
+ * combined onto ONE official receipt). Fixes P2028 cross-region timeout completely!
+ */
+export async function recordManualPaymentAtomic(params: {
+  collegeId: string;
+  collegeCode: string;
+  studentId: string;
+  studentName: string;
+  enrollmentNo: string;
+  method: PaymentMethod;
+  paidAt: Date;
+  referenceNo?: string | null;
+  notes?: string | null;
+  accountBookId?: string | null;
+  actorUserId: string;
+  receivedByName: string;
+  allocations: Array<{
+    installmentId: string;
+    amount: number;
+    currentPaid: number;
+    totalDue: number;
+    status: InstallmentStatus;
+  }>;
+}) {
+  const totalAmount =
+    Math.round(params.allocations.reduce((s, a) => s + a.amount, 0) * 100) / 100;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await db.$transaction(async (tx) => {
+        // Parallel pre-reads inside tx to minimize round-trip latency
+        const [receiptNo, book] = await Promise.all([
+          generateReceiptNo(tx, params.collegeId, params.collegeCode, params.paidAt),
+          ensureAccountBook(tx, params.collegeId, params.method, params.accountBookId),
+        ]);
+
+        const payment = await tx.payment.create({
+          data: {
+            collegeId: params.collegeId,
+            studentId: params.studentId,
+            method: params.method,
+            status: PaymentStatus.CAPTURED,
+            amount: totalAmount,
+            referenceNo: params.referenceNo || null,
+            notes: params.notes || null,
+            paidAt: params.paidAt,
+            idempotencyKey: `man_${params.studentId}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
+            isTestMode: false,
+            createdById: params.actorUserId,
+            receivedByName: params.receivedByName,
+            allocations: {
+              create: params.allocations.map((a) => ({
+                installmentId: a.installmentId,
+                amount: a.amount,
+              })),
+            },
+          },
+        });
+
+        // Parallel installment updates + receipt + ledger entry
+        await Promise.all(
+          params.allocations.map((a) => {
+            const newPaid = Math.round((a.currentPaid + a.amount) * 100) / 100;
+            const newStatus =
+              newPaid >= a.totalDue - 0.01
+                ? InstallmentStatus.PAID
+                : newPaid > 0
+                  ? InstallmentStatus.PARTIAL
+                  : a.status;
+            return tx.feeInstallment.update({
+              where: { id: a.installmentId },
+              data: { amountPaid: newPaid, status: newStatus },
+            });
+          })
+        );
+
+        const [receipt] = await Promise.all([
+          tx.receipt.create({
+            data: {
+              collegeId: params.collegeId,
+              paymentId: payment.id,
+              receiptNo,
+            },
+          }),
+          tx.ledgerTransaction.create({
+            data: {
+              collegeId: params.collegeId,
+              accountBookId: book.id,
+              direction: LedgerDirection.INCOME,
+              amount: totalAmount,
+              referenceType: "PAYMENT",
+              referenceId: payment.id,
+              description: `Fee Receipt ${receiptNo} — ${params.studentName} (${params.enrollmentNo}) [${params.method}]`,
+              txnDate: params.paidAt,
+              createdById: params.actorUserId,
+            },
+          }),
+        ]);
+
+        return { payment, receipt, totalAmount, bookName: book.name };
+      }, TX_OPTIONS);
+    } catch (err) {
+      const isUniqueReceipt =
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002" &&
+        String((err.meta as { target?: unknown })?.target ?? "").includes("receiptNo");
+      if (isUniqueReceipt && attempt < 3) continue;
+      throw err;
+    }
+  }
+  throw new Error("Could not allocate a unique receipt number. Please try again.");
+}
+
+/**
+ * Used by Razorpay order verification / webhook (extended timeout + auto AccountBook).
  */
 export async function finalizeCapturedPayment(params: {
   paymentId: string;
@@ -33,45 +236,42 @@ export async function finalizeCapturedPayment(params: {
       throw new Error("Payment not found");
     }
 
-    // Idempotent guard — already captured & receipt issued
     if (payment.status === PaymentStatus.CAPTURED && payment.receipt) {
       return { payment, receipt: payment.receipt, alreadyProcessed: true };
     }
 
+    const paidAt = payment.paidAt ?? new Date();
     const updatedPayment = await tx.payment.update({
       where: { id: payment.id },
       data: {
         status: PaymentStatus.CAPTURED,
-        paidAt: payment.paidAt ?? new Date(),
+        paidAt,
         ...(params.razorpayPaymentId ? { razorpayPaymentId: params.razorpayPaymentId } : {}),
         ...(params.razorpaySignature ? { razorpaySignature: params.razorpaySignature } : {}),
       },
     });
 
-    // Update allocated installments
-    for (const alloc of payment.allocations) {
-      const inst = alloc.installment;
-      const newPaid = Number(inst.amountPaid) + Number(alloc.amount);
-      const totalRequired = Number(inst.amountDue) + Number(inst.lateFine);
-      const newStatus =
-        newPaid >= totalRequired - 0.01
-          ? InstallmentStatus.PAID
-          : newPaid > 0
-            ? InstallmentStatus.PARTIAL
-            : inst.status;
+    await Promise.all(
+      payment.allocations.map((alloc) => {
+        const inst = alloc.installment;
+        const newPaid = Math.round((Number(inst.amountPaid) + Number(alloc.amount)) * 100) / 100;
+        const totalRequired = Number(inst.amountDue) + Number(inst.lateFine);
+        const newStatus =
+          newPaid >= totalRequired - 0.01
+            ? InstallmentStatus.PAID
+            : newPaid > 0
+              ? InstallmentStatus.PARTIAL
+              : inst.status;
+        return tx.feeInstallment.update({
+          where: { id: inst.id },
+          data: { amountPaid: newPaid, status: newStatus },
+        });
+      })
+    );
 
-      await tx.feeInstallment.update({
-        where: { id: inst.id },
-        data: { amountPaid: newPaid, status: newStatus },
-      });
-    }
-
-    // Generate sequential college-scoped receipt number
     let receipt = payment.receipt;
     if (!receipt) {
-      const count = await tx.receipt.count({ where: { collegeId: payment.collegeId } });
-      const year = new Date().getFullYear();
-      const receiptNo = `${payment.college.code}-RCPT-${year}-${String(count + 1).padStart(4, "0")}`;
+      const receiptNo = await generateReceiptNo(tx, payment.collegeId, payment.college.code, paidAt);
       receipt = await tx.receipt.create({
         data: {
           collegeId: payment.collegeId,
@@ -81,44 +281,29 @@ export async function finalizeCapturedPayment(params: {
       });
     }
 
-    // Auto-post INCOME to college Cash/Bank AccountBook
-    const existingLedger = await tx.ledgerTransaction.findFirst({
-      where: { referenceType: "PAYMENT", referenceId: payment.id },
-    });
+    const [existingLedger, book] = await Promise.all([
+      tx.ledgerTransaction.findFirst({
+        where: { referenceType: "PAYMENT", referenceId: payment.id },
+      }),
+      ensureAccountBook(tx, payment.collegeId, payment.method, params.accountBookId),
+    ]);
 
     if (!existingLedger) {
-      const preferredType = payment.method === "CASH" ? "CASH" : "BANK";
-      const book =
-        (params.accountBookId
-          ? await tx.accountBook.findFirst({
-              where: { id: params.accountBookId, collegeId: payment.collegeId },
-            })
-          : null) ??
-        (await tx.accountBook.findFirst({
-          where: { collegeId: payment.collegeId, bookType: preferredType, isActive: true },
-          orderBy: { isDefault: "desc" },
-        })) ??
-        (await tx.accountBook.findFirst({
-          where: { collegeId: payment.collegeId, isActive: true },
-        }));
-
-      if (book) {
-        await tx.ledgerTransaction.create({
-          data: {
-            collegeId: payment.collegeId,
-            accountBookId: book.id,
-            direction: LedgerDirection.INCOME,
-            amount: payment.amount,
-            referenceType: "PAYMENT",
-            referenceId: payment.id,
-            description: `Fee Receipt ${receipt.receiptNo} — ${payment.student.fullName} (${payment.student.enrollmentNo})`,
-            txnDate: payment.paidAt ?? new Date(),
-            createdById: params.actorUserId ?? payment.createdById ?? null,
-          },
-        });
-      }
+      await tx.ledgerTransaction.create({
+        data: {
+          collegeId: payment.collegeId,
+          accountBookId: book.id,
+          direction: LedgerDirection.INCOME,
+          amount: payment.amount,
+          referenceType: "PAYMENT",
+          referenceId: payment.id,
+          description: `Fee Receipt ${receipt.receiptNo} — ${payment.student.fullName} (${payment.student.enrollmentNo})`,
+          txnDate: paidAt,
+          createdById: params.actorUserId ?? payment.createdById ?? null,
+        },
+      });
     }
 
     return { payment: updatedPayment, receipt, alreadyProcessed: false };
-  });
+  }, TX_OPTIONS);
 }

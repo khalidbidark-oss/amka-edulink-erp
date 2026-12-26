@@ -3094,3 +3094,13 @@ ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "remarks" TE
 ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "cancelledAt" TIMESTAMP(3);
 ALTER TABLE "public"."TransportAllocation" ADD COLUMN IF NOT EXISTS "cancelReason" TEXT;
 CREATE INDEX IF NOT EXISTS "TransportAllocation_studentId_isActive_idx" ON "public"."TransportAllocation"("studentId", "isActive");
+
+-- ============================================================================
+-- Upgrade: Fees Void/Refund Audit Tracking & Collector Name
+-- (100% idempotent — safe to re-run without deleting any existing data)
+-- ============================================================================
+ALTER TYPE "PaymentStatus" ADD VALUE IF NOT EXISTS 'VOIDED';
+ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "receivedByName" TEXT;
+ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "voidedAt" TIMESTAMP(3);
+ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "voidReason" TEXT;
+ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "voidedById" TEXT;

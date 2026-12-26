@@ -40,6 +40,12 @@ export function handleApiError(err: unknown) {
         { status: 409 }
       );
     }
+    if (err.code === "P2028") {
+      return NextResponse.json(
+        { error: "Database transaction timed out under load. Please try saving again." },
+        { status: 503 }
+      );
+    }
   }
   if (err instanceof Prisma.PrismaClientInitializationError) {
     return NextResponse.json(

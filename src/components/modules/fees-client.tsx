@@ -2,16 +2,28 @@
 
 import * as React from "react";
 import {
-  Plus,
-  Search,
-  Download,
-  IndianRupee,
-  CreditCard,
-  ReceiptText,
-  AlertTriangle,
+  AlertCircle,
+  Ban,
+  BookOpen,
+  Calendar,
   CheckCircle2,
-  Wallet,
+  ChevronDown,
+  ChevronRight,
+  CreditCard,
+  Download,
+  FileSpreadsheet,
+  FileText,
   History,
+  IndianRupee,
+  Layers,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Printer,
+  Search,
+  Sparkles,
+  Trash2,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,221 +33,149 @@ import { Modal } from "@/components/ui/modal";
 import {
   EmptyState,
   ErrorAlert,
-  PaginationBar,
   StatCard,
   TableSkeleton,
 } from "@/components/states/states";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { UserRole } from "@prisma/client";
+import { CollectPaymentModal } from "./fees/collect-payment-modal";
+import {
+  buildWhatsAppShareUrl,
+  formatMethodLabel,
+  getAssignmentMetrics,
+  groupAssignmentsByStudent,
+  todayIsoDate,
+  type AssignmentRow,
+  type StudentGroup,
+} from "./fees/types";
 
-interface PaymentAllocationItem {
+interface FeeHeadRow {
   id: string;
-  amount: string;
-  payment: {
-    id: string;
-    amount: string;
-    method: string;
-    status: string;
-    referenceNo: string | null;
-    notes: string | null;
-    isTestMode: boolean;
-    paidAt: string | null;
-    createdAt: string;
-    receipt: { id: string; receiptNo: string; issuedAt?: string } | null;
-  };
+  code: string;
+  name: string;
+  isRecurring: boolean;
+  college: { id: string; code: string; name: string };
 }
 
-interface InstallmentItem {
-  id: string;
-  installmentNo: number;
-  label: string;
-  dueDate: string;
-  amountDue: string;
-  lateFine: string;
-  amountPaid: string;
-  status: string;
-  allocations: PaymentAllocationItem[];
-}
-
-interface AssignmentRow {
+interface FeeTemplateRow {
   id: string;
   title: string;
-  grossAmount: string;
-  discountAmount: string;
-  discountReason: string | null;
-  netAmount: string;
+  totalAmount: string;
+  installmentsCount: number;
+  college: { id: string; code: string; name: string };
+  course: { id: string; code: string; name: string };
+  session: { id: string; label: string };
+}
+
+interface DayBookPaymentRow {
+  id: string;
+  amount: string;
+  method: string;
+  status: string;
+  referenceNo: string | null;
+  notes: string | null;
+  receivedByName: string | null;
+  voidReason: string | null;
+  voidedAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
   college: { code: string };
   student: {
     id: string;
-    enrollmentNo: string;
     fullName: string;
-    course: { code: string };
-    session: { label: string };
+    enrollmentNo: string;
+    phone: string;
+    course: { code: string; name: string };
   };
-  installments: InstallmentItem[];
+  receipt: { id: string; receiptNo: string } | null;
+  allocations: Array<{
+    amount: string;
+    installment: { assignment: { title: string } };
+  }>;
 }
 
-type PaymentModeOption =
-  | "CASH"
-  | "UPI"
-  | "BANK_TRANSFER"
-  | "CHEQUE"
-  | "CARD"
-  | "RAZORPAY";
-
-function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function getAssignmentMetrics(a: AssignmentRow) {
-  const totalBilled = a.installments.reduce(
-    (s, i) => s + Number(i.amountDue) + Number(i.lateFine),
-    0
-  );
-  const totalFine = a.installments.reduce((s, i) => s + Number(i.lateFine), 0);
-  const totalPaid = a.installments.reduce((s, i) => s + Number(i.amountPaid), 0);
-  const remaining = Math.max(0, totalBilled - totalPaid);
-
-  const paymentsMap = new Map<
-    string,
-    {
-      paymentId: string;
-      amount: number;
-      method: string;
-      referenceNo: string | null;
-      notes: string | null;
-      paidAt: string;
-      receiptId: string | null;
-      receiptNo: string | null;
-      label: string;
-    }
-  >();
-
-  for (const inst of a.installments) {
-    for (const al of inst.allocations) {
-      if (al.payment.status !== "CAPTURED") continue;
-      const existing = paymentsMap.get(al.payment.id);
-      if (existing) {
-        existing.amount += Number(al.amount);
-      } else {
-        paymentsMap.set(al.payment.id, {
-          paymentId: al.payment.id,
-          amount: Number(al.amount),
-          method: al.payment.method,
-          referenceNo: al.payment.referenceNo,
-          notes: al.payment.notes,
-          paidAt: al.payment.paidAt ?? al.payment.createdAt,
-          receiptId: al.payment.receipt?.id ?? null,
-          receiptNo: al.payment.receipt?.receiptNo ?? null,
-          label: inst.label,
-        });
-      }
-    }
-  }
-
-  const historyAsc = Array.from(paymentsMap.values()).sort((x, y) => {
-    const tDiff = new Date(x.paidAt).getTime() - new Date(y.paidAt).getTime();
-    return tDiff !== 0 ? tDiff : x.paymentId.localeCompare(y.paymentId);
-  });
-
-  let runningPaid = 0;
-  const historyWithBalance = historyAsc.map((entry, idx) => {
-    runningPaid += entry.amount;
-    return {
-      ...entry,
-      seq: idx + 1,
-      runningBalance: Math.max(0, totalBilled - runningPaid),
-    };
-  });
-
-  const status: "Unpaid" | "Partial" | "Paid" =
-    totalPaid <= 0.01 ? "Unpaid" : remaining <= 0.01 ? "Paid" : "Partial";
-
-  // First installment that still has an open balance (for flexible mode there is just 1)
-  const targetInstallment =
-    a.installments.find(
-      (i) => Number(i.amountDue) + Number(i.lateFine) - Number(i.amountPaid) > 0.01
-    ) ?? a.installments[0] ?? null;
-
-  return {
-    totalBilled,
-    totalFine,
-    totalPaid,
-    remaining,
-    paymentsCount: historyAsc.length,
-    history: historyWithBalance,
-    status,
-    targetInstallment,
-    isFlexible: a.installments.length === 1 && a.installments[0]?.label === "Flexible Fee Balance",
-  };
-}
-
-function formatMethodLabel(method: string): string {
-  switch (method) {
-    case "BANK_TRANSFER":
-      return "Bank Transfer";
-    case "RAZORPAY":
-      return "Razorpay Online";
-    case "UPI":
-      return "UPI";
-    case "CHEQUE":
-      return "Cheque";
-    case "CARD":
-      return "Card";
-    case "CASH":
-      return "Cash";
-    default:
-      return method;
-  }
-}
+type FeesTab = "accounts" | "heads" | "receipts" | "templates" | "daybook";
 
 export function FeesClient({
   role,
+  isSuperAdmin,
+  collectorName,
   canManage,
   canPay,
   canExport,
+  colleges,
+  courses,
+  sessions,
 }: {
   role: UserRole;
+  isSuperAdmin: boolean;
+  collectorName: string;
   canManage: boolean;
   canPay: boolean;
   canExport: boolean;
+  colleges: Array<{ id: string; name: string; code: string }>;
+  courses: Array<{ id: string; name: string; code: string; collegeId: string }>;
+  sessions: Array<{ id: string; label: string; collegeId: string }>;
 }) {
-  const [tab, setTab] = React.useState<"assignments" | "heads">("assignments");
+  const [tab, setTab] = React.useState<FeesTab>("accounts");
   const [items, setItems] = React.useState<AssignmentRow[]>([]);
-  const [heads, setHeads] = React.useState<
-    Array<{ id: string; code: string; name: string; isRecurring: boolean; college: { code: string } }>
-  >([]);
+  const [heads, setHeads] = React.useState<FeeHeadRow[]>([]);
+  const [templates, setTemplates] = React.useState<FeeTemplateRow[]>([]);
+  const [daybook, setDaybook] = React.useState<DayBookPaymentRow[]>([]);
+  const [daybookTotals, setDaybookTotals] = React.useState({
+    cash: 0,
+    upi: 0,
+    bank: 0,
+    cheque: 0,
+    card: 0,
+    online: 0,
+    netCollected: 0,
+    voidedTotal: 0,
+    count: 0,
+  });
   const [students, setStudents] = React.useState<
-    Array<{ id: string; fullName: string; enrollmentNo: string }>
+    Array<{ id: string; fullName: string; enrollmentNo: string; collegeId?: string }>
   >([]);
   const [summary, setSummary] = React.useState({
     totalBilled: 0,
     totalCollected: 0,
     totalPending: 0,
+    todayTotal: 0,
+    todayCash: 0,
+    todayDigital: 0,
   });
+
   const [search, setSearch] = React.useState("");
   const [duesOnly, setDuesOnly] = React.useState(false);
-  const [page, setPage] = React.useState(1);
-  const [total, setTotal] = React.useState(0);
-  const [totalPages, setTotalPages] = React.useState(1);
+  const [collegeFilter, setCollegeFilter] = React.useState("");
+  const [expandedStudents, setExpandedStudents] = React.useState<Record<string, boolean>>({});
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [assignModal, setAssignModal] = React.useState(false);
-  const [headModal, setHeadModal] = React.useState(false);
-  const [collectTarget, setCollectTarget] = React.useState<{
-    assignment: AssignmentRow;
-    inst: InstallmentItem;
-  } | null>(null);
-  const [ledgerTarget, setLedgerTarget] = React.useState<AssignmentRow | null>(null);
+  // Day Book filters
+  const [dbFrom, setDbFrom] = React.useState(todayIsoDate());
+  const [dbTo, setDbTo] = React.useState(todayIsoDate());
+  const [dbMethod, setDbMethod] = React.useState("");
+  const [dbCollector, setDbCollector] = React.useState("");
+  const [dbLoading, setDbLoading] = React.useState(false);
 
-  const [payAmount, setPayAmount] = React.useState("");
-  const [payDate, setPayDate] = React.useState(todayIsoDate());
-  const [payMethod, setPayMethod] = React.useState<PaymentModeOption>("CASH");
-  const [payRef, setPayRef] = React.useState("");
-  const [payNotes, setPayNotes] = React.useState("");
-  const [payError, setPayError] = React.useState<string | null>(null);
+  // Modals
+  const [collectState, setCollectState] = React.useState<{
+    studentName: string;
+    enrollmentNo: string;
+    assignments: AssignmentRow[];
+    defaultAssignmentId?: string | null;
+  } | null>(null);
+  const [ledgerStudent, setLedgerStudent] = React.useState<StudentGroup | null>(null);
+  const [assignModal, setAssignModal] = React.useState(false);
+  const [bulkModal, setBulkModal] = React.useState(false);
+  const [editFeeTarget, setEditFeeTarget] = React.useState<AssignmentRow | null>(null);
+  const [headModal, setHeadModal] = React.useState(false);
+  const [voidTarget, setVoidTarget] = React.useState<DayBookPaymentRow | null>(null);
+
   const [submitting, setSubmitting] = React.useState(false);
+  const [voidAction, setVoidAction] = React.useState<"VOID" | "REFUND">("VOID");
+  const [voidReason, setVoidReason] = React.useState("");
 
   const [assignForm, setAssignForm] = React.useState({
     studentId: "",
@@ -247,69 +187,158 @@ export function FeesClient({
     installmentsCount: "2",
     firstDueDate: "",
   });
-  const [headForm, setHeadForm] = React.useState({ name: "", code: "", isRecurring: true });
+
+  const [editFeeForm, setEditFeeForm] = React.useState({
+    title: "",
+    grossAmount: "",
+    discountAmount: "0",
+    discountReason: "",
+    dueDate: "",
+  });
+  const [editFeeError, setEditFeeError] = React.useState<string | null>(null);
+
+  const [bulkForm, setBulkForm] = React.useState({
+    feeStructureId: "",
+    collegeId: "",
+    courseId: "",
+    sessionId: "",
+    title: "",
+    grossAmount: "",
+    discountAmount: "0",
+    discountReason: "",
+    dueDate: "",
+  });
+
+  const [headForm, setHeadForm] = React.useState({
+    collegeId: "",
+    name: "",
+    code: "",
+    isRecurring: true,
+  });
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({
-        page: String(page),
-        limit: "10",
         ...(search ? { search } : {}),
         ...(duesOnly ? { duesOnly: "true" } : {}),
+        ...(collegeFilter ? { collegeId: collegeFilter } : {}),
       });
-      const [aRes, hRes] = await Promise.all([
-        fetch(`/api/fees/assignments?${qs}`),
-        fetch("/api/fees/heads"),
+      const [aRes, hRes, tRes] = await Promise.all([
+        fetch(`/api/fees/assignments?${qs}`, { cache: "no-store" }),
+        fetch(`/api/fees/heads${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`, { cache: "no-store" }),
+        fetch("/api/fee-structures?limit=100", { cache: "no-store" }),
       ]);
-      const aJson = await aRes.json();
-      if (!aRes.ok) throw new Error(aJson.error || "Failed to load fees");
-      const freshItems: AssignmentRow[] = aJson.data ?? [];
-      setItems(freshItems);
-      setSummary(aJson.summary ?? { totalBilled: 0, totalCollected: 0, totalPending: 0 });
-      setTotal(aJson.pagination.total);
-      setTotalPages(aJson.pagination.totalPages);
 
-      // Keep open ledger modal synced after payment / fine updates
-      setLedgerTarget((prev) =>
-        prev ? freshItems.find((row) => row.id === prev.id) ?? prev : null
+      const aJson = await aRes.json();
+      if (!aRes.ok) throw new Error(aJson.error || "Failed to load student fees");
+      setItems(aJson.data ?? []);
+      setSummary(
+        aJson.summary ?? {
+          totalBilled: 0,
+          totalCollected: 0,
+          totalPending: 0,
+          todayTotal: 0,
+          todayCash: 0,
+          todayDigital: 0,
+        }
       );
 
       const hJson = await hRes.json();
       if (hRes.ok) setHeads(hJson.data ?? []);
+
+      const tJson = await tRes.json();
+      if (tRes.ok) setTemplates(tJson.data ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error");
     } finally {
       setLoading(false);
     }
-  }, [page, search, duesOnly]);
+  }, [search, duesOnly, collegeFilter]);
+
+  const loadDayBook = React.useCallback(
+    async (allDates = false) => {
+      setDbLoading(true);
+      try {
+        const qs = new URLSearchParams({
+          ...(collegeFilter ? { collegeId: collegeFilter } : {}),
+          ...(dbMethod ? { method: dbMethod } : {}),
+          ...(dbCollector ? { collector: dbCollector } : {}),
+          ...(!allDates && dbFrom ? { from: dbFrom } : {}),
+          ...(!allDates && dbTo ? { to: dbTo } : {}),
+        });
+        const res = await fetch(`/api/fees/daybook?${qs}`, { cache: "no-store" });
+        const json = await res.json();
+        if (!res.ok) {
+          toast.error(json.error || "Failed to load payment register");
+          return;
+        }
+        setDaybook(json.data ?? []);
+        setDaybookTotals(
+          json.totals ?? {
+            cash: 0,
+            upi: 0,
+            bank: 0,
+            cheque: 0,
+            card: 0,
+            online: 0,
+            netCollected: 0,
+            voidedTotal: 0,
+            count: 0,
+          }
+        );
+      } catch {
+        toast.error("Network error while loading payments.");
+      } finally {
+        setDbLoading(false);
+      }
+    },
+    [collegeFilter, dbFrom, dbTo, dbMethod, dbCollector]
+  );
 
   React.useEffect(() => {
-    const t = setTimeout(load, 200);
+    const t = setTimeout(load, 180);
     return () => clearTimeout(t);
   }, [load]);
 
   React.useEffect(() => {
+    if (tab === "receipts") {
+      loadDayBook(true);
+    } else if (tab === "daybook") {
+      loadDayBook(false);
+    }
+  }, [tab, loadDayBook]);
+
+  React.useEffect(() => {
     if (!canManage) return;
-    fetch("/api/students?limit=100")
+    fetch("/api/students?limit=500", { cache: "no-store" })
       .then((r) => r.json())
       .then((j) => setStudents(j.data ?? []))
       .catch(() => undefined);
   }, [canManage]);
 
-  const grossNum = Number(assignForm.grossAmount) || 0;
-  const discountNum = Number(assignForm.discountAmount) || 0;
-  const netPayablePreview = Math.max(0, grossNum - discountNum);
+  const studentGroups = React.useMemo(() => groupAssignmentsByStudent(items), [items]);
+
+  // Keep open ledger modal synced after payment/edit/delete
+  React.useEffect(() => {
+    setLedgerStudent((prev) =>
+      prev ? studentGroups.find((g) => g.studentId === prev.studentId) ?? null : null
+    );
+  }, [studentGroups]);
+
+  async function refreshAll() {
+    await load();
+    if (tab === "receipts") await loadDayBook(true);
+    if (tab === "daybook") await loadDayBook(false);
+  }
 
   async function submitAssign(e: React.FormEvent) {
     e.preventDefault();
-    if (discountNum > grossNum) {
-      toast.error("Discount cannot exceed gross fee amount.");
-      return;
-    }
-    if (assignForm.paymentType === "FIXED" && !assignForm.firstDueDate) {
-      toast.error("First Due Date is required for Fixed Installments.");
+    const gross = Number(assignForm.grossAmount) || 0;
+    const disc = Number(assignForm.discountAmount) || 0;
+    if (disc > gross) {
+      toast.error("Discount cannot exceed gross amount.");
       return;
     }
     setSubmitting(true);
@@ -320,31 +349,159 @@ export function FeesClient({
         body: JSON.stringify({
           studentId: assignForm.studentId,
           title: assignForm.title,
-          grossAmount: grossNum,
-          discountAmount: discountNum,
+          grossAmount: gross,
+          discountAmount: disc,
           discountReason: assignForm.discountReason,
           paymentType: assignForm.paymentType,
           installmentsCount:
-            assignForm.paymentType === "FIXED"
-              ? Number(assignForm.installmentsCount) || 2
-              : 1,
+            assignForm.paymentType === "FIXED" ? Number(assignForm.installmentsCount) || 2 : 1,
           firstDueDate: assignForm.firstDueDate || undefined,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error || "Assignment failed");
+        toast.error(json.error || "Could not assign fee.");
         return;
       }
-      toast.success(
-        assignForm.paymentType === "FLEXIBLE"
-          ? "Flexible fee assigned! You can now collect any partial payments."
-          : "Student fee assigned & installments generated."
-      );
+      toast.success("Fee assigned successfully!");
       setAssignModal(false);
-      load();
+      await refreshAll();
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function openEditFee(a: AssignmentRow) {
+    setEditFeeError(null);
+    setEditFeeForm({
+      title: a.title,
+      grossAmount: String(Number(a.grossAmount)),
+      discountAmount: String(Number(a.discountAmount)),
+      discountReason: a.discountReason ?? "",
+      dueDate: a.installments[0]?.dueDate ? a.installments[0].dueDate.slice(0, 10) : "",
+    });
+    setEditFeeTarget(a);
+  }
+
+  async function submitEditFee(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editFeeTarget) return;
+    setEditFeeError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/fees/assignments/${editFeeTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editFeeForm.title.trim(),
+          grossAmount: Number(editFeeForm.grossAmount),
+          discountAmount: Number(editFeeForm.discountAmount || 0),
+          discountReason: editFeeForm.discountReason.trim(),
+          dueDate: editFeeForm.dueDate || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEditFeeError(json.error || "Could not update fee.");
+        toast.error(json.error || "Could not update fee.");
+        return;
+      }
+      toast.success("Assigned fee updated!");
+      setEditFeeTarget(null);
+      await refreshAll();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function deleteUnpaidFee(a: AssignmentRow) {
+    if (!confirm(`Delete unpaid fee "${a.title}" for ${a.student.fullName}?`)) return;
+    try {
+      const res = await fetch(`/api/fees/assignments/${a.id}`, { method: "DELETE" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Could not delete fee.");
+        return;
+      }
+      toast.success(`Deleted "${a.title}".`);
+      await refreshAll();
+    } catch {
+      toast.error("Network error.");
+    }
+  }
+
+  async function submitVoid(e: React.FormEvent) {
+    e.preventDefault();
+    if (!voidTarget) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/payments/${voidTarget.id}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: voidAction, reason: voidReason.trim() }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Could not reverse payment.");
+        return;
+      }
+      toast.success(json.message || "Payment reversed cleanly.");
+      setVoidTarget(null);
+      setVoidReason("");
+      await refreshAll();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitBulkAssign(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/fees/assignments/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          feeStructureId: bulkForm.feeStructureId || null,
+          collegeId: bulkForm.collegeId || null,
+          courseId: bulkForm.courseId || null,
+          sessionId: bulkForm.sessionId || null,
+          title: bulkForm.title.trim(),
+          grossAmount: Number(bulkForm.grossAmount),
+          discountAmount: Number(bulkForm.discountAmount || 0),
+          discountReason: bulkForm.discountReason.trim(),
+          dueDate: bulkForm.dueDate || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Bulk assign failed.");
+        return;
+      }
+      toast.success(json.message || "Bulk assignment complete!");
+      setBulkModal(false);
+      await refreshAll();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function seedStandardHeads() {
+    try {
+      const res = await fetch("/api/fees/heads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seedStandard: true, collegeId: collegeFilter || undefined }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Failed to seed fee heads.");
+        return;
+      }
+      toast.success(json.message || "Standard fee heads added.");
+      await refreshAll();
+    } catch {
+      toast.error("Network error.");
     }
   }
 
@@ -357,174 +514,41 @@ export function FeesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(headForm),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error || "Could not create fee head");
+        toast.error(json.error || "Could not create fee head.");
         return;
       }
-      toast.success("Fee head created");
+      toast.success("Fee head created!");
       setHeadModal(false);
-      load();
+      await refreshAll();
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function applyFine(inst: InstallmentItem) {
-    const raw = prompt(
-      `Enter late fine amount (INR) for ${inst.label}:`,
-      inst.lateFine || "500"
-    );
-    if (raw === null) return;
-    const fine = Number(raw);
-    if (!Number.isFinite(fine) || fine < 0) {
-      toast.error("Invalid amount");
-      return;
-    }
-    const res = await fetch(`/api/fees/installments/${inst.id}/fine`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lateFine: fine, reason: "Updated via Fees desk" }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      toast.error(json.error || "Failed to update fine");
-      return;
-    }
-    toast.success("Late fine updated & audit logged");
-    load();
-  }
-
-  function openCollectModal(assignment: AssignmentRow, inst?: InstallmentItem | null) {
-    const m = getAssignmentMetrics(assignment);
-    const chosen = inst ?? m.targetInstallment;
-    if (!chosen) return;
-    setCollectTarget({ assignment, inst: chosen });
-    setPayAmount("");
-    setPayDate(todayIsoDate());
-    setPayMethod(canManage && role !== "STUDENT" ? "CASH" : "RAZORPAY");
-    setPayRef("");
-    setPayNotes("");
-    setPayError(null);
-  }
-
-  async function handlePaymentSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!collectTarget) return;
-    setPayError(null);
-
-    const amt = Number(payAmount);
-    const instTotal =
-      Number(collectTarget.inst.amountDue) + Number(collectTarget.inst.lateFine);
-    const instRemaining = Math.max(0, instTotal - Number(collectTarget.inst.amountPaid));
-
-    if (!Number.isFinite(amt) || amt <= 0) {
-      setPayError("Please enter a positive amount greater than ₹0.");
-      return;
-    }
-    if (amt > instRemaining + 0.01) {
-      setPayError(
-        `Amount cannot exceed remaining balance (${formatINR(instRemaining)}).`
-      );
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      if (payMethod === "RAZORPAY") {
-        const orderRes = await fetch("/api/payments/razorpay/order", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            installmentId: collectTarget.inst.id,
-            amount: amt,
-          }),
-        });
-        const order = await orderRes.json();
-        if (!orderRes.ok) {
-          setPayError(order.error || "Could not create order");
-          return;
-        }
-        if (order.testSimulation) {
-          const verifyRes = await fetch("/api/payments/razorpay/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              paymentId: order.paymentId,
-              razorpayOrderId: order.orderId,
-              razorpayPaymentId: order.testSimulation.razorpayPaymentId,
-              razorpaySignature: order.testSimulation.razorpaySignature,
-            }),
-          });
-          const vJson = await verifyRes.json();
-          if (!verifyRes.ok) {
-            setPayError(vJson.error || "Verification failed");
-            return;
-          }
-          toast.success(`Test payment captured! Receipt ${vJson.receiptNo} ready.`, {
-            action: {
-              label: "Open PDF",
-              onClick: () => window.open(vJson.receiptPdfUrl, "_blank", "noopener"),
-            },
-          });
-          setCollectTarget(null);
-          load();
-          return;
-        }
-        toast.info("Razorpay order created. Complete payment in Checkout modal.");
-        return;
-      }
-
-      const res = await fetch("/api/payments/manual", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          installmentId: collectTarget.inst.id,
-          amount: amt,
-          method: payMethod,
-          paidAt: payDate,
-          referenceNo: payRef,
-          notes: payNotes,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setPayError(json.error || "Payment failed");
-        return;
-      }
-      toast.success(
-        `Payment saved! Receipt ${json.receiptNo} generated. Balance: ${formatINR(json.remainingBalance)}`,
-        {
-          action: {
-            label: "Download PDF",
-            onClick: () => window.open(json.receiptPdfUrl, "_blank", "noopener"),
-          },
-        }
-      );
-      setCollectTarget(null);
-      load();
-    } finally {
-      setSubmitting(false);
+  async function deleteFeeHead(id: string, name: string) {
+    if (!confirm(`Delete fee head "${name}"?`)) return;
+    const res = await fetch(`/api/fees/heads/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      toast.success("Fee head deleted.");
+      await refreshAll();
+    } else {
+      const j = await res.json().catch(() => ({}));
+      toast.error(j.error || "Delete failed.");
     }
   }
 
-  const collectMetrics = collectTarget
-    ? (() => {
-        const instDue =
-          Number(collectTarget.inst.amountDue) + Number(collectTarget.inst.lateFine);
-        const instPaid = Number(collectTarget.inst.amountPaid);
-        return {
-          net: instDue,
-          paid: instPaid,
-          remaining: Math.max(0, instDue - instPaid),
-        };
-      })()
-    : null;
-
-  const ledgerMetrics = ledgerTarget ? getAssignmentMetrics(ledgerTarget) : null;
+  const daybookExportUrl = `/api/exports/fees-daybook?${new URLSearchParams({
+    ...(collegeFilter ? { collegeId: collegeFilter } : {}),
+    ...(dbFrom ? { from: dbFrom } : {}),
+    ...(dbTo ? { to: dbTo } : {}),
+    ...(dbMethod ? { method: dbMethod } : {}),
+  }).toString()}`;
 
   return (
     <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -532,30 +556,44 @@ export function FeesClient({
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {role === "STUDENT"
-              ? "View your fee balance, pay any partial or full amount online, and download PDF receipts."
-              : "Assign flexible open-balance fees, collect unlimited partial payments, track ledgers, and issue receipts."}
+              ? "View your consolidated fee balance, pay online, and download official PDF receipts."
+              : "Student-wise consolidated fee accounts, multi-head flexible collection, receipts, Day Book & Super Admin controls."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canExport && (
-            <a href="/api/exports/dues">
-              <Button variant="outline">
-                <Download className="h-4 w-4" /> Dues Excel
+            <a href={`/api/exports/dues${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`}>
+              <Button variant="outline" size="sm">
+                <Download className="h-3.5 w-3.5" /> Dues Excel
               </Button>
             </a>
           )}
           {canManage && (
             <>
+              {isSuperAdmin && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setBulkForm({
+                      feeStructureId: "",
+                      collegeId: collegeFilter || colleges[0]?.id || "",
+                      courseId: "",
+                      sessionId: "",
+                      title: "",
+                      grossAmount: "",
+                      discountAmount: "0",
+                      discountReason: "",
+                      dueDate: "",
+                    });
+                    setBulkModal(true);
+                  }}
+                >
+                  <Layers className="h-3.5 w-3.5" /> Bulk Assign
+                </Button>
+              )}
               <Button
-                variant="outline"
-                onClick={() => {
-                  setHeadForm({ name: "", code: "", isRecurring: true });
-                  setHeadModal(true);
-                }}
-              >
-                <Plus className="h-4 w-4" /> Fee Head
-              </Button>
-              <Button
+                size="sm"
                 onClick={() => {
                   setAssignForm({
                     studentId: students[0]?.id ?? "",
@@ -570,799 +608,1033 @@ export function FeesClient({
                   setAssignModal(true);
                 }}
               >
-                <Plus className="h-4 w-4" /> Assign Fee
+                <Plus className="h-3.5 w-3.5" /> Assign Fee
               </Button>
             </>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* 4 Live KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Total Billed"
           value={formatINR(summary.totalBilled)}
-          hint="Incl. late fines"
+          hint="All fee heads incl. fines"
           icon={<IndianRupee className="h-5 w-5" />}
           accent="blue"
         />
         <StatCard
           label="Total Collected"
           value={formatINR(summary.totalCollected)}
-          hint="Auto-posted to accounts"
+          hint="Synced to Accounts & Ledgers"
           icon={<CheckCircle2 className="h-5 w-5" />}
           accent="emerald"
         />
         <StatCard
           label="Pending Dues"
           value={formatINR(summary.totalPending)}
-          hint="Open student balances"
+          hint={`${studentGroups.filter((g) => g.totalPending > 0.01).length} student(s) with balance`}
           icon={<Wallet className="h-5 w-5" />}
           accent="amber"
+        />
+        <StatCard
+          label="Today's Collection"
+          value={formatINR(summary.todayTotal)}
+          hint={`Cash ${formatINR(summary.todayCash)} · Digital ${formatINR(summary.todayDigital)}`}
+          icon={<Calendar className="h-5 w-5" />}
+          accent="indigo"
         />
       </div>
 
       {error && <ErrorAlert message={error} onRetry={load} />}
 
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-        <Button
-          variant={tab === "assignments" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setTab("assignments")}
-        >
-          Student Fees &amp; Payments
-        </Button>
-        <Button
-          variant={tab === "heads" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setTab("heads")}
-        >
-          Fee Heads ({heads.length})
-        </Button>
+      {/* 5 Standard Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2.5">
+        {(
+          [
+            { id: "accounts", label: `Student Fee Accounts (${studentGroups.length})`, icon: Wallet },
+            { id: "heads", label: `All Fee Heads / Ledgers (${items.length})`, icon: BookOpen },
+            { id: "receipts", label: "Payment History & Receipts", icon: History },
+            ...(role !== "STUDENT"
+              ? [
+                  { id: "templates", label: `Fee Templates (${templates.length})`, icon: Layers },
+                  { id: "daybook", label: "Day Book & Reports", icon: FileSpreadsheet },
+                ]
+              : []),
+          ] as Array<{ id: FeesTab; label: string; icon: React.ComponentType<{ className?: string }> }>
+        ).map((t) => {
+          const Icon = t.icon;
+          return (
+            <Button
+              key={t.id}
+              variant={tab === t.id ? "default" : "ghost"}
+              size="sm"
+              onClick={() => setTab(t.id)}
+            >
+              <Icon className="h-3.5 w-3.5" /> {t.label}
+            </Button>
+          );
+        })}
       </div>
 
-      <Card>
-        {tab === "heads" ? (
-          heads.length === 0 ? (
+      {/* Shared Search / Filter bar for Accounts & Heads */}
+      {(tab === "accounts" || tab === "heads") && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          {role !== "STUDENT" && (
+            <div className="relative flex-1 max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Search student name, ID, or fee title..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+          )}
+          {isSuperAdmin && (
+            <Select
+              value={collegeFilter}
+              onChange={(e) => setCollegeFilter(e.target.value)}
+              className="sm:w-52"
+            >
+              <option value="">All Colleges</option>
+              {colleges.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </Select>
+          )}
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={duesOnly}
+              onChange={(e) => setDuesOnly(e.target.checked)}
+              className="h-4 w-4 rounded"
+            />
+            Pending dues only
+          </label>
+        </div>
+      )}
+
+      {/* TAB 1: Student-Wise Consolidated Fee Accounts (DEFAULT) */}
+      {tab === "accounts" && (
+        <Card>
+          {loading ? (
+            <TableSkeleton rows={5} cols={7} />
+          ) : studentGroups.length === 0 ? (
             <EmptyState
-              title="No fee heads configured"
-              description="Add fee heads like Tuition, Admission, Lab, or Exam Fee."
+              title="No student fee accounts found"
+              description="Click Assign Fee or Bulk Assign to start tracking student dues."
             />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
                   <tr>
-                    <th className="px-5 py-3 font-medium">Name</th>
-                    <th className="px-5 py-3 font-medium">Code</th>
-                    <th className="px-5 py-3 font-medium">College</th>
-                    <th className="px-5 py-3 font-medium">Type</th>
+                    <th className="px-4 py-3 font-medium">Student</th>
+                    <th className="px-4 py-3 font-medium">College / Course</th>
+                    <th className="px-4 py-3 font-medium text-center">Fee Heads</th>
+                    <th className="px-4 py-3 font-medium text-right">Total Net</th>
+                    <th className="px-4 py-3 font-medium text-right">Total Paid</th>
+                    <th className="px-4 py-3 font-medium text-right">Pending Balance</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-4 py-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {heads.map((h) => (
-                    <tr key={h.id}>
-                      <td className="px-5 py-3.5 font-medium text-slate-900">{h.name}</td>
-                      <td className="px-5 py-3.5 font-mono text-xs text-slate-600">{h.code}</td>
-                      <td className="px-5 py-3.5">
-                        <Badge variant="info">{h.college.code}</Badge>
+                  {studentGroups.map((g) => {
+                    const isOpen = Boolean(expandedStudents[g.studentId]);
+                    return (
+                      <React.Fragment key={g.studentId}>
+                        <tr className="hover:bg-slate-50/80">
+                          <td className="px-4 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedStudents((prev) => ({
+                                  ...prev,
+                                  [g.studentId]: !prev[g.studentId],
+                                }))
+                              }
+                              className="flex items-center gap-2 text-left cursor-pointer"
+                            >
+                              {isOpen ? (
+                                <ChevronDown className="h-4 w-4 text-blue-700 shrink-0" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+                              )}
+                              <div>
+                                <p className="font-semibold text-slate-900">{g.student.fullName}</p>
+                                <p className="font-mono text-xs text-blue-700">
+                                  {g.student.enrollmentNo}
+                                </p>
+                              </div>
+                            </button>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs">
+                            <Badge variant="info">{g.college.code}</Badge>
+                            <p className="mt-0.5 text-slate-600">{g.student.course.code} · {g.student.session.label}</p>
+                          </td>
+                          <td className="px-4 py-3.5 text-center text-xs font-medium text-slate-700">
+                            {g.assignments.length} {g.assignments.length === 1 ? "head" : "heads"}
+                          </td>
+                          <td className="px-4 py-3.5 text-right tabular-nums font-semibold text-slate-900">
+                            {formatINR(g.totalBilled)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right tabular-nums font-semibold text-emerald-700">
+                            {formatINR(g.totalPaid)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right tabular-nums font-bold text-amber-700">
+                            {formatINR(g.totalPending)}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <Badge
+                              variant={
+                                g.status === "Paid"
+                                  ? "success"
+                                  : g.status === "Partial"
+                                    ? "warning"
+                                    : "danger"
+                              }
+                            >
+                              {g.status}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex gap-1.5">
+                              {(canPay || canManage) && (
+                                <Button
+                                  size="sm"
+                                  disabled={g.totalPending <= 0.01}
+                                  onClick={() =>
+                                    setCollectState({
+                                      studentName: g.student.fullName,
+                                      enrollmentNo: g.student.enrollmentNo,
+                                      assignments: g.assignments,
+                                    })
+                                  }
+                                >
+                                  <CreditCard className="h-3.5 w-3.5" />+ Collect
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setLedgerStudent(g)}
+                              >
+                                <History className="h-3.5 w-3.5" /> View Ledger
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {/* Expanded per-head breakdown */}
+                        {isOpen && (
+                          <tr className="bg-slate-50/70">
+                            <td colSpan={8} className="px-6 py-3">
+                              <div className="space-y-1.5">
+                                {g.assignments.map((a) => {
+                                  const m = getAssignmentMetrics(a);
+                                  return (
+                                    <div
+                                      key={a.id}
+                                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
+                                    >
+                                      <div>
+                                        <p className="font-semibold text-slate-900">{a.title}</p>
+                                        <p className="text-[11px] text-slate-500">
+                                          Net {formatINR(m.totalBilled)} · Paid{" "}
+                                          <span className="text-emerald-700 font-semibold">{formatINR(m.totalPaid)}</span> · Due{" "}
+                                          <span className="text-amber-700 font-semibold">{formatINR(m.remaining)}</span>
+                                          {Number(a.discountAmount) > 0 && ` · Discount ${formatINR(a.discountAmount)}`}
+                                        </p>
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <Badge variant={m.status === "Paid" ? "success" : m.status === "Partial" ? "warning" : "danger"}>
+                                          {m.status}
+                                        </Badge>
+                                        {(canPay || canManage) && m.remaining > 0.01 && (
+                                          <Button
+                                            size="sm"
+                                            onClick={() =>
+                                              setCollectState({
+                                                studentName: g.student.fullName,
+                                                enrollmentNo: g.student.enrollmentNo,
+                                                assignments: g.assignments,
+                                                defaultAssignmentId: a.id,
+                                              })
+                                            }
+                                          >
+                                            + Collect
+                                          </Button>
+                                        )}
+                                        {isSuperAdmin && (
+                                          <>
+                                            <Button size="sm" variant="outline" onClick={() => openEditFee(a)}>
+                                              <Pencil className="h-3 w-3" /> Edit
+                                            </Button>
+                                            {m.totalPaid <= 0.01 && (
+                                              <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="text-red-700 border-red-200 hover:bg-red-50"
+                                                onClick={() => deleteUnpaidFee(a)}
+                                              >
+                                                <Trash2 className="h-3 w-3" />
+                                              </Button>
+                                            )}
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* TAB 2: All Fee Heads Master + Flat Assigned Fee Ledger */}
+      {tab === "heads" && (
+        <div className="space-y-4">
+          <Card className="p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                Fee Heads Master ({heads.length})
+              </h2>
+              {canManage && (
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={seedStandardHeads}>
+                    <Sparkles className="h-3.5 w-3.5" /> Seed Standard Heads
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setHeadForm({ collegeId: collegeFilter || colleges[0]?.id || "", name: "", code: "", isRecurring: true });
+                      setHeadModal(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Fee Head
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {heads.length === 0 ? (
+                <p className="text-xs text-slate-500">Click &ldquo;Seed Standard Heads&rdquo; to instantly add Tuition, Admission, Hostel, Transport, Exam, Library/Lab, Univ Reg &amp; Misc heads.</p>
+              ) : (
+                heads.map((h) => (
+                  <div
+                    key={h.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+                  >
+                    <span className="font-semibold text-slate-800">{h.name}</span>
+                    <span className="font-mono text-[10px] text-slate-500">({h.code} · {h.college.code})</span>
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => deleteFeeHead(h.id, h.name)}
+                        className="text-slate-400 hover:text-red-600 cursor-pointer"
+                        title="Delete fee head"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Student</th>
+                    <th className="px-4 py-3 font-medium">Fee Head / Title</th>
+                    <th className="px-4 py-3 font-medium text-right">Net Fee</th>
+                    <th className="px-4 py-3 font-medium text-right">Paid</th>
+                    <th className="px-4 py-3 font-medium text-right">Pending</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    {isSuperAdmin && <th className="px-4 py-3 font-medium text-right">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {items.map((a) => {
+                    const m = getAssignmentMetrics(a);
+                    return (
+                      <tr key={a.id} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-slate-900">{a.student.fullName}</p>
+                          <p className="font-mono text-[11px] text-blue-700">{a.student.enrollmentNo}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-slate-800">{a.title}</p>
+                          {Number(a.discountAmount) > 0 && (
+                            <p className="text-[11px] text-emerald-700">Discount: {formatINR(a.discountAmount)}</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(m.totalBilled)}</td>
+                        <td className="px-4 py-3 text-right text-emerald-700 font-semibold tabular-nums">{formatINR(m.totalPaid)}</td>
+                        <td className="px-4 py-3 text-right text-amber-700 font-bold tabular-nums">{formatINR(m.remaining)}</td>
+                        <td className="px-4 py-3">
+                          <Badge variant={m.status === "Paid" ? "success" : m.status === "Partial" ? "warning" : "danger"}>{m.status}</Badge>
+                        </td>
+                        {isSuperAdmin && (
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex gap-1">
+                              <Button size="sm" variant="outline" onClick={() => openEditFee(a)}>Edit</Button>
+                              {m.totalPaid <= 0.01 && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-red-700 border-red-200 hover:bg-red-50"
+                                  onClick={() => deleteUnpaidFee(a)}
+                                >
+                                  Delete
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 3: Payment History & Receipts */}
+      {tab === "receipts" && (
+        <Card>
+          {dbLoading ? (
+            <TableSkeleton rows={5} cols={7} />
+          ) : daybook.length === 0 ? (
+            <EmptyState
+              title="No payments recorded yet"
+              description="Collected payments and official receipts will appear here immediately."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Receipt / Date</th>
+                    <th className="px-4 py-3 font-medium">Student</th>
+                    <th className="px-4 py-3 font-medium">Fee Heads</th>
+                    <th className="px-4 py-3 font-medium">Mode / Ref</th>
+                    <th className="px-4 py-3 font-medium text-right">Amount</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-4 py-3 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {daybook.map((p) => (
+                    <tr key={p.id} className="hover:bg-slate-50/60">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <p className="font-mono font-semibold text-blue-800">{p.receipt?.receiptNo ?? "—"}</p>
+                        <p className="text-slate-500">{formatDate(p.paidAt ?? p.createdAt)}</p>
                       </td>
-                      <td className="px-5 py-3.5">
-                        <Badge variant="muted">
-                          {h.isRecurring ? "Recurring" : "One-Time"}
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-slate-900">{p.student.fullName}</p>
+                        <p className="text-slate-500">{p.student.enrollmentNo} · {p.college.code}</p>
+                      </td>
+                      <td className="px-4 py-3 max-w-[200px]">
+                        <p className="truncate text-slate-700">
+                          {p.allocations.map((a) => a.installment.assignment.title).join(", ")}
+                        </p>
+                        {p.receivedByName && (
+                          <p className="text-[10px] text-slate-400">By: {p.receivedByName}</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant="muted">{formatMethodLabel(p.method)}</Badge>
+                        {p.referenceNo && <p className="font-mono text-[10px] text-slate-500 mt-0.5">{p.referenceNo}</p>}
+                      </td>
+                      <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">
+                        {formatINR(p.amount)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          variant={
+                            p.status === "CAPTURED"
+                              ? "success"
+                              : p.status === "VOIDED" || p.status === "REFUNDED"
+                                ? "danger"
+                                : "warning"
+                          }
+                        >
+                          {p.status}
                         </Badge>
+                        {p.voidReason && (
+                          <p className="text-[10px] text-red-600 max-w-[140px] truncate">{p.voidReason}</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex gap-1">
+                          {p.receipt && (
+                            <>
+                              <a
+                                href={`/api/pdf/receipts/${p.receipt.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                              >
+                                <Printer className="h-3 w-3" /> PDF
+                              </a>
+                              <a
+                                href={`/api/pdf/receipts/${p.receipt.id}?copy=both`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Office + Student Copy"
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                2-Copy
+                              </a>
+                            </>
+                          )}
+                          <a
+                            href={buildWhatsAppShareUrl(
+                              p.student.phone,
+                              `AMKA EduLink Receipt ${p.receipt?.receiptNo ?? ""}: Received ${formatINR(p.amount)} from ${p.student.fullName} (${p.method}).`
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-1 text-emerald-700 hover:bg-emerald-100"
+                            title="Share on WhatsApp"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                          </a>
+                          {isSuperAdmin && p.status === "CAPTURED" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-red-700 border-red-200 hover:bg-red-50"
+                              onClick={() => {
+                                setVoidAction("VOID");
+                                setVoidReason("");
+                                setVoidTarget(p);
+                              }}
+                            >
+                              <Ban className="h-3 w-3" /> Void
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )
-        ) : (
-          <>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 border-b border-slate-100 p-4">
-              {role !== "STUDENT" && (
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <Input
-                    placeholder="Search student name, enrollment no..."
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setPage(1);
-                    }}
-                    className="pl-9"
-                  />
+          )}
+        </Card>
+      )}
+
+      {/* TAB 4: Fee Structure Templates + 1-Click Bulk Assign */}
+      {tab === "templates" && (
+        <Card>
+          {templates.length === 0 ? (
+            <EmptyState
+              title="No fee structure templates yet"
+              description="Create course fee templates under Courses & Fees, or click Bulk Assign above to assign a custom fee."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Template Title</th>
+                    <th className="px-4 py-3 font-medium">College / Course</th>
+                    <th className="px-4 py-3 font-medium">Session</th>
+                    <th className="px-4 py-3 font-medium text-right">Total Amount</th>
+                    {isSuperAdmin && <th className="px-4 py-3 font-medium text-right">Action</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {templates.map((t) => (
+                    <tr key={t.id} className="hover:bg-slate-50/60">
+                      <td className="px-4 py-3 font-semibold text-slate-900">{t.title}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant="info">{t.college.code}</Badge> {t.course.name}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">{t.session.label}</td>
+                      <td className="px-4 py-3 text-right font-bold tabular-nums">{formatINR(t.totalAmount)}</td>
+                      {isSuperAdmin && (
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setBulkForm({
+                                feeStructureId: t.id,
+                                collegeId: t.college.id,
+                                courseId: t.course.id,
+                                sessionId: t.session.id,
+                                title: t.title,
+                                grossAmount: String(Number(t.totalAmount)),
+                                discountAmount: "0",
+                                discountReason: "",
+                                dueDate: "",
+                              });
+                              setBulkModal(true);
+                            }}
+                          >
+                            <Layers className="h-3.5 w-3.5" /> Bulk Assign to Students
+                          </Button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* TAB 5: Day Book & Reports */}
+      {tab === "daybook" && (
+        <div className="space-y-4">
+          <Card className="p-4 space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+                <div>
+                  <Label>From Date</Label>
+                  <Input type="date" value={dbFrom} onChange={(e) => setDbFrom(e.target.value)} />
                 </div>
-              )}
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={duesOnly}
-                  onChange={(e) => {
-                    setDuesOnly(e.target.checked);
-                    setPage(1);
-                  }}
-                  className="h-4 w-4 rounded"
-                />
-                Show pending dues only
-              </label>
+                <div>
+                  <Label>To Date</Label>
+                  <Input type="date" value={dbTo} onChange={(e) => setDbTo(e.target.value)} />
+                </div>
+                <div>
+                  <Label>Payment Mode</Label>
+                  <Select value={dbMethod} onChange={(e) => setDbMethod(e.target.value)}>
+                    <option value="">All Modes</option>
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="CHEQUE">Cheque</option>
+                    <option value="CARD">Card</option>
+                    <option value="RAZORPAY">Razorpay</option>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Collector Name</Label>
+                  <Input placeholder="Filter by staff..." value={dbCollector} onChange={(e) => setDbCollector(e.target.value)} />
+                </div>
+              </div>
+              <Button size="sm" onClick={() => loadDayBook(false)}>
+                Apply Filter
+              </Button>
             </div>
 
-            {loading ? (
-              <TableSkeleton rows={4} cols={7} />
-            ) : items.length === 0 ? (
-              <EmptyState
-                title="No fee assignments found"
-                description="Click 'Assign Fee' to assign a flexible fee balance to an enrolled student."
-              />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs">
+              <div>
+                <p className="text-slate-500">Cash Collected</p>
+                <p className="text-base font-bold text-slate-900">{formatINR(daybookTotals.cash)}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">UPI / Bank / Card</p>
+                <p className="text-base font-bold text-blue-800">
+                  {formatINR(daybookTotals.upi + daybookTotals.bank + daybookTotals.card + daybookTotals.online)}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Net Collected</p>
+                <p className="text-base font-bold text-emerald-700">{formatINR(daybookTotals.netCollected)}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Voided / Refunded</p>
+                <p className="text-base font-bold text-red-700">{formatINR(daybookTotals.voidedTotal)}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <a href={daybookExportUrl}>
+                <Button variant="outline" size="sm">
+                  <Download className="h-3.5 w-3.5" /> Export Day Book (Cashbook .xlsx)
+                </Button>
+              </a>
+              <a href={`/api/exports/dues${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`}>
+                <Button variant="outline" size="sm">
+                  <Download className="h-3.5 w-3.5" /> Export Pending Dues / Defaulters (.xlsx)
+                </Button>
+              </a>
+              <a href={`/api/exports/fees-summary${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`}>
+                <Button variant="outline" size="sm">
+                  <Download className="h-3.5 w-3.5" /> Export College &amp; Course Summary (.xlsx)
+                </Button>
+              </a>
+            </div>
+          </Card>
+
+          <Card>
+            {dbLoading ? (
+              <TableSkeleton rows={4} cols={6} />
+            ) : daybook.length === 0 ? (
+              <EmptyState title="No collections in this date range" description="Adjust From/To dates or payment mode filter." />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
                     <tr>
-                      <th className="px-5 py-3 font-medium">Student</th>
-                      <th className="px-5 py-3 font-medium">Fee Title</th>
-                      <th className="px-5 py-3 font-medium text-right">Net Fee</th>
-                      <th className="px-5 py-3 font-medium text-right">Total Paid</th>
-                      <th className="px-5 py-3 font-medium text-right">Pending Balance</th>
-                      <th className="px-5 py-3 font-medium text-center">Payments</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium text-right">Actions</th>
+                      <th className="px-4 py-3 font-medium">Receipt</th>
+                      <th className="px-4 py-3 font-medium">Student</th>
+                      <th className="px-4 py-3 font-medium">Mode / Ref</th>
+                      <th className="px-4 py-3 font-medium">Collector</th>
+                      <th className="px-4 py-3 font-medium text-right">Amount</th>
+                      <th className="px-4 py-3 font-medium">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {items.map((a) => {
-                      const m = getAssignmentMetrics(a);
-                      return (
-                        <tr key={a.id} className="hover:bg-slate-50/60">
-                          <td className="px-5 py-3.5">
-                            <p className="font-semibold text-slate-900">
-                              {a.student.fullName}
-                            </p>
-                            <p className="font-mono text-xs text-blue-700">
-                              {a.student.enrollmentNo}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              {a.college.code} · {a.student.course.code}
-                            </p>
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <p className="font-medium text-slate-900">{a.title}</p>
-                            <p className="text-[11px] text-slate-500">
-                              {m.isFlexible
-                                ? "Flexible Partial Payments"
-                                : `${a.installments.length} Fixed Installments`}
-                            </p>
-                            {Number(a.discountAmount) > 0 && (
-                              <p className="text-[11px] text-emerald-700">
-                                Discount: {formatINR(a.discountAmount)}
-                              </p>
-                            )}
-                            {m.totalFine > 0 && (
-                              <p className="text-[11px] text-red-600">
-                                Late Fine: {formatINR(m.totalFine)}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-5 py-3.5 text-right tabular-nums font-semibold text-slate-900">
-                            {formatINR(m.totalBilled)}
-                          </td>
-                          <td className="px-5 py-3.5 text-right tabular-nums font-semibold text-emerald-700">
-                            {formatINR(m.totalPaid)}
-                          </td>
-                          <td className="px-5 py-3.5 text-right tabular-nums font-bold text-amber-700">
-                            {formatINR(m.remaining)}
-                          </td>
-                          <td className="px-5 py-3.5 text-center text-xs font-medium text-slate-600">
-                            {m.paymentsCount} {m.paymentsCount === 1 ? "payment" : "payments"}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <Badge
-                              variant={
-                                m.status === "Paid"
-                                  ? "success"
-                                  : m.status === "Partial"
-                                    ? "warning"
-                                    : "danger"
-                              }
-                            >
-                              {m.status}
-                            </Badge>
-                          </td>
-                          <td className="px-5 py-3.5 text-right">
-                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                              {(canPay || canManage) && (
-                                <Button
-                                  size="sm"
-                                  disabled={m.remaining <= 0.01}
-                                  onClick={() => openCollectModal(a)}
-                                >
-                                  <CreditCard className="h-3.5 w-3.5" />+ Collect Payment
-                                </Button>
-                              )}
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setLedgerTarget(a)}
-                              >
-                                <History className="h-3.5 w-3.5" />
-                                View Ledger / Receipts
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {daybook.map((p) => (
+                      <tr key={p.id}>
+                        <td className="px-4 py-2.5 font-mono">{p.receipt?.receiptNo ?? "—"}</td>
+                        <td className="px-4 py-2.5 font-medium">{p.student.fullName} ({p.student.enrollmentNo})</td>
+                        <td className="px-4 py-2.5">{formatMethodLabel(p.method)}{p.referenceNo ? ` · ${p.referenceNo}` : ""}</td>
+                        <td className="px-4 py-2.5 text-slate-500">{p.receivedByName ?? "Accounts Desk"}</td>
+                        <td className="px-4 py-2.5 text-right font-bold">{formatINR(p.amount)}</td>
+                        <td className="px-4 py-2.5">
+                          <Badge variant={p.status === "CAPTURED" ? "success" : "danger"}>{p.status}</Badge>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
             )}
-            <PaginationBar
-              page={page}
-              totalPages={totalPages}
-              total={total}
-              onPageChange={setPage}
-            />
-          </>
-        )}
-      </Card>
+          </Card>
+        </div>
+      )}
 
-      {/* Assign Fee to Student Modal (Flexible Partial Payment DEFAULT) */}
+      {/* Multi-Head Collect Payment Modal */}
+      {collectState && (
+        <CollectPaymentModal
+          open={Boolean(collectState)}
+          onClose={() => setCollectState(null)}
+          studentName={collectState.studentName}
+          enrollmentNo={collectState.enrollmentNo}
+          assignments={collectState.assignments}
+          defaultAssignmentId={collectState.defaultAssignmentId}
+          collectorName={collectorName}
+          canOfflinePay={canManage && role !== "STUDENT"}
+          onSuccess={refreshAll}
+        />
+      )}
+
+      {/* Full Student Ledger Drawer/Modal */}
       <Modal
-        open={assignModal}
-        onClose={() => setAssignModal(false)}
-        title="Assign Fee to Student"
-        description="Use Flexible Partial Payments to allow unlimited random part payments until fully paid."
-        size="lg"
-      >
-        <form onSubmit={submitAssign} className="space-y-4">
-          <div>
-            <Label>Student *</Label>
-            <Select
-              value={assignForm.studentId}
-              onChange={(e) => setAssignForm({ ...assignForm, studentId: e.target.value })}
-              required
-            >
-              <option value="">Select enrolled student...</option>
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.fullName} ({s.enrollmentNo})
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div>
-            <Label>Fee Title *</Label>
-            <Input
-              value={assignForm.title}
-              onChange={(e) => setAssignForm({ ...assignForm, title: e.target.value })}
-              placeholder="e.g. Annual Tuition Fee 2025-26"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <Label>Gross Amount (INR) *</Label>
-              <Input
-                type="number"
-                min={1}
-                step="0.01"
-                placeholder="e.g. 85000"
-                value={assignForm.grossAmount}
-                onChange={(e) => setAssignForm({ ...assignForm, grossAmount: e.target.value })}
-                required
-              />
-            </div>
-            <div>
-              <Label>Discount (INR)</Label>
-              <Input
-                type="number"
-                min={0}
-                step="0.01"
-                value={assignForm.discountAmount}
-                onChange={(e) =>
-                  setAssignForm({ ...assignForm, discountAmount: e.target.value })
-                }
-              />
-            </div>
-            <div>
-              <Label>Net Payable (INR)</Label>
-              <Input
-                value={formatINR(netPayablePreview)}
-                readOnly
-                disabled
-                className="bg-emerald-50 border-emerald-200 font-bold text-emerald-900 cursor-not-allowed"
-              />
-            </div>
-          </div>
-
-          {/* Payment Type Radio / Toggle */}
-          <div className="space-y-2">
-            <Label>Payment Type</Label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label
-                className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition-colors ${
-                  assignForm.paymentType === "FLEXIBLE"
-                    ? "border-blue-600 bg-blue-50/70"
-                    : "border-slate-200 bg-white hover:bg-slate-50"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="paymentType"
-                  checked={assignForm.paymentType === "FLEXIBLE"}
-                  onChange={() => setAssignForm({ ...assignForm, paymentType: "FLEXIBLE" })}
-                  className="mt-1"
-                />
-                <div>
-                  <p className="text-xs font-bold text-slate-900">
-                    Flexible Partial Payments (Recommended)
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    Accept any random partial amount (3, 4, 5+ payments) until ₹0 balance.
-                  </p>
-                </div>
-              </label>
-
-              <label
-                className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition-colors ${
-                  assignForm.paymentType === "FIXED"
-                    ? "border-blue-600 bg-blue-50/70"
-                    : "border-slate-200 bg-white hover:bg-slate-50"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="paymentType"
-                  checked={assignForm.paymentType === "FIXED"}
-                  onChange={() => setAssignForm({ ...assignForm, paymentType: "FIXED" })}
-                  className="mt-1"
-                />
-                <div>
-                  <p className="text-xs font-bold text-slate-900">
-                    Fixed Installments (Optional)
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    Split into equal scheduled installments spaced every 3 months.
-                  </p>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {assignForm.paymentType === "FIXED" && (
-              <div>
-                <Label>Installments Count *</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={24}
-                  value={assignForm.installmentsCount}
-                  onChange={(e) =>
-                    setAssignForm({ ...assignForm, installmentsCount: e.target.value })
-                  }
-                  required
-                />
-              </div>
-            )}
-            <div className={assignForm.paymentType === "FLEXIBLE" ? "sm:col-span-2" : ""}>
-              <Label>
-                {assignForm.paymentType === "FLEXIBLE"
-                  ? "Overall Final Due Date (Optional)"
-                  : "First Due Date *"}
-              </Label>
-              <Input
-                type="date"
-                value={assignForm.firstDueDate}
-                onChange={(e) =>
-                  setAssignForm({ ...assignForm, firstDueDate: e.target.value })
-                }
-                required={assignForm.paymentType === "FIXED"}
-              />
-            </div>
-          </div>
-
-          <div>
-            <Label>Discount Reason (Optional)</Label>
-            <Input
-              value={assignForm.discountReason}
-              onChange={(e) =>
-                setAssignForm({ ...assignForm, discountReason: e.target.value })
-              }
-              placeholder="Merit scholarship / sibling discount"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setAssignModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting
-                ? "Assigning..."
-                : assignForm.paymentType === "FLEXIBLE"
-                  ? "Assign Fee"
-                  : "Assign & Split"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Fee Head Modal */}
-      <Modal open={headModal} onClose={() => setHeadModal(false)} title="Add Fee Head">
-        <form onSubmit={submitHead} className="space-y-4">
-          <div>
-            <Label>Fee Head Name *</Label>
-            <Input
-              value={headForm.name}
-              onChange={(e) => setHeadForm({ ...headForm, name: e.target.value })}
-              placeholder="Hostel Fee"
-              required
-            />
-          </div>
-          <div>
-            <Label>Code *</Label>
-            <Input
-              value={headForm.code}
-              onChange={(e) =>
-                setHeadForm({ ...headForm, code: e.target.value.toUpperCase() })
-              }
-              placeholder="HOSTEL"
-              required
-            />
-          </div>
-          <label className="flex items-center gap-2 text-xs text-slate-600">
-            <input
-              type="checkbox"
-              checked={headForm.isRecurring}
-              onChange={(e) =>
-                setHeadForm({ ...headForm, isRecurring: e.target.checked })
-              }
-              className="h-4 w-4 rounded"
-            />
-            Recurring fee head
-          </label>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setHeadModal(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving..." : "Save Fee Head"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* + Collect Partial Payment Modal */}
-      <Modal
-        open={Boolean(collectTarget)}
-        onClose={() => setCollectTarget(null)}
-        title={`Collect Payment — ${collectTarget?.assignment.student.fullName ?? ""}`}
+        open={Boolean(ledgerStudent)}
+        onClose={() => setLedgerStudent(null)}
+        title={ledgerStudent ? `Full Fee Ledger — ${ledgerStudent.student.fullName}` : "Fee Ledger"}
         description={
-          collectTarget
-            ? `${collectTarget.assignment.title} (${collectTarget.assignment.student.enrollmentNo})`
-            : ""
-        }
-        size="lg"
-      >
-        {collectTarget && collectMetrics && (
-          <form onSubmit={handlePaymentSubmit} className="space-y-4">
-            {/* Live Summary Bar */}
-            <div className="grid grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  Net Fee
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums">
-                  {formatINR(collectMetrics.net)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
-                  Paid Till Now
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-emerald-700 tabular-nums">
-                  {formatINR(collectMetrics.paid)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
-                  Remaining Balance
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-amber-700 tabular-nums">
-                  {formatINR(collectMetrics.remaining)}
-                </p>
-              </div>
-            </div>
-
-            {payError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
-                {payError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>Amount Received Now (INR) *</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min={0.01}
-                  max={collectMetrics.remaining}
-                  placeholder={`Any amount up to ${collectMetrics.remaining.toFixed(2)}`}
-                  value={payAmount}
-                  onChange={(e) => {
-                    setPayAmount(e.target.value);
-                    setPayError(null);
-                  }}
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setPayAmount(String(collectMetrics.remaining))}
-                  className="mt-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
-                >
-                  Fill full remaining balance ({formatINR(collectMetrics.remaining)})
-                </button>
-              </div>
-
-              <div>
-                <Label>Payment Date *</Label>
-                <Input
-                  type="date"
-                  value={payDate}
-                  onChange={(e) => setPayDate(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div>
-                <Label>Payment Mode *</Label>
-                <Select
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value as PaymentModeOption)}
-                >
-                  {canManage && (
-                    <>
-                      <option value="CASH">Cash</option>
-                      <option value="UPI">UPI</option>
-                      <option value="BANK_TRANSFER">Bank Transfer</option>
-                      <option value="CHEQUE">Cheque</option>
-                      <option value="CARD">Card</option>
-                    </>
-                  )}
-                  <option value="RAZORPAY">Razorpay Online (Test Mode / Live)</option>
-                </Select>
-              </div>
-
-              <div>
-                <Label>Transaction / Reference No. (Optional)</Label>
-                <Input
-                  value={payRef}
-                  onChange={(e) => setPayRef(e.target.value)}
-                  placeholder="UTR / Cheque / Card ref"
-                />
-              </div>
-            </div>
-
-            <div>
-              <Label>Remarks / Note (Optional)</Label>
-              <Input
-                value={payNotes}
-                onChange={(e) => setPayNotes(e.target.value)}
-                placeholder="e.g. 2nd part payment received at office counter"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setCollectTarget(null)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={submitting}>
-                {submitting
-                  ? "Saving..."
-                  : "Save Payment & Generate Receipt"}
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-
-      {/* View Ledger / Receipts Modal */}
-      <Modal
-        open={Boolean(ledgerTarget)}
-        onClose={() => setLedgerTarget(null)}
-        title={`Payment Ledger & Receipts — ${ledgerTarget?.student.fullName ?? ""}`}
-        description={
-          ledgerTarget
-            ? `${ledgerTarget.title} · ${ledgerTarget.student.enrollmentNo}`
+          ledgerStudent
+            ? `${ledgerStudent.student.enrollmentNo} · ${ledgerStudent.college.code} · ${ledgerStudent.student.course.code}`
             : ""
         }
         size="xl"
       >
-        {ledgerTarget && ledgerMetrics && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center">
-              <div>
-                <p className="text-[10px] font-semibold uppercase text-slate-500">Net Fee</p>
-                <p className="text-sm font-bold text-slate-900 tabular-nums">
-                  {formatINR(ledgerMetrics.totalBilled)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase text-emerald-700">Total Paid</p>
-                <p className="text-sm font-bold text-emerald-700 tabular-nums">
-                  {formatINR(ledgerMetrics.totalPaid)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase text-amber-700">Balance</p>
-                <p className="text-sm font-bold text-amber-700 tabular-nums">
-                  {formatINR(ledgerMetrics.remaining)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase text-slate-500">Status</p>
-                <div className="mt-0.5">
-                  <Badge
-                    variant={
-                      ledgerMetrics.status === "Paid"
-                        ? "success"
-                        : ledgerMetrics.status === "Partial"
-                          ? "warning"
-                          : "danger"
-                    }
-                  >
-                    {ledgerMetrics.status} ({ledgerMetrics.paymentsCount})
-                  </Badge>
+        {ledgerStudent && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs">
+              <div className="flex gap-6">
+                <div>
+                  <p className="text-slate-500">Total Net</p>
+                  <p className="text-base font-bold">{formatINR(ledgerStudent.totalBilled)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Total Paid</p>
+                  <p className="text-base font-bold text-emerald-700">{formatINR(ledgerStudent.totalPaid)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Pending</p>
+                  <p className="text-base font-bold text-amber-700">{formatINR(ledgerStudent.totalPending)}</p>
                 </div>
               </div>
+              <a
+                href={`/api/pdf/student-statement/${ledgerStudent.studentId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-900 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+              >
+                <FileText className="h-3.5 w-3.5" /> Download Student Fee Statement PDF
+              </a>
             </div>
 
-            {/* Chronological Partial Payment History */}
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                Partial Payment History ({ledgerMetrics.history.length})
-              </h3>
-              {ledgerMetrics.history.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
-                  No payments recorded yet for this student fee.
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th className="px-3.5 py-2.5 font-semibold">#</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Date</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Mode / Ref</th>
-                        <th className="px-3.5 py-2.5 font-semibold text-right">Amount Paid</th>
-                        <th className="px-3.5 py-2.5 font-semibold text-right">Balance After</th>
-                        <th className="px-3.5 py-2.5 font-semibold text-right">Receipt</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {ledgerMetrics.history.map((p) => (
-                        <tr key={p.paymentId} className="hover:bg-slate-50/60">
-                          <td className="px-3.5 py-2.5 font-semibold text-slate-700">
-                            Payment #{p.seq}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-slate-600 whitespace-nowrap">
-                            {formatDate(p.paidAt)}
-                          </td>
-                          <td className="px-3.5 py-2.5">
-                            <p className="font-medium text-slate-800">
-                              {formatMethodLabel(p.method)}
-                              {p.referenceNo ? ` · ${p.referenceNo}` : ""}
-                            </p>
-                            {p.notes && (
-                              <p className="text-[11px] text-slate-500">{p.notes}</p>
+            {ledgerStudent.assignments.map((a) => {
+              const m = getAssignmentMetrics(a);
+              return (
+                <div key={a.id} className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-2.5 text-xs">
+                    <div>
+                      <span className="font-bold text-slate-900">{a.title}</span>
+                      <span className="ml-2 text-slate-500">
+                        Net {formatINR(m.totalBilled)} · Paid {formatINR(m.totalPaid)} · Due {formatINR(m.remaining)}
+                      </span>
+                    </div>
+                    <Badge variant={m.status === "Paid" ? "success" : m.status === "Partial" ? "warning" : "danger"}>
+                      {m.status}
+                    </Badge>
+                  </div>
+                  {m.history.length === 0 ? (
+                    <p className="px-4 py-3 text-xs text-slate-400">No payments recorded yet for this fee head.</p>
+                  ) : (
+                    <div className="divide-y divide-slate-100 text-xs">
+                      {m.history.map((h) => (
+                        <div key={h.paymentId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                          <div>
+                            <span className="font-mono font-semibold text-blue-800">{h.receiptNo ?? `#${h.seq}`}</span>{" "}
+                            · {formatDate(h.paidAt)} · {formatMethodLabel(h.method)}
+                            {h.referenceNo ? ` (${h.referenceNo})` : ""}
+                            {h.status !== "CAPTURED" && (
+                              <Badge variant="danger" className="ml-2">{h.status}</Badge>
                             )}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                            {formatINR(p.amount)}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                            {formatINR(p.runningBalance)}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                            {p.receiptId ? (
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-bold text-emerald-700">{formatINR(h.amount)}</span>
+                            <span className="text-slate-400">Bal: {formatINR(h.runningBalance)}</span>
+                            {h.receiptId && (
                               <a
-                                href={`/api/pdf/receipts/${p.receiptId}`}
+                                href={`/api/pdf/receipts/${h.receiptId}`}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
+                                className="text-blue-700 font-semibold hover:underline"
                               >
-                                <Button variant="outline" size="sm">
-                                  <ReceiptText className="h-3.5 w-3.5" />
-                                  Download Receipt PDF
-                                </Button>
+                                PDF
                               </a>
-                            ) : (
-                              "—"
                             )}
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-
-            {/* Installment / Fine controls (preserved for backward compatibility) */}
-            {ledgerTarget.installments.length > 0 && (
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                  {ledgerMetrics.isFlexible ? "Open Balance Controls" : "Installment Schedule"}
-                </h3>
-                <div className="space-y-2">
-                  {ledgerTarget.installments.map((inst) => {
-                    const instDue = Number(inst.amountDue) + Number(inst.lateFine);
-                    const instBal = Math.max(0, instDue - Number(inst.amountPaid));
-                    return (
-                      <div
-                        key={inst.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs"
-                      >
-                        <div>
-                          <span className="font-semibold text-slate-800">{inst.label}</span>
-                          <span className="ml-2 text-slate-500">
-                            Due: {formatDate(inst.dueDate)}
-                          </span>
-                          <span className="ml-2 tabular-nums">
-                            Paid {formatINR(inst.amountPaid)} / {formatINR(instDue)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {canManage && instBal > 0.01 && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => applyFine(inst)}
-                            >
-                              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                              Fine
-                            </Button>
-                          )}
-                          {(canPay || canManage) && instBal > 0.01 && (
-                            <Button
-                              size="sm"
-                              onClick={() => openCollectModal(ledgerTarget, inst)}
-                            >
-                              <CreditCard className="h-3.5 w-3.5" />+ Pay
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
-              {(canPay || canManage) && ledgerMetrics.remaining > 0.01 && (
-                <Button onClick={() => openCollectModal(ledgerTarget)}>
-                  <CreditCard className="h-3.5 w-3.5" />+ Collect Payment
-                </Button>
-              )}
-              <Button variant="outline" onClick={() => setLedgerTarget(null)}>
-                Close
-              </Button>
-            </div>
+              );
+            })}
           </div>
         )}
+      </Modal>
+
+      {/* Assign Fee Modal */}
+      <Modal open={assignModal} onClose={() => !submitting && setAssignModal(false)} title="Assign Fee to Student">
+        <form onSubmit={submitAssign} className="space-y-4">
+          <div>
+            <Label>Student *</Label>
+            <Select value={assignForm.studentId} onChange={(e) => setAssignForm({ ...assignForm, studentId: e.target.value })} required>
+              {students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.enrollmentNo})</option>)}
+            </Select>
+          </div>
+          <div>
+            <Label>Fee Title *</Label>
+            <Input value={assignForm.title} onChange={(e) => setAssignForm({ ...assignForm, title: e.target.value })} required />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Gross Amount (INR) *</Label>
+              <Input type="number" min={1} value={assignForm.grossAmount} onChange={(e) => setAssignForm({ ...assignForm, grossAmount: e.target.value })} required />
+            </div>
+            <div>
+              <Label>Discount (INR)</Label>
+              <Input type="number" min={0} value={assignForm.discountAmount} onChange={(e) => setAssignForm({ ...assignForm, discountAmount: e.target.value })} />
+            </div>
+          </div>
+          <div className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900">
+            Net Payable: {formatINR(Math.max(0, (Number(assignForm.grossAmount) || 0) - (Number(assignForm.discountAmount) || 0)))}
+          </div>
+          <div>
+            <Label>Payment Type</Label>
+            <Select value={assignForm.paymentType} onChange={(e) => setAssignForm({ ...assignForm, paymentType: e.target.value as "FLEXIBLE" | "FIXED" })}>
+              <option value="FLEXIBLE">Flexible Partial Payments (Recommended)</option>
+              <option value="FIXED">Fixed Equal Installments</option>
+            </Select>
+          </div>
+          {assignForm.paymentType === "FIXED" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Installments</Label>
+                <Input type="number" min={2} max={24} value={assignForm.installmentsCount} onChange={(e) => setAssignForm({ ...assignForm, installmentsCount: e.target.value })} />
+              </div>
+              <div>
+                <Label>First Due Date *</Label>
+                <Input type="date" value={assignForm.firstDueDate} onChange={(e) => setAssignForm({ ...assignForm, firstDueDate: e.target.value })} required />
+              </div>
+            </div>
+          )}
+          <div>
+            <Label>Discount Reason (optional)</Label>
+            <Input value={assignForm.discountReason} onChange={(e) => setAssignForm({ ...assignForm, discountReason: e.target.value })} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setAssignModal(false)}>Cancel</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? "Assigning..." : "Assign Fee"}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Super Admin Edit Fee Modal */}
+      <Modal open={Boolean(editFeeTarget)} onClose={() => !submitting && setEditFeeTarget(null)} title="Edit Assigned Fee">
+        <form onSubmit={submitEditFee} className="space-y-4">
+          {editFeeError && (
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{editFeeError}</span>
+            </div>
+          )}
+          <div>
+            <Label>Fee Title *</Label>
+            <Input value={editFeeForm.title} onChange={(e) => setEditFeeForm({ ...editFeeForm, title: e.target.value })} required />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Gross Amount (INR) *</Label>
+              <Input type="number" min={1} value={editFeeForm.grossAmount} onChange={(e) => setEditFeeForm({ ...editFeeForm, grossAmount: e.target.value })} required />
+            </div>
+            <div>
+              <Label>Discount (INR)</Label>
+              <Input type="number" min={0} value={editFeeForm.discountAmount} onChange={(e) => setEditFeeForm({ ...editFeeForm, discountAmount: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <Label>Discount Reason</Label>
+            <Input value={editFeeForm.discountReason} onChange={(e) => setEditFeeForm({ ...editFeeForm, discountReason: e.target.value })} />
+          </div>
+          <div>
+            <Label>Due Date</Label>
+            <Input type="date" value={editFeeForm.dueDate} onChange={(e) => setEditFeeForm({ ...editFeeForm, dueDate: e.target.value })} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setEditFeeTarget(null)}>Cancel</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? "Updating..." : "Save Changes"}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Bulk Assign Modal */}
+      <Modal open={bulkModal} onClose={() => !submitting && setBulkModal(false)} title="Bulk Assign Fee Template" description="Assigns to all matching active students and automatically skips students who already have this fee.">
+        <form onSubmit={submitBulkAssign} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {isSuperAdmin && (
+              <div>
+                <Label>College</Label>
+                <Select value={bulkForm.collegeId} onChange={(e) => setBulkForm({ ...bulkForm, collegeId: e.target.value, courseId: "", sessionId: "" })}>
+                  <option value="">All Colleges</option>
+                  {colleges.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+                </Select>
+              </div>
+            )}
+            <div>
+              <Label>Course</Label>
+              <Select value={bulkForm.courseId} onChange={(e) => setBulkForm({ ...bulkForm, courseId: e.target.value })}>
+                <option value="">All Courses</option>
+                {courses.filter((c) => !bulkForm.collegeId || c.collegeId === bulkForm.collegeId).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Session</Label>
+              <Select value={bulkForm.sessionId} onChange={(e) => setBulkForm({ ...bulkForm, sessionId: e.target.value })}>
+                <option value="">All Sessions</option>
+                {sessions.filter((s) => !bulkForm.collegeId || s.collegeId === bulkForm.collegeId).map((s) => (
+                  <option key={s.id} value={s.id}>{s.label}</option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Due Date (optional)</Label>
+              <Input type="date" value={bulkForm.dueDate} onChange={(e) => setBulkForm({ ...bulkForm, dueDate: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <Label>Fee Title *</Label>
+            <Input value={bulkForm.title} onChange={(e) => setBulkForm({ ...bulkForm, title: e.target.value })} placeholder="e.g. B.Sc Nursing 1st Year Tuition" required />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Gross Amount (INR) *</Label>
+              <Input type="number" min={1} value={bulkForm.grossAmount} onChange={(e) => setBulkForm({ ...bulkForm, grossAmount: e.target.value })} required />
+            </div>
+            <div>
+              <Label>Discount (INR)</Label>
+              <Input type="number" min={0} value={bulkForm.discountAmount} onChange={(e) => setBulkForm({ ...bulkForm, discountAmount: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setBulkModal(false)}>Cancel</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? "Assigning..." : "Bulk Assign Fee"}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Void / Refund Payment Modal */}
+      <Modal open={Boolean(voidTarget)} onClose={() => !submitting && setVoidTarget(null)} title="Void / Refund Payment" description="Reverses this payment, restores student pending balance, and posts a reversing entry in Accounts & Ledgers.">
+        <form onSubmit={submitVoid} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Receipt <strong>{voidTarget?.receipt?.receiptNo}</strong> — <strong>{voidTarget ? formatINR(voidTarget.amount) : ""}</strong> ({voidTarget?.student.fullName})
+          </p>
+          <div>
+            <Label>Action *</Label>
+            <Select value={voidAction} onChange={(e) => setVoidAction(e.target.value as "VOID" | "REFUND")}>
+              <option value="VOID">Void Mistaken Entry</option>
+              <option value="REFUND">Record Student Refund</option>
+            </Select>
+          </div>
+          <div>
+            <Label>Mandatory Reason *</Label>
+            <Input value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="e.g. Entered wrong amount / duplicate cash entry" required minLength={3} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setVoidTarget(null)}>Cancel</Button>
+            <Button type="submit" disabled={submitting} className="bg-red-600 hover:bg-red-700 text-white">
+              {submitting ? "Reversing..." : `Confirm ${voidAction}`}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Fee Head Modal */}
+      <Modal open={headModal} onClose={() => !submitting && setHeadModal(false)} title="Add Fee Head">
+        <form onSubmit={submitHead} className="space-y-4">
+          {isSuperAdmin && (
+            <div>
+              <Label>College *</Label>
+              <Select value={headForm.collegeId} onChange={(e) => setHeadForm({ ...headForm, collegeId: e.target.value })} required>
+                <option value="">Select college...</option>
+                {colleges.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+              </Select>
+            </div>
+          )}
+          <div>
+            <Label>Name *</Label>
+            <Input value={headForm.name} onChange={(e) => setHeadForm({ ...headForm, name: e.target.value })} placeholder="e.g. Lab Fee" required />
+          </div>
+          <div>
+            <Label>Code *</Label>
+            <Input value={headForm.code} onChange={(e) => setHeadForm({ ...headForm, code: e.target.value.toUpperCase() })} placeholder="e.g. LAB_FEE" required />
+          </div>
+          <label className="flex items-center gap-2 text-xs cursor-pointer">
+            <input type="checkbox" checked={headForm.isRecurring} onChange={(e) => setHeadForm({ ...headForm, isRecurring: e.target.checked })} className="h-4 w-4 rounded" />
+            <span>Recurring yearly/semester fee head</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setHeadModal(false)}>Cancel</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? "Saving..." : "Save Fee Head"}</Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

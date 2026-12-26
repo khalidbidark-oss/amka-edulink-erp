@@ -2,18 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
-import { handleApiError, parsePagination } from "@/lib/api-response";
+import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess, buildCollegeWhere } from "@/lib/tenant";
-import { assignFeeSchema, splitInstallments } from "@/lib/validators/phase3";
+import { assignFeeSchema, parseFlexibleDate, splitInstallments } from "@/lib/validators/phase3";
 import { InstallmentStatus } from "@prisma/client";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("fees:read");
     const { searchParams } = req.nextUrl;
-    const { page, limit, skip, search } = parsePagination(searchParams);
-    const requestedCollegeId = searchParams.get("collegeId");
+    const requestedCollegeId = searchParams.get("collegeId")?.trim() || null;
     const duesOnly = searchParams.get("duesOnly") === "true";
+    const search = (searchParams.get("search") ?? "").trim();
 
     const collegeWhere = buildCollegeWhere(ctx, requestedCollegeId);
     const where = {
@@ -45,12 +47,16 @@ export async function GET(req: NextRequest) {
         : {}),
     };
 
-    const [data, total, allInstallments] = await Promise.all([
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+    const todayEnd = new Date();
+    todayEnd.setUTCHours(23, 59, 59, 999);
+
+    const [data, allInstallments, todayPayments] = await Promise.all([
       db.studentFeeAssignment.findMany({
         where,
-        skip,
-        take: limit,
-        orderBy: { createdAt: "desc" },
+        take: 500,
+        orderBy: [{ student: { fullName: "asc" } }, { createdAt: "desc" }],
         include: {
           college: { select: { id: true, code: true, name: true } },
           student: {
@@ -59,8 +65,11 @@ export async function GET(req: NextRequest) {
               enrollmentNo: true,
               fullName: true,
               email: true,
-              course: { select: { code: true, name: true } },
-              session: { select: { label: true } },
+              phone: true,
+              guardianName: true,
+              collegeId: true,
+              course: { select: { id: true, code: true, name: true } },
+              session: { select: { id: true, label: true } },
             },
           },
           installments: {
@@ -78,6 +87,9 @@ export async function GET(req: NextRequest) {
                       referenceNo: true,
                       notes: true,
                       isTestMode: true,
+                      receivedByName: true,
+                      voidedAt: true,
+                      voidReason: true,
                       paidAt: true,
                       createdAt: true,
                       receipt: { select: { id: true, receiptNo: true, issuedAt: true } },
@@ -89,7 +101,6 @@ export async function GET(req: NextRequest) {
           },
         },
       }),
-      db.studentFeeAssignment.count({ where }),
       db.feeInstallment.findMany({
         where: {
           ...collegeWhere,
@@ -97,7 +108,16 @@ export async function GET(req: NextRequest) {
             ? { assignment: { studentId: ctx.studentProfileId ?? "__none__" } }
             : {}),
         },
-        select: { amountDue: true, lateFine: true, amountPaid: true, status: true },
+        select: { amountDue: true, lateFine: true, amountPaid: true },
+      }),
+      db.payment.findMany({
+        where: {
+          ...collegeWhere,
+          status: "CAPTURED",
+          paidAt: { gte: todayStart, lte: todayEnd },
+          ...(ctx.role === "STUDENT" ? { studentId: ctx.studentProfileId ?? "__none__" } : {}),
+        },
+        select: { amount: true, method: true },
       }),
     ]);
 
@@ -110,14 +130,31 @@ export async function GET(req: NextRequest) {
         acc.totalPending += Math.max(0, due - paid);
         return acc;
       },
-      { totalBilled: 0, totalCollected: 0, totalPending: 0 }
+      {
+        totalBilled: 0,
+        totalCollected: 0,
+        totalPending: 0,
+        todayTotal: 0,
+        todayCash: 0,
+        todayDigital: 0,
+      }
     );
 
-    return NextResponse.json({
-      data,
-      summary,
-      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-    });
+    for (const tp of todayPayments) {
+      const amt = Number(tp.amount);
+      summary.todayTotal += amt;
+      if (tp.method === "CASH") summary.todayCash += amt;
+      else summary.todayDigital += amt;
+    }
+
+    return NextResponse.json(
+      {
+        data,
+        summary,
+        pagination: { page: 1, limit: 500, total: data.length, totalPages: 1 },
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }
@@ -146,17 +183,13 @@ export async function POST(req: NextRequest) {
     const isFlexible = parsed.paymentType !== "FIXED";
 
     if (isFlexible) {
-      // Optional overall final due date (defaults to 1 year from today for sorting/schema compatibility)
-      let dueDate = new Date();
-      if (parsed.firstDueDate) {
-        const candidate = new Date(parsed.firstDueDate);
-        if (Number.isNaN(candidate.getTime())) {
-          return NextResponse.json({ error: "Invalid due date." }, { status: 400 });
-        }
-        dueDate = candidate;
-      } else {
-        dueDate.setFullYear(dueDate.getFullYear() + 1);
-      }
+      const dueDate = parsed.firstDueDate
+        ? parseFlexibleDate(parsed.firstDueDate)
+        : (() => {
+            const d = new Date();
+            d.setFullYear(d.getFullYear() + 1);
+            return d;
+          })();
 
       const created = await db.studentFeeAssignment.create({
         data: {
@@ -191,32 +224,20 @@ export async function POST(req: NextRequest) {
         action: "ASSIGN_STUDENT_FEE_FLEXIBLE",
         entityType: "StudentFeeAssignment",
         entityId: created.id,
-        newValue: {
-          studentId: student.id,
-          enrollmentNo: student.enrollmentNo,
-          grossAmount: parsed.grossAmount,
-          discountAmount: parsed.discountAmount,
-          discountReason: parsed.discountReason,
-          netAmount,
-          paymentType: "FLEXIBLE",
-        },
+        newValue: { studentId: student.id, title: parsed.title, netAmount, paymentType: "FLEXIBLE" },
         ipAddress: await getRequestIp(),
       });
 
       return NextResponse.json({ data: created }, { status: 201 });
     }
 
-    // Backward-compatible Fixed Installments split
     if (!parsed.firstDueDate) {
       return NextResponse.json(
         { error: "First due date is required for fixed installments." },
         { status: 400 }
       );
     }
-    const firstDue = new Date(parsed.firstDueDate);
-    if (Number.isNaN(firstDue.getTime())) {
-      return NextResponse.json({ error: "Invalid first due date." }, { status: 400 });
-    }
+    const firstDue = parseFlexibleDate(parsed.firstDueDate);
     const slices = splitInstallments(netAmount, parsed.installmentsCount ?? 2);
 
     const created = await db.studentFeeAssignment.create({
@@ -231,13 +252,13 @@ export async function POST(req: NextRequest) {
         netAmount,
         installments: {
           create: slices.map((amt, idx) => {
-            const dueDate = new Date(firstDue);
-            dueDate.setMonth(dueDate.getMonth() + idx * 3);
+            const due = new Date(firstDue);
+            due.setMonth(due.getMonth() + idx);
             return {
               collegeId: student.collegeId,
               installmentNo: idx + 1,
               label: `Installment ${idx + 1} of ${slices.length}`,
-              dueDate,
+              dueDate: due,
               amountDue: amt,
               status: InstallmentStatus.PENDING,
             };
@@ -251,19 +272,10 @@ export async function POST(req: NextRequest) {
       ctx,
       collegeId: student.collegeId,
       module: "FEES",
-      action: "ASSIGN_STUDENT_FEE",
+      action: "ASSIGN_STUDENT_FEE_FIXED",
       entityType: "StudentFeeAssignment",
       entityId: created.id,
-      newValue: {
-        studentId: student.id,
-        enrollmentNo: student.enrollmentNo,
-        grossAmount: parsed.grossAmount,
-        discountAmount: parsed.discountAmount,
-        discountReason: parsed.discountReason,
-        netAmount,
-        paymentType: "FIXED",
-        installmentsCount: slices.length,
-      },
+      newValue: { studentId: student.id, title: parsed.title, netAmount, count: slices.length },
       ipAddress: await getRequestIp(),
     });
 
