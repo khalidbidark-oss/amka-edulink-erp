@@ -24,9 +24,16 @@ export async function POST(req: NextRequest) {
     if (!room || !student) {
       return NextResponse.json({ error: "Room or student not found." }, { status: 404 });
     }
-    assertCollegeAccess(ctx, room.collegeId);
-    if (student.collegeId !== room.collegeId) {
-      return NextResponse.json({ error: "Student and room must belong to the same college." }, { status: 400 });
+
+    // Strict tenant check on the student being allocated
+    assertCollegeAccess(ctx, student.collegeId);
+    // Allow shared/common hostels (collegeId === null) for students of ANY college;
+    // otherwise require matching collegeId.
+    if (room.collegeId !== null && student.collegeId !== room.collegeId) {
+      return NextResponse.json(
+        { error: "This hostel belongs to a different college than the selected student." },
+        { status: 400 }
+      );
     }
 
     if (room.allocations.length >= room.capacity) {
@@ -42,7 +49,7 @@ export async function POST(req: NextRequest) {
     const result = await db.$transaction(async (tx) => {
       const alloc = await tx.hostelAllocation.create({
         data: {
-          collegeId: room.collegeId,
+          collegeId: student.collegeId,
           roomId: room.id,
           studentId: student.id,
           bedNo,
@@ -50,10 +57,9 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Automatically link Hostel Fee into the student's Fees & Installments ledger!
       const feeAssignment = await tx.studentFeeAssignment.create({
         data: {
-          collegeId: room.collegeId,
+          collegeId: student.collegeId,
           studentId: student.id,
           title: `Hostel Fee — ${room.hostel.name} Room ${room.roomNo} (${parsed.linkFeeMonths} mo)`,
           grossAmount: totalFee,
@@ -61,7 +67,7 @@ export async function POST(req: NextRequest) {
           netAmount: totalFee,
           installments: {
             create: {
-              collegeId: room.collegeId,
+              collegeId: student.collegeId,
               installmentNo: 1,
               label: "Hostel Fee Installment",
               dueDate: new Date(parsed.startDate),
@@ -77,12 +83,12 @@ export async function POST(req: NextRequest) {
 
     await writeAuditLog({
       ctx,
-      collegeId: room.collegeId,
+      collegeId: student.collegeId,
       module: "HOSTEL",
       action: "ALLOCATE_BED_WITH_FEE",
       entityType: "HostelAllocation",
       entityId: result.alloc.id,
-      newValue: { room: room.roomNo, bedNo, linkedFeeAmount: totalFee },
+      newValue: { room: room.roomNo, bedNo, linkedFeeAmount: totalFee, commonHostel: room.collegeId === null },
       ipAddress: await getRequestIp(),
     });
 

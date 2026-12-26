@@ -33,17 +33,17 @@ export const runPayrollSchema = z.object({
 });
 
 export const hostelSchema = z.object({
-  collegeId: z.string().optional(),
-  name: z.string().trim().min(2).max(120),
+  collegeId: z.string().trim().optional().nullable(),
+  name: z.string().trim().min(2, "Hostel name must be at least 2 characters").max(120),
   type: z.nativeEnum(HostelType).default(HostelType.BOYS),
   address: z.string().trim().max(240).optional().or(z.literal("")),
 });
 
 export const hostelRoomSchema = z.object({
-  hostelId: z.string().min(1),
-  roomNo: z.string().trim().min(1).max(30),
-  capacity: z.coerce.number().int().min(1).max(12).default(2),
-  monthlyFee: z.coerce.number().positive(),
+  hostelId: z.string().min(1, "Hostel is required"),
+  roomNo: z.string().trim().min(1, "Room number is required").max(30),
+  capacity: z.coerce.number().int().min(1, "Capacity must be at least 1").max(12).default(2),
+  monthlyFee: z.coerce.number().positive("Monthly fee must be greater than 0"),
 });
 
 export const hostelAllocateSchema = z.object({
@@ -54,13 +54,19 @@ export const hostelAllocateSchema = z.object({
 });
 
 export const transportRouteSchema = z.object({
-  collegeId: z.string().optional(),
-  routeName: z.string().trim().min(2).max(120),
-  vehicleNo: z.string().trim().min(2).max(40),
-  driverName: z.string().trim().min(2).max(100),
-  driverPhone: z.string().trim().min(8).max(20),
-  stopName: z.string().trim().min(2).max(100),
-  monthlyFee: z.coerce.number().positive(),
+  collegeId: z.string().trim().optional().nullable(),
+  routeName: z.string().trim().min(2, "Route name must be at least 2 characters").max(120),
+  vehicleNo: z.string().trim().min(2, "Vehicle number is required").max(40),
+  driverName: z.string().trim().min(2, "Driver name is required").max(100),
+  driverPhone: z.string().trim().min(8, "Enter a valid driver phone number").max(20),
+  stopName: z.string().trim().min(2, "First stop name is required").max(100),
+  monthlyFee: z.coerce.number().positive("Monthly fee must be greater than 0"),
+});
+
+export const transportStopSchema = z.object({
+  routeId: z.string().min(1, "Route is required"),
+  stopName: z.string().trim().min(2, "Stop name is required").max(100),
+  monthlyFee: z.coerce.number().positive("Monthly fee must be greater than 0"),
 });
 
 export const transportAllocateSchema = z.object({

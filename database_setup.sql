@@ -2962,3 +2962,36 @@ CREATE INDEX IF NOT EXISTS "agent_enquiries_status_createdAt_idx" ON "public"."a
 CREATE INDEX IF NOT EXISTS "agent_enquiries_email_idx" ON "public"."agent_enquiries"("email");
 
 ALTER TABLE "public"."agent_enquiries" ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================================
+-- Upgrade: Shared / Common Multi-College Hostels & Transport Routes
+-- Makes collegeId nullable so hostels/routes can serve ALL affiliated colleges.
+-- (100% idempotent — safe to re-run without deleting any existing data)
+-- ============================================================================
+ALTER TABLE "public"."Hostel" ALTER COLUMN "collegeId" DROP NOT NULL;
+ALTER TABLE "public"."HostelRoom" ALTER COLUMN "collegeId" DROP NOT NULL;
+ALTER TABLE "public"."TransportRoute" ALTER COLUMN "collegeId" DROP NOT NULL;
+ALTER TABLE "public"."TransportStop" ALTER COLUMN "collegeId" DROP NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS "Hostel_common_name_key" ON "public"."Hostel"("name") WHERE "collegeId" IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "TransportRoute_common_name_key" ON "public"."TransportRoute"("routeName") WHERE "collegeId" IS NULL;
+
+DO $$ BEGIN
+  ALTER TABLE "public"."Hostel" DROP CONSTRAINT IF EXISTS "Hostel_collegeId_fkey";
+  ALTER TABLE "public"."Hostel" ADD CONSTRAINT "Hostel_collegeId_fkey" FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE "public"."HostelRoom" DROP CONSTRAINT IF EXISTS "HostelRoom_collegeId_fkey";
+  ALTER TABLE "public"."HostelRoom" ADD CONSTRAINT "HostelRoom_collegeId_fkey" FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE "public"."TransportRoute" DROP CONSTRAINT IF EXISTS "TransportRoute_collegeId_fkey";
+  ALTER TABLE "public"."TransportRoute" ADD CONSTRAINT "TransportRoute_collegeId_fkey" FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE "public"."TransportStop" DROP CONSTRAINT IF EXISTS "TransportStop_collegeId_fkey";
+  ALTER TABLE "public"."TransportStop" ADD CONSTRAINT "TransportStop_collegeId_fkey" FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+END $$;

@@ -21,9 +21,15 @@ export async function POST(req: NextRequest) {
     if (!route || !stop || !student) {
       return NextResponse.json({ error: "Route, stop, or student not found." }, { status: 404 });
     }
-    assertCollegeAccess(ctx, route.collegeId);
-    if (student.collegeId !== route.collegeId || stop.routeId !== route.id) {
-      return NextResponse.json({ error: "Invalid cross-college or mismatched route stop." }, { status: 400 });
+    assertCollegeAccess(ctx, student.collegeId);
+    if (stop.routeId !== route.id) {
+      return NextResponse.json({ error: "Selected stop does not belong to this route." }, { status: 400 });
+    }
+    if (route.collegeId !== null && student.collegeId !== route.collegeId) {
+      return NextResponse.json(
+        { error: "This transport route belongs to a different college than the selected student." },
+        { status: 400 }
+      );
     }
 
     const totalFee = Math.round(Number(stop.monthlyFee) * parsed.linkFeeMonths);
@@ -31,7 +37,7 @@ export async function POST(req: NextRequest) {
     const result = await db.$transaction(async (tx) => {
       const alloc = await tx.transportAllocation.create({
         data: {
-          collegeId: route.collegeId,
+          collegeId: student.collegeId,
           routeId: route.id,
           stopId: stop.id,
           studentId: student.id,
@@ -40,7 +46,7 @@ export async function POST(req: NextRequest) {
       });
       await tx.studentFeeAssignment.create({
         data: {
-          collegeId: route.collegeId,
+          collegeId: student.collegeId,
           studentId: student.id,
           title: `Transport Fee — ${route.routeName} / ${stop.stopName} (${parsed.linkFeeMonths} mo)`,
           grossAmount: totalFee,
@@ -48,7 +54,7 @@ export async function POST(req: NextRequest) {
           netAmount: totalFee,
           installments: {
             create: {
-              collegeId: route.collegeId,
+              collegeId: student.collegeId,
               installmentNo: 1,
               label: "Transport Fee Installment",
               dueDate: new Date(parsed.startDate),
@@ -63,12 +69,12 @@ export async function POST(req: NextRequest) {
 
     await writeAuditLog({
       ctx,
-      collegeId: route.collegeId,
+      collegeId: student.collegeId,
       module: "TRANSPORT",
       action: "ALLOCATE_TRANSPORT_WITH_FEE",
       entityType: "TransportAllocation",
       entityId: result.id,
-      newValue: { route: route.routeName, stop: stop.stopName, linkedFeeAmount: totalFee },
+      newValue: { route: route.routeName, stop: stop.stopName, linkedFeeAmount: totalFee, commonRoute: route.collegeId === null },
       ipAddress: await getRequestIp(),
     });
 

@@ -1521,13 +1521,14 @@ model Payslip {
 
 model Hostel {
   id        String     @id @default(cuid())
-  collegeId String
+  /// NULL = shared/common hostel across all affiliated colleges (AMKA EduLink)
+  collegeId String?
   name      String
   type      HostelType @default(BOYS)
   address   String?
   createdAt DateTime   @default(now())
 
-  college College      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  college College?     @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   rooms   HostelRoom[]
 
   @@unique([collegeId, name])
@@ -1536,14 +1537,15 @@ model Hostel {
 
 model HostelRoom {
   id         String   @id @default(cuid())
-  collegeId  String
+  /// NULL when belonging to a shared/common hostel
+  collegeId  String?
   hostelId   String
   roomNo     String
   capacity   Int      @default(2)
   monthlyFee Decimal  @db.Decimal(10, 2)
   createdAt  DateTime @default(now())
 
-  college     College            @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  college     College?           @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   hostel      Hostel             @relation(fields: [hostelId], references: [id], onDelete: Cascade)
   allocations HostelAllocation[]
 
@@ -1572,14 +1574,15 @@ model HostelAllocation {
 
 model TransportRoute {
   id          String   @id @default(cuid())
-  collegeId   String
+  /// NULL = shared/common route across all affiliated colleges (AMKA EduLink)
+  collegeId   String?
   routeName   String
   vehicleNo   String
   driverName  String
   driverPhone String
   createdAt   DateTime @default(now())
 
-  college     College               @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  college     College?              @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   stops       TransportStop[]
   allocations TransportAllocation[]
 
@@ -1589,13 +1592,14 @@ model TransportRoute {
 
 model TransportStop {
   id         String   @id @default(cuid())
-  collegeId  String
+  /// NULL when belonging to a shared/common transport route
+  collegeId  String?
   routeId    String
   stopName   String
   monthlyFee Decimal  @db.Decimal(10, 2)
   sequence   Int      @default(1)
 
-  college     College               @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  college     College?              @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   route       TransportRoute        @relation(fields: [routeId], references: [id], onDelete: Cascade)
   allocations TransportAllocation[]
 
