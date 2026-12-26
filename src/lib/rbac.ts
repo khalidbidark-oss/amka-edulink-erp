@@ -71,7 +71,7 @@ export type Permission =
 export const ROLE_LABELS: Record<UserRole, string> = {
   SUPER_ADMIN: "Super Admin",
   COLLEGE_ADMIN: "College Admin",
-  ADMISSION_STAFF: "Admission Staff",
+  ADMISSION_STAFF: "Admission Handler",
   ACCOUNTANT: "Accountant",
   AGENT: "Agent",
   TEACHER_STAFF: "Teacher / Staff",

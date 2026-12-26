@@ -3,25 +3,40 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  Eye,
+  EyeOff,
+  Lock,
+  ShieldCheck,
+  UserCheck,
+  Wallet,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/inputs";
+import {
+  parsePortalRole,
+  PORTAL_ROLE_MAP,
+  PORTAL_ROLES,
+  type PortalRoleKey,
+} from "@/lib/auth-portal";
 
 const DEMO_ACCOUNTS = [
-  { label: "Super Admin (All Colleges)", email: "superadmin@amkaedulink.in", scope: "Global" },
-  { label: "College Admin (AITM)", email: "admin.aitm@amkaedulink.in", scope: "AITM" },
-  { label: "College Admin (GVCSC)", email: "admin.gvcsc@amkaedulink.in", scope: "GVCSC" },
-  { label: "Admission Staff", email: "admission.aitm@amkaedulink.in", scope: "AITM" },
-  { label: "Accountant", email: "accounts.aitm@amkaedulink.in", scope: "AITM" },
-  { label: "Agent A — Ravi (AITM)", email: "agent.ravi@amkaedulink.in", scope: "AITM" },
-  { label: "Agent B — Meera (AITM)", email: "agent.meera@amkaedulink.in", scope: "AITM" },
-  { label: "Teacher / Staff", email: "teacher.priya@amkaedulink.in", scope: "AITM" },
-  { label: "Librarian", email: "librarian.aitm@amkaedulink.in", scope: "AITM" },
-  { label: "Hostel & Transport", email: "hostel.aitm@amkaedulink.in", scope: "AITM" },
-  { label: "Student (AITM)", email: "student.arjun@amkaedulink.in", scope: "AITM" },
-  { label: "Student (GVCSC)", email: "student.neha@amkaedulink.in", scope: "GVCSC" },
+  { label: "Super Admin (All Colleges)", email: "superadmin@amkaedulink.in", scope: "Global", portal: "super_admin" as PortalRoleKey },
+  { label: "College Admin (AITM)", email: "admin.aitm@amkaedulink.in", scope: "AITM", portal: "admin" as PortalRoleKey },
+  { label: "College Admin (GVCSC)", email: "admin.gvcsc@amkaedulink.in", scope: "GVCSC", portal: "admin" as PortalRoleKey },
+  { label: "Admission Handler", email: "admission.aitm@amkaedulink.in", scope: "AITM", portal: "admission_handler" as PortalRoleKey },
+  { label: "Accountant", email: "accounts.aitm@amkaedulink.in", scope: "AITM", portal: "accountant" as PortalRoleKey },
 ];
+
+const ROLE_ICONS = {
+  super_admin: ShieldCheck,
+  admin: Building2,
+  accountant: Wallet,
+  admission_handler: UserCheck,
+} as const;
 
 const SHOW_DEMO_LOGINS =
   process.env.NODE_ENV !== "production" ||
@@ -38,12 +53,23 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const initialPortalRole = parsePortalRole(searchParams.get("role"));
 
+  const [selectedRole, setSelectedRole] = React.useState<PortalRoleKey | null>(
+    initialPortalRole
+  );
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setSelectedRole(parsePortalRole(searchParams.get("role")));
+  }, [searchParams]);
+
+  const activePortal = selectedRole ? PORTAL_ROLE_MAP[selectedRole] : null;
+  const ActiveIcon = selectedRole ? ROLE_ICONS[selectedRole] : Lock;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,7 +79,11 @@ function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          ...(selectedRole ? { portalRole: selectedRole } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -77,14 +107,16 @@ function LoginForm() {
         <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-blue-700/40 blur-3xl" />
         <div className="absolute -left-16 bottom-10 h-64 w-64 rounded-full bg-indigo-500/30 blur-3xl" />
 
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-blue-900 font-bold text-xl shadow-sm">
-            A
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">Amka EduLink</h1>
-            <p className="text-xs text-blue-200">Multi-College Admission & ERP Platform</p>
-          </div>
+        <div className="relative z-10 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-blue-900 font-bold text-xl shadow-sm">
+              A
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight">AMKA EduLink</h1>
+              <p className="text-xs text-blue-200">Multi-College Admission &amp; ERP Platform</p>
+            </div>
+          </Link>
         </div>
 
         <div className="relative z-10 space-y-6">
@@ -92,52 +124,101 @@ function LoginForm() {
             One consultancy workspace. Complete isolation for every college.
           </h2>
           <p className="text-sm text-blue-100 leading-relaxed max-w-md">
-            Manage affiliated universities, courses, fee structures, admissions, accounts,
-            attendance, exams, library, payroll, hostel, transport, and WhatsApp alerts
-            with strict server-enforced role permissions.
+            Manage affiliated universities, courses, fee structures, website registrations,
+            admissions, accounts, attendance, exams, library, payroll, hostel, transport,
+            and WhatsApp alerts with strict server-enforced role permissions.
           </p>
           <div className="grid grid-cols-2 gap-4 pt-2 max-w-md">
             <div className="rounded-xl bg-white/10 p-4 border border-white/15">
               <ShieldCheck className="h-5 w-5 text-emerald-300" />
-              <p className="mt-2 text-sm font-semibold">Tenant Isolation</p>
+              <p className="mt-2 text-sm font-semibold">Role Verification</p>
               <p className="text-xs text-blue-200">
-                College A can never access College B records.
+                Every portal login enforces server-side RBAC authorization.
               </p>
             </div>
             <div className="rounded-xl bg-white/10 p-4 border border-white/15">
               <Building2 className="h-5 w-5 text-sky-300" />
-              <p className="mt-2 text-sm font-semibold">9 Role Portals</p>
+              <p className="mt-2 text-sm font-semibold">Tenant Isolation</p>
               <p className="text-xs text-blue-200">
-                Tailored dashboards from Super Admin to Student.
+                College A can never access College B records.
               </p>
             </div>
           </div>
         </div>
 
         <p className="relative z-10 text-xs text-blue-300">
-          © 2026 Amka EduLink. Secure PostgreSQL & Prisma architecture.
+          © {new Date().getFullYear()} AMKA EduLink. Secure PostgreSQL &amp; Prisma architecture.
         </p>
       </div>
 
       {/* Right Login Panel */}
       <div className="flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-700 text-white font-bold text-lg">
-              A
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">Amka EduLink</h1>
-              <p className="text-xs text-slate-500">Multi-College ERP Platform</p>
+          <div className="mb-5 flex items-center justify-between">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-800 transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Main Website
+            </Link>
+            <div className="flex items-center gap-2 lg:hidden">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-900 text-white font-bold text-xs">
+                A
+              </div>
+              <span className="text-xs font-bold text-slate-900">AMKA EduLink</span>
             </div>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-xs">
-            <div className="mb-6">
-              <h2 className="text-xl font-bold text-slate-900">Sign in to your account</h2>
+            <div className="mb-5">
+              {activePortal && (
+                <div
+                  className={`mb-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${activePortal.badgeClass}`}
+                >
+                  <ActiveIcon className="h-3.5 w-3.5" />
+                  {activePortal.label} Portal
+                </div>
+              )}
+              <h2 className="text-xl font-bold text-slate-900">
+                {activePortal ? `${activePortal.label} Sign In` : "Sign in to your account"}
+              </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Enter your registered college or consultancy credentials.
+                {activePortal
+                  ? activePortal.description
+                  : "Select your portal role below and enter your registered credentials."}
               </p>
+            </div>
+
+            {/* Clean 4-Role Switcher */}
+            <div className="mb-5">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Portal Role
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {PORTAL_ROLES.map((portal) => {
+                  const isActive = selectedRole === portal.key;
+                  const Icon = ROLE_ICONS[portal.key];
+                  return (
+                    <button
+                      key={portal.key}
+                      type="button"
+                      onClick={() => {
+                        setSelectedRole(portal.key);
+                        setError(null);
+                      }}
+                      className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                        isActive
+                          ? "border-blue-700 bg-blue-50 text-blue-900"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{portal.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {error && (
@@ -194,7 +275,11 @@ function LoginForm() {
 
               <Button type="submit" className="w-full" disabled={loading}>
                 <Lock className="h-4 w-4" />
-                {loading ? "Signing in..." : "Sign In"}
+                {loading
+                  ? "Signing in..."
+                  : activePortal
+                    ? `Sign In as ${activePortal.label}`
+                    : "Sign In"}
               </Button>
             </form>
           </div>
@@ -210,12 +295,13 @@ function LoginForm() {
                   Test Mode
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {DEMO_ACCOUNTS.map((acc) => (
                   <button
                     key={acc.email}
                     type="button"
                     onClick={() => {
+                      setSelectedRole(acc.portal);
                       setEmail(acc.email);
                       setPassword("Amka@1234");
                       setError(null);
