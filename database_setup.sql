@@ -2922,3 +2922,43 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 ALTER TABLE "public"."GalleryPhoto" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."SiteSetting" ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================================
+-- Upgrade: Agent Registration / Partner Enquiries + Interested Courses
+-- (100% idempotent — safe to re-run without deleting any existing data)
+-- ============================================================================
+ALTER TABLE "public"."AgentProfile" ADD COLUMN IF NOT EXISTS "interestedCourseIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "public"."AgentProfile" ADD COLUMN IF NOT EXISTS "interestedCourseNames" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+
+DO $$ BEGIN
+  CREATE TYPE "AgentEnquiryStatus" AS ENUM ('PENDING', 'CONTACTED', 'APPROVED', 'REJECTED');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS "public"."agent_enquiries" (
+    "id" TEXT NOT NULL,
+    "referenceNo" TEXT NOT NULL,
+    "fullName" TEXT NOT NULL,
+    "agencyName" TEXT NOT NULL,
+    "phone" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "cityState" TEXT NOT NULL,
+    "courseIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    "courseNames" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    "experienceIntake" TEXT,
+    "notes" TEXT,
+    "status" "AgentEnquiryStatus" NOT NULL DEFAULT 'PENDING',
+    "approvedAgentId" TEXT,
+    "reviewedById" TEXT,
+    "reviewedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "agent_enquiries_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "agent_enquiries_referenceNo_key" ON "public"."agent_enquiries"("referenceNo");
+CREATE INDEX IF NOT EXISTS "agent_enquiries_status_createdAt_idx" ON "public"."agent_enquiries"("status", "createdAt");
+CREATE INDEX IF NOT EXISTS "agent_enquiries_email_idx" ON "public"."agent_enquiries"("email");
+
+ALTER TABLE "public"."agent_enquiries" ENABLE ROW LEVEL SECURITY;

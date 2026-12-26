@@ -474,7 +474,7 @@ export const SIDEBAR_NAV: NavItem[] = [
     href: "/agents",
     icon: "Handshake",
     group: "admissions",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "AGENT"],
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "AGENT"],
   },
   {
     label: "Fees & Payments",

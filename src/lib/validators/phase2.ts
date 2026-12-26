@@ -132,6 +132,9 @@ export const createAgentSchema = z.object({
   state: z.string().trim().max(80).optional().or(z.literal("")),
   panMasked: z.string().trim().max(20).optional().or(z.literal("")),
   bankAccountMasked: z.string().trim().max(30).optional().or(z.literal("")),
+  enquiryId: z.string().trim().optional().or(z.literal("")),
+  interestedCourseIds: z.array(z.string().trim().min(1)).optional(),
+  interestedCourseNames: z.array(z.string().trim().min(1)).optional(),
 });
 
 export const commissionRuleSchema = z.object({

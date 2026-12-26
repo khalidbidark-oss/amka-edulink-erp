@@ -11,13 +11,20 @@ export default async function AgentsPage() {
   if (!hasPermission(user.role, "agents:read") && !hasPermission(user.role, "commissions:read")) {
     redirect("/dashboard");
   }
+  const canViewEnquiries =
+    user.role === "SUPER_ADMIN" ||
+    user.role === "COLLEGE_ADMIN" ||
+    user.role === "ADMISSION_STAFF";
+
   return (
     <AgentsClient
       role={user.role}
       isSuperAdmin={user.role === "SUPER_ADMIN"}
       canManageAgents={hasPermission(user.role, "agents:manage")}
+      canReadCommissions={hasPermission(user.role, "commissions:read")}
       canManageRules={hasPermission(user.role, "commissions:manage")}
       canPayout={hasPermission(user.role, "commissions:payout")}
+      canViewEnquiries={canViewEnquiries}
     />
   );
 }

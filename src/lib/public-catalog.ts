@@ -18,6 +18,20 @@ export interface PublicCourseItem {
   description: string | null;
 }
 
+/**
+ * Public course item with ALL college names/mappings stripped,
+ * deduplicated case-insensitively by course name.
+ */
+export interface PublicUniqueCourseItem {
+  id: string;
+  name: string;
+  department: string;
+  level: "UG" | "PG" | "DIPLOMA" | "CERTIFICATE";
+  durationMonths: number;
+  eligibility: string;
+  description: string | null;
+}
+
 export interface PublicCollegeItem {
   id: string;
   name: string;
@@ -55,6 +69,8 @@ export interface PublicGalleryItem {
 export interface PublicCatalogData {
   colleges: PublicCollegeItem[];
   courses: PublicCourseItem[];
+  /** Deduplicated active courses (NO college names or codes exposed) */
+  uniqueCourses: PublicUniqueCourseItem[];
   gallery: PublicGalleryItem[];
   customLogoUrl: string | null;
   stats: {
@@ -63,6 +79,52 @@ export interface PublicCatalogData {
     universitiesCount: number;
     galleryCount: number;
   };
+}
+
+/**
+ * Deduplicates active courses by course name (case-insensitive) and removes
+ * all college names, codes, and university references.
+ */
+export async function getPublicUniqueCourses(): Promise<PublicUniqueCourseItem[]> {
+  try {
+    const raw = await db.course.findMany({
+      where: {
+        isActive: true,
+        college: { isActive: true },
+      },
+      orderBy: [{ name: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        department: true,
+        level: true,
+        durationMonths: true,
+        eligibility: true,
+        description: true,
+      },
+    });
+
+    const seen = new Set<string>();
+    const unique: PublicUniqueCourseItem[] = [];
+    for (const c of raw) {
+      const key = c.name.trim().toLowerCase().replace(/\s+/g, " ");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push({
+        id: c.id,
+        name: c.name.trim(),
+        department: c.department,
+        level: c.level,
+        durationMonths: c.durationMonths,
+        eligibility: c.eligibility,
+        description: c.description,
+      });
+    }
+    return unique;
+  } catch (err) {
+    console.error("[Public Unique Courses Error]", err);
+    return [];
+  }
 }
 
 /**
@@ -137,15 +199,33 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
     ]);
 
     const allCourses: PublicCourseItem[] = [];
+    const seenCourseNames = new Set<string>();
+    const uniqueCourses: PublicUniqueCourseItem[] = [];
+
     const colleges: PublicCollegeItem[] = collegesRaw.map((col) => {
-      const mappedCourses: PublicCourseItem[] = col.courses.map((c) => ({
-        ...c,
-        collegeName: col.name,
-        collegeCode: col.code,
-        collegeCity: col.city,
-        collegeState: col.state,
-        universityName: col.university.name,
-      }));
+      const mappedCourses: PublicCourseItem[] = col.courses.map((c) => {
+        const key = c.name.trim().toLowerCase().replace(/\s+/g, " ");
+        if (!seenCourseNames.has(key)) {
+          seenCourseNames.add(key);
+          uniqueCourses.push({
+            id: c.id,
+            name: c.name.trim(),
+            department: c.department,
+            level: c.level,
+            durationMonths: c.durationMonths,
+            eligibility: c.eligibility,
+            description: c.description,
+          });
+        }
+        return {
+          ...c,
+          collegeName: col.name,
+          collegeCode: col.code,
+          collegeCity: col.city,
+          collegeState: col.state,
+          universityName: col.university.name,
+        };
+      });
       allCourses.push(...mappedCourses);
       return {
         id: col.id,
@@ -164,6 +244,8 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
       };
     });
 
+    uniqueCourses.sort((a, b) => a.name.localeCompare(b.name));
+
     const gallery: PublicGalleryItem[] = galleryRaw.map((g) => ({
       id: g.id,
       title: g.title,
@@ -179,13 +261,14 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
     return {
       colleges,
       courses: allCourses,
+      uniqueCourses,
       gallery,
       customLogoUrl: logoSetting
         ? `/api/public/media/site-logo?v=${logoSetting.updatedAt.getTime()}`
         : null,
       stats: {
         collegesCount: colleges.length,
-        coursesCount: allCourses.length,
+        coursesCount: uniqueCourses.length,
         universitiesCount,
         galleryCount: gallery.length,
       },
@@ -195,6 +278,7 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
     return {
       colleges: [],
       courses: [],
+      uniqueCourses: [],
       gallery: [],
       customLogoUrl: null,
       stats: {

@@ -12,6 +12,7 @@ import {
   ChevronDown,
   Clock,
   GraduationCap,
+  Handshake,
   HeartPulse,
   Images,
   Landmark,
@@ -44,7 +45,8 @@ const NAV_LINKS = [
   { label: "Colleges", href: "#colleges" },
   { label: "Courses", href: "#courses" },
   { label: "Gallery", href: "#gallery" },
-  { label: "Student Registration", href: "#register" },
+  { label: "Register", href: "#register" },
+  { label: "Become an Agent", href: "#agent-register" },
   { label: "Contact", href: "#contact" },
 ];
 
@@ -86,7 +88,7 @@ export function PublicSiteClient({
   initialCatalog: PublicCatalogData;
   isAuthenticated: boolean;
 }) {
-  const { colleges, courses, gallery, customLogoUrl, stats } = initialCatalog;
+  const { colleges, uniqueCourses, gallery, customLogoUrl, stats } = initialCatalog;
   const headerLogoSrc = customLogoUrl || "/logo.svg";
   const footerLogoSrc = customLogoUrl || "/logo-white.svg";
 
@@ -95,15 +97,17 @@ export function PublicSiteClient({
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const loginRef = React.useRef<HTMLDivElement>(null);
 
+  // Registration area tab ("student" | "agent")
+  const [regTab, setRegTab] = React.useState<"student" | "agent">("student");
+
   // Modals
   const [selectedCollege, setSelectedCollege] = React.useState<PublicCollegeItem | null>(
     null
   );
   const [lightboxPhoto, setLightboxPhoto] = React.useState<PublicGalleryItem | null>(null);
 
-  // Courses filter
+  // Courses filter (strictly Courses ONLY — NO college filter!)
   const [courseSearch, setCourseSearch] = React.useState("");
-  const [courseCollegeFilter, setCourseCollegeFilter] = React.useState("ALL");
   const [courseLevelFilter, setCourseLevelFilter] = React.useState("ALL");
 
   // Gallery filter
@@ -125,7 +129,7 @@ export function PublicSiteClient({
   const [neetRank, setNeetRank] = React.useState("");
   const [aadhaarNumber, setAadhaarNumber] = React.useState("");
   const [aadhaarAddress, setAadhaarAddress] = React.useState("");
-  const [courseId, setCourseId] = React.useState(courses[0]?.id ?? "");
+  const [courseId, setCourseId] = React.useState(uniqueCourses[0]?.id ?? "");
   const [notes, setNotes] = React.useState("");
   const [companyWebsite, setCompanyWebsite] = React.useState(""); // honeypot
   const [submitting, setSubmitting] = React.useState(false);
@@ -137,6 +141,26 @@ export function PublicSiteClient({
     courseName: string | null;
     twelfthPercent: number | null;
     eligibilityStatus: string | null;
+  } | null>(null);
+
+  // Agent Registration / Partner Enquiry Form
+  const [agFullName, setAgFullName] = React.useState("");
+  const [agAgencyName, setAgAgencyName] = React.useState("");
+  const [agPhone, setAgPhone] = React.useState("");
+  const [agEmail, setAgEmail] = React.useState("");
+  const [agCityState, setAgCityState] = React.useState("");
+  const [agSelectedCourseIds, setAgSelectedCourseIds] = React.useState<string[]>([]);
+  const [agExperienceIntake, setAgExperienceIntake] = React.useState("");
+  const [agNotes, setAgNotes] = React.useState("");
+  const [agHoneypot, setAgHoneypot] = React.useState("");
+  const [agSubmitting, setAgSubmitting] = React.useState(false);
+  const [agError, setAgError] = React.useState<string | null>(null);
+  const [agSuccess, setAgSuccess] = React.useState<{
+    referenceId: string;
+    message: string;
+    agencyName: string;
+    courseNames: string[];
+    contactPhone: string | null;
   } | null>(null);
 
   const primaryContactCollege = colleges[0] ?? null;
@@ -184,9 +208,19 @@ export function PublicSiteClient({
         setMobileMenuOpen(false);
       }
     }
+    function syncHashTab() {
+      if (window.location.hash === "#agent-register") {
+        setRegTab("agent");
+      } else if (window.location.hash === "#register") {
+        setRegTab("student");
+      }
+    }
+    syncHashTab();
+    window.addEventListener("hashchange", syncHashTab);
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleKey);
     return () => {
+      window.removeEventListener("hashchange", syncHashTab);
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKey);
     };
@@ -194,10 +228,7 @@ export function PublicSiteClient({
 
   const filteredCourses = React.useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
-    return courses.filter((c) => {
-      if (courseCollegeFilter !== "ALL" && c.collegeId !== courseCollegeFilter) {
-        return false;
-      }
+    return uniqueCourses.filter((c) => {
       if (courseLevelFilter !== "ALL" && c.level !== courseLevelFilter) {
         return false;
       }
@@ -205,12 +236,11 @@ export function PublicSiteClient({
       return (
         c.name.toLowerCase().includes(q) ||
         c.department.toLowerCase().includes(q) ||
-        c.collegeName.toLowerCase().includes(q) ||
-        c.universityName.toLowerCase().includes(q) ||
-        c.eligibility.toLowerCase().includes(q)
+        c.eligibility.toLowerCase().includes(q) ||
+        (c.description ?? "").toLowerCase().includes(q)
       );
     });
-  }, [courses, courseSearch, courseCollegeFilter, courseLevelFilter]);
+  }, [uniqueCourses, courseSearch, courseLevelFilter]);
 
   const filteredGallery = React.useMemo(() => {
     return gallery.filter((g) => {
@@ -222,13 +252,105 @@ export function PublicSiteClient({
 
   function applyForCourse(targetCourseId?: string) {
     if (targetCourseId) {
-      setCourseId(targetCourseId);
+      const matched = uniqueCourses.find((u) => u.id === targetCourseId);
+      setCourseId(matched ? matched.id : targetCourseId);
     }
+    setRegTab("student");
     setSelectedCollege(null);
     setSuccessInfo(null);
     setFormError(null);
     const el = document.getElementById("register");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function scrollToAgentForm() {
+    setRegTab("agent");
+    setMobileMenuOpen(false);
+    const el = document.getElementById("agent-register") || document.getElementById("register");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function toggleAgentCourse(id: string) {
+    setAgSelectedCourseIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  const allAgentCoursesSelected =
+    uniqueCourses.length > 0 && agSelectedCourseIds.length === uniqueCourses.length;
+
+  function toggleSelectAllAgentCourses() {
+    if (allAgentCoursesSelected) {
+      setAgSelectedCourseIds([]);
+    } else {
+      setAgSelectedCourseIds(uniqueCourses.map((c) => c.id));
+    }
+  }
+
+  async function handleAgentSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAgError(null);
+
+    const digits = agPhone.replace(/\D/g, "");
+    const normalizedPhone =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+          ? digits.slice(1)
+          : digits;
+    if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
+      setAgError("Please enter a valid 10-digit Indian mobile / WhatsApp number.");
+      return;
+    }
+    if (agSelectedCourseIds.length === 0) {
+      setAgError("Please select at least one course you can bring admissions for.");
+      return;
+    }
+
+    setAgSubmitting(true);
+    try {
+      const res = await fetch("/api/public/agent-enquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: agFullName,
+          agencyName: agAgencyName,
+          phone: normalizedPhone,
+          email: agEmail,
+          cityState: agCityState,
+          courseIds: agSelectedCourseIds,
+          experienceIntake: agExperienceIntake,
+          notes: agNotes,
+          companyWebsite: agHoneypot,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAgError(json.error || "Could not submit agent registration. Please check all fields.");
+        return;
+      }
+      setAgSuccess({
+        referenceId: json.referenceId,
+        message: json.message,
+        agencyName: json.agencyName,
+        courseNames: json.courseNames ?? [],
+        contactPhone: json.contactPhone || primaryContactCollege?.contactPhone || null,
+      });
+      toast.success("Partner enquiry submitted successfully!");
+      setAgFullName("");
+      setAgAgencyName("");
+      setAgPhone("");
+      setAgEmail("");
+      setAgCityState("");
+      setAgSelectedCourseIds([]);
+      setAgExperienceIntake("");
+      setAgNotes("");
+      setAgHoneypot("");
+    } catch {
+      setAgError("Network error. Please check your connection and try again.");
+    } finally {
+      setAgSubmitting(false);
+    }
   }
 
   async function handleRegistrationSubmit(e: React.FormEvent) {
@@ -333,7 +455,15 @@ export function PublicSiteClient({
               <a
                 key={link.href}
                 href={link.href}
-                className="rounded-lg px-2.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-blue-800 transition-colors whitespace-nowrap"
+                onClick={() => {
+                  if (link.href === "#agent-register") setRegTab("agent");
+                  if (link.href === "#register") setRegTab("student");
+                }}
+                className={`rounded-lg px-2.5 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                  link.href === "#agent-register"
+                    ? "text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-blue-800"
+                }`}
               >
                 {link.label}
               </a>
@@ -420,7 +550,11 @@ export function PublicSiteClient({
                 <a
                   key={link.href}
                   href={link.href}
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={() => {
+                    if (link.href === "#agent-register") setRegTab("agent");
+                    if (link.href === "#register") setRegTab("student");
+                    setMobileMenuOpen(false);
+                  }}
                   className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
                 >
                   {link.label}
@@ -693,18 +827,18 @@ export function PublicSiteClient({
         </div>
       </section>
 
-      {/* Live Explore Courses Section (ALL ACTIVE COURSES, NO LIMITS) */}
+      {/* Live Explore Courses Section — ONLY UNIQUE COURSES (NO COLLEGE NAMES) */}
       <section id="courses" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-              Programs Offered
+              AMKA EduLink Programs
             </p>
             <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Explore Courses
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Showing all {courses.length} active courses straight from our live database.
+              Showing all {uniqueCourses.length} unique active {uniqueCourses.length === 1 ? "course" : "courses"} under AMKA EduLink.
             </p>
           </div>
 
@@ -715,23 +849,10 @@ export function PublicSiteClient({
                 type="text"
                 value={courseSearch}
                 onChange={(e) => setCourseSearch(e.target.value)}
-                placeholder="Search course or department..."
-                className="w-full sm:w-60 rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                placeholder="Search course or eligibility..."
+                className="w-full sm:w-64 rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
               />
             </div>
-
-            <select
-              value={courseCollegeFilter}
-              onChange={(e) => setCourseCollegeFilter(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            >
-              <option value="ALL">All Colleges</option>
-              {colleges.map((col) => (
-                <option key={col.id} value={col.id}>
-                  {col.name}
-                </option>
-              ))}
-            </select>
 
             <select
               value={courseLevelFilter}
@@ -747,15 +868,15 @@ export function PublicSiteClient({
           </div>
         </div>
 
-        {courses.length === 0 ? (
+        {uniqueCourses.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <BookOpen className="mx-auto h-10 w-10 text-slate-400" />
             <h3 className="mt-3 text-base font-semibold text-slate-900">
               Courses will appear here automatically
             </h3>
             <p className="mt-1 text-sm text-slate-600 max-w-md mx-auto">
-              Once colleges and courses are added in the Admin ERP portal, students can
-              browse, filter, and apply directly from this page.
+              Once courses are added in the Admin ERP portal, students and agents can
+              browse and select them directly from this page.
             </p>
           </div>
         ) : filteredCourses.length === 0 ? (
@@ -767,7 +888,6 @@ export function PublicSiteClient({
               type="button"
               onClick={() => {
                 setCourseSearch("");
-                setCourseCollegeFilter("ALL");
                 setCourseLevelFilter("ALL");
               }}
               className="mt-3 text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
@@ -796,15 +916,11 @@ export function PublicSiteClient({
                   <h3 className="mt-3 text-base font-bold text-slate-900">
                     {course.name}
                   </h3>
-                  <p className="mt-0.5 text-xs font-medium text-slate-500">
-                    {course.department} · {course.collegeCode}
+                  <p className="mt-0.5 text-xs font-medium text-blue-700">
+                    AMKA EduLink · {course.department}
                   </p>
 
                   <p className="mt-3 text-xs text-slate-600 line-clamp-2">
-                    <span className="font-semibold text-slate-700">College:</span>{" "}
-                    {course.collegeName}
-                  </p>
-                  <p className="mt-1.5 text-xs text-slate-600 line-clamp-2">
                     <span className="font-semibold text-slate-700">Eligibility:</span>{" "}
                     {course.eligibility}
                   </p>
@@ -943,12 +1059,44 @@ export function PublicSiteClient({
         </div>
       </section>
 
-      {/* Public Student Registration Form */}
+      {/* Public Registration Section (Student Registration + Become an Agent Tabs) */}
       <section
         id="register"
         className="border-t border-slate-200 bg-gradient-to-b from-blue-50/70 to-white py-16"
       >
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+        <div id="agent-register" className="scroll-mt-20 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          {/* Tab Switcher */}
+          <div className="mb-8 flex justify-center">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setRegTab("student")}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 sm:px-6 py-2.5 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  regTab === "student"
+                    ? "bg-blue-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <GraduationCap className="h-4 w-4" />
+                Student Registration
+              </button>
+              <button
+                type="button"
+                onClick={() => setRegTab("agent")}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 sm:px-6 py-2.5 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  regTab === "agent"
+                    ? "bg-emerald-700 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <Handshake className="h-4 w-4" />
+                Become an Agent
+              </button>
+            </div>
+          </div>
+
+          {regTab === "student" ? (
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           <div className="lg:col-span-4 space-y-5">
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
               Online Admission Registration
@@ -994,6 +1142,15 @@ export function PublicSiteClient({
                 </div>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={scrollToAgentForm}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
+            >
+              <Handshake className="h-4 w-4" />
+              Are you an Admission Agent? Register as Partner →
+            </button>
           </div>
 
           <div className="lg:col-span-8">
@@ -1112,9 +1269,9 @@ export function PublicSiteClient({
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                       >
                         <option value="">Select preferred course...</option>
-                        {courses.map((c) => (
+                        {uniqueCourses.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.name} ({c.level} · {c.collegeName})
+                            {c.name} ({c.level})
                           </option>
                         ))}
                       </select>
@@ -1416,7 +1573,7 @@ export function PublicSiteClient({
 
                   <button
                     type="submit"
-                    disabled={submitting || courses.length === 0}
+                    disabled={submitting || uniqueCourses.length === 0}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-900 px-6 py-3 text-sm font-bold text-white shadow-xs hover:bg-blue-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Send className="h-4 w-4" />
@@ -1426,6 +1583,316 @@ export function PublicSiteClient({
               )}
             </div>
           </div>
+        </div>
+          ) : (
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-4 space-y-5">
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+              Partner Network Registration
+            </p>
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Become an Authorized Agent
+            </h2>
+            <p className="text-sm leading-relaxed text-slate-600">
+              Partner with AMKA EduLink as an admission agent or consultancy. Select the
+              courses you can bring admissions for and our team will review and activate
+              your dedicated Agent ERP login.
+            </p>
+
+            <div className="space-y-3 pt-1">
+              {[
+                {
+                  step: "1",
+                  title: "Multi-Course Partnership",
+                  desc: "Choose one, multiple, or all active programs offered under AMKA EduLink.",
+                },
+                {
+                  step: "2",
+                  title: "Dedicated Agent ERP Portal",
+                  desc: "Submit leads, track student admissions, and view your private commission ledger.",
+                },
+                {
+                  step: "3",
+                  title: "Fast Onboarding & Approval",
+                  desc: "Receive your AGQ Reference ID instantly and connect directly via WhatsApp.",
+                },
+              ].map((s) => (
+                <div
+                  key={s.step}
+                  className="flex items-start gap-3 rounded-xl border border-emerald-100 bg-white p-4"
+                >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">
+                    {s.step}
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{s.title}</p>
+                    <p className="text-xs text-slate-500">{s.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-8">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
+              {agSuccess ? (
+                <div className="space-y-5 text-center py-6">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <CheckCircle2 className="h-8 w-8" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-900">
+                      Partner Enquiry Submitted!
+                    </h3>
+                    <p className="mt-2 text-sm text-slate-600">{agSuccess.message}</p>
+                  </div>
+
+                  <div className="mx-auto max-w-md rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                      Your Partner Reference ID
+                    </p>
+                    <p className="font-mono text-2xl font-bold text-emerald-900">
+                      {agSuccess.referenceId}
+                    </p>
+                    <p className="text-xs font-medium text-emerald-900">
+                      {agSuccess.agencyName}
+                    </p>
+                    {agSuccess.courseNames.length > 0 && (
+                      <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+                        {agSuccess.courseNames.map((name) => (
+                          <span
+                            key={name}
+                            className="rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800"
+                          >
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <a
+                      href={buildWhatsAppUrl(
+                        agSuccess.contactPhone,
+                        `Hello AMKA EduLink, I submitted an Agent Registration Enquiry (${agSuccess.agencyName}). Reference ID: ${agSuccess.referenceId}.`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Connect on WhatsApp
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setAgSuccess(null)}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      Submit Another Enquiry
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleAgentSubmit} className="space-y-5">
+                  {/* Honeypot anti-spam field */}
+                  <div className="hidden" aria-hidden="true">
+                    <label htmlFor="agCompanyWebsite">Leave empty</label>
+                    <input
+                      id="agCompanyWebsite"
+                      name="companyWebsite"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={agHoneypot}
+                      onChange={(e) => setAgHoneypot(e.target.value)}
+                    />
+                  </div>
+
+                  {agError && (
+                    <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                      {agError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="ag-name" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Agent Full Name <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="ag-name"
+                        type="text"
+                        required
+                        value={agFullName}
+                        onChange={(e) => setAgFullName(e.target.value)}
+                        placeholder="Your full name"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="ag-agency" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Agency / Consultancy Name <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="ag-agency"
+                        type="text"
+                        required
+                        value={agAgencyName}
+                        onChange={(e) => setAgAgencyName(e.target.value)}
+                        placeholder="e.g. Bright Future Consultancy"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="ag-phone" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Mobile / WhatsApp Number <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="ag-phone"
+                        type="tel"
+                        required
+                        value={agPhone}
+                        onChange={(e) => setAgPhone(e.target.value)}
+                        placeholder="10-digit Indian mobile number"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="ag-email" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Email Address <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="ag-email"
+                        type="email"
+                        required
+                        value={agEmail}
+                        onChange={(e) => setAgEmail(e.target.value)}
+                        placeholder="partner@example.com"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label htmlFor="ag-city" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        City / District &amp; State <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="ag-city"
+                        type="text"
+                        required
+                        value={agCityState}
+                        onChange={(e) => setAgCityState(e.target.value)}
+                        placeholder="e.g. Bidar, Karnataka"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Multi-Course Selection Checkboxes / Chips (NO College Names) */}
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">
+                          Courses You Can Bring Admissions For <span className="text-red-500">*</span>
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          Select one, multiple, or all courses ({agSelectedCourseIds.length} of {uniqueCourses.length} selected)
+                        </p>
+                      </div>
+                      {uniqueCourses.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={toggleSelectAllAgentCourses}
+                          className="rounded-lg border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
+                        >
+                          {allAgentCoursesSelected ? "Clear All" : "Select All Courses"}
+                        </button>
+                      )}
+                    </div>
+
+                    {uniqueCourses.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No active courses are currently available. Please check back soon.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {uniqueCourses.map((c) => {
+                          const checked = agSelectedCourseIds.includes(c.id);
+                          return (
+                            <label
+                              key={c.id}
+                              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                                checked
+                                  ? "border-emerald-600 bg-emerald-100/80 text-emerald-950"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleAgentCourse(c.id)}
+                                className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                              />
+                              <span className="flex-1 truncate">{c.name}</span>
+                              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                                {c.level}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="ag-exp" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Experience / Expected Student Intake{" "}
+                        <span className="text-slate-400 font-normal">(optional)</span>
+                      </label>
+                      <input
+                        id="ag-exp"
+                        type="text"
+                        value={agExperienceIntake}
+                        onChange={(e) => setAgExperienceIntake(e.target.value)}
+                        placeholder="e.g. 5 years, 20–30 students/year"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ag-notes" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Message / Notes{" "}
+                        <span className="text-slate-400 font-normal">(optional)</span>
+                      </label>
+                      <input
+                        id="ag-notes"
+                        type="text"
+                        value={agNotes}
+                        onChange={(e) => setAgNotes(e.target.value)}
+                        placeholder="Regions covered or questions..."
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={agSubmitting || uniqueCourses.length === 0}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-bold text-white shadow-xs hover:bg-emerald-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Send className="h-4 w-4" />
+                    {agSubmitting ? "Submitting Partner Enquiry..." : "Submit Agent Registration"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+          )}
         </div>
       </section>
 

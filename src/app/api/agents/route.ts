@@ -81,6 +81,7 @@ export async function GET(req: NextRequest) {
         state: a.state,
         panMasked: a.panMasked,
         bankAccountMasked: a.bankAccountMasked,
+        interestedCourseNames: a.interestedCourseNames ?? [],
         isActive: a.isActive,
         user: {
           id: a.user.id,
@@ -163,9 +164,23 @@ export async function POST(req: NextRequest) {
               state: parsed.state || null,
               panMasked: parsed.panMasked || null,
               bankAccountMasked: parsed.bankAccountMasked || null,
+              interestedCourseIds: parsed.interestedCourseIds ?? [],
+              interestedCourseNames: parsed.interestedCourseNames ?? [],
             },
             select: { id: true, agentCode: true, agencyName: true },
           });
+
+          if (parsed.enquiryId) {
+            await tx.agentEnquiry.updateMany({
+              where: { id: parsed.enquiryId },
+              data: {
+                status: "APPROVED",
+                approvedAgentId: profile.id,
+                reviewedById: ctx.userId,
+                reviewedAt: new Date(),
+              },
+            });
+          }
 
           if (optionalCollegeId) {
             await tx.agentCollege.create({
