@@ -32,3 +32,6 @@ next-env.d.ts
 
 # backups
 /backups/
+
+.vercel
+.env*
