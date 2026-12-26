@@ -12,9 +12,14 @@ export interface ReceiptPdfData {
   enrollmentNo: string;
   courseName: string;
   sessionLabel: string;
+  feeTitle?: string;
   paymentMethod: string;
   referenceNo: string;
+  remarks?: string | null;
   totalAmount: number;
+  totalNetFee?: number;
+  totalPaidTillDate?: number;
+  remainingBalance?: number;
   isTestMode: boolean;
   allocations: Array<{
     label: string;
@@ -49,9 +54,7 @@ export async function generateFeeReceiptPdf(data: ReceiptPdfData): Promise<Buffe
     );
 
     if (data.isTestMode) {
-      doc
-        .roundedRect(doc.page.width - 150, 32, 102, 24, 4)
-        .fill("#f59e0b");
+      doc.roundedRect(doc.page.width - 150, 32, 102, 24, 4).fill("#f59e0b");
       doc
         .fillColor("#0f172a")
         .font("Helvetica-Bold")
@@ -67,7 +70,7 @@ export async function generateFeeReceiptPdf(data: ReceiptPdfData): Promise<Buffe
       .fillColor("#475569")
       .text(`Receipt No: ${data.receiptNo}`, 48, 158)
       .text(
-        `Issued Date: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(data.issuedAt)}`,
+        `Payment Date: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(data.issuedAt)}`,
         320,
         158,
         { align: "right", width: 227 }
@@ -77,24 +80,30 @@ export async function generateFeeReceiptPdf(data: ReceiptPdfData): Promise<Buffe
     doc.moveTo(48, 180).lineTo(547, 180).strokeColor("#cbd5e1").lineWidth(1).stroke();
 
     // Student Details Card
-    doc.roundedRect(48, 196, 499, 90, 6).fillAndStroke("#f8fafc", "#e2e8f0");
-    doc.fillColor("#334155").font("Helvetica-Bold").fontSize(9);
+    doc.roundedRect(48, 196, 499, 106, 6).fillAndStroke("#f8fafc", "#e2e8f0");
+    doc.fillColor("#334155").font("Helvetica-Bold").fontSize(8.5);
     doc.text("STUDENT NAME", 64, 210);
     doc.text("ENROLLMENT NO", 300, 210);
-    doc.text("PROGRAM / SESSION", 64, 248);
-    doc.text("PAYMENT MODE / REF", 300, 248);
+    doc.text("PROGRAM / SESSION", 64, 246);
+    doc.text("PAYMENT MODE / REF NO.", 300, 246);
+    if (data.feeTitle) {
+      doc.text("FEE PLAN / TITLE", 64, 278);
+    }
 
-    doc.fillColor("#0f172a").font("Helvetica").fontSize(11);
-    doc.text(data.studentName, 64, 224);
-    doc.text(data.enrollmentNo, 300, 224);
-    doc.text(`${data.courseName} (${data.sessionLabel})`, 64, 262);
-    doc.text(`${data.paymentMethod}  ·  ${data.referenceNo}`, 300, 262);
+    doc.fillColor("#0f172a").font("Helvetica").fontSize(10.5);
+    doc.text(data.studentName, 64, 222);
+    doc.text(data.enrollmentNo, 300, 222);
+    doc.text(`${data.courseName} (${data.sessionLabel})`, 64, 258, { width: 225 });
+    doc.text(`${data.paymentMethod}  ·  ${data.referenceNo}`, 300, 258, { width: 230 });
+    if (data.feeTitle) {
+      doc.font("Helvetica-Bold").fontSize(9.5).text(data.feeTitle, 168, 277, { width: 360 });
+    }
 
     // Allocation Table Header
-    let y = 316;
+    let y = 326;
     doc.rect(48, y, 499, 26).fill("#eff6ff");
     doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(9.5);
-    doc.text("PARTICULARS / INSTALLMENT", 64, y + 8);
+    doc.text("PARTICULARS", 64, y + 8);
     doc.text("AMOUNT", 420, y + 8, { width: 112, align: "right" });
     y += 26;
 
@@ -106,12 +115,50 @@ export async function generateFeeReceiptPdf(data: ReceiptPdfData): Promise<Buffe
       doc.moveTo(48, y).lineTo(547, y).strokeColor("#e2e8f0").lineWidth(0.75).stroke();
     }
 
-    // Total Row
-    y += 10;
+    // Amount Paid Now Banner
+    y += 12;
     doc.rect(48, y, 499, 34).fill("#0f172a");
     doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(11);
-    doc.text("TOTAL AMOUNT RECEIVED", 64, y + 11);
-    doc.text(formatPdfINR(data.totalAmount), 400, y + 11, { width: 132, align: "right" });
+    doc.text("AMOUNT PAID NOW (THIS RECEIPT)", 64, y + 11);
+    doc.text(formatPdfINR(data.totalAmount), 380, y + 11, { width: 152, align: "right" });
+    y += 50;
+
+    // Partial Payment Balance Summary Card
+    if (
+      data.totalNetFee !== undefined &&
+      data.totalPaidTillDate !== undefined &&
+      data.remainingBalance !== undefined
+    ) {
+      doc.roundedRect(48, y, 499, 86, 6).fillAndStroke("#f8fafc", "#cbd5e1");
+      doc.fillColor("#334155").font("Helvetica-Bold").fontSize(9);
+      doc.text("FEE BALANCE SUMMARY", 64, y + 12);
+
+      doc.font("Helvetica").fontSize(10).fillColor("#475569");
+      doc.text("Total Net Fee", 64, y + 32);
+      doc.text(formatPdfINR(data.totalNetFee), 360, y + 32, { width: 170, align: "right" });
+
+      doc.text("Total Paid Till Date (Incl. This Receipt)", 64, y + 48);
+      doc.fillColor("#047857").font("Helvetica-Bold");
+      doc.text(formatPdfINR(data.totalPaidTillDate), 360, y + 48, { width: 170, align: "right" });
+
+      doc.moveTo(64, y + 64).lineTo(530, y + 64).strokeColor("#e2e8f0").lineWidth(0.75).stroke();
+
+      doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(10.5);
+      doc.text("Remaining Balance Due", 64, y + 69);
+      doc.fillColor(data.remainingBalance <= 0.01 ? "#047857" : "#b45309");
+      doc.text(
+        data.remainingBalance <= 0.01 ? "PAID IN FULL (INR 0.00)" : formatPdfINR(data.remainingBalance),
+        330,
+        y + 69,
+        { width: 200, align: "right" }
+      );
+      y += 102;
+    }
+
+    if (data.remarks) {
+      doc.fillColor("#475569").font("Helvetica-Bold").fontSize(9).text("Remarks: ", 48, y, { continued: true });
+      doc.font("Helvetica").text(data.remarks);
+    }
 
     // Footer
     const footerY = 740;

@@ -28,7 +28,33 @@ export async function GET(
             allocations: {
               include: {
                 installment: {
-                  include: { assignment: { select: { title: true } } },
+                  include: {
+                    assignment: {
+                      select: {
+                        id: true,
+                        title: true,
+                        installments: {
+                          select: {
+                            amountDue: true,
+                            lateFine: true,
+                            allocations: {
+                              select: {
+                                amount: true,
+                                payment: {
+                                  select: {
+                                    id: true,
+                                    status: true,
+                                    paidAt: true,
+                                    createdAt: true,
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -46,9 +72,39 @@ export async function GET(
       throw new TenantAccessError("Forbidden: you can only download your own receipts", 403);
     }
 
+    // Compute exact balance snapshot AS OF this receipt (for partial payment receipts)
+    const primaryAssignment = receipt.payment.allocations[0]?.installment.assignment ?? null;
+    const thisPaidTime = (receipt.payment.paidAt ?? receipt.payment.createdAt).getTime();
+
+    let totalNetFee: number | undefined;
+    let totalPaidTillDate: number | undefined;
+    let remainingBalance: number | undefined;
+
+    if (primaryAssignment) {
+      totalNetFee = primaryAssignment.installments.reduce(
+        (sum, inst) => sum + Number(inst.amountDue) + Number(inst.lateFine),
+        0
+      );
+      totalPaidTillDate = primaryAssignment.installments.reduce((sum, inst) => {
+        const paidOnInst = inst.allocations.reduce((s, alloc) => {
+          if (alloc.payment.status !== "CAPTURED") return s;
+          const t = (alloc.payment.paidAt ?? alloc.payment.createdAt).getTime();
+          if (
+            t < thisPaidTime ||
+            (t === thisPaidTime && alloc.payment.id <= receipt.payment.id)
+          ) {
+            return s + Number(alloc.amount);
+          }
+          return s;
+        }, 0);
+        return sum + paidOnInst;
+      }, 0);
+      remainingBalance = Math.max(0, totalNetFee - totalPaidTillDate);
+    }
+
     const pdfBuffer = await generateFeeReceiptPdf({
       receiptNo: receipt.receiptNo,
-      issuedAt: receipt.issuedAt,
+      issuedAt: receipt.payment.paidAt ?? receipt.issuedAt,
       collegeName: receipt.college.name,
       collegeCode: receipt.college.code,
       collegeAddress: `${receipt.college.address ?? ""}, ${receipt.college.city}, ${receipt.college.state}`,
@@ -58,12 +114,17 @@ export async function GET(
       enrollmentNo: receipt.payment.student.enrollmentNo,
       courseName: `${receipt.payment.student.course.name} (${receipt.payment.student.course.code})`,
       sessionLabel: receipt.payment.student.session.label,
+      feeTitle: primaryAssignment?.title,
       paymentMethod: receipt.payment.method,
       referenceNo:
         receipt.payment.razorpayPaymentId ??
         receipt.payment.referenceNo ??
         receipt.payment.id.slice(-8).toUpperCase(),
+      remarks: receipt.payment.notes,
       totalAmount: Number(receipt.payment.amount),
+      totalNetFee,
+      totalPaidTillDate,
+      remainingBalance,
       isTestMode: receipt.payment.isTestMode,
       allocations: receipt.payment.allocations.map((a) => ({
         label: `${a.installment.assignment.title} — ${a.installment.label}`,

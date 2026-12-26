@@ -22,8 +22,9 @@ export const assignFeeSchema = z.object({
   grossAmount: z.coerce.number().positive("Amount must be positive").max(5000000),
   discountAmount: z.coerce.number().min(0).max(5000000).default(0),
   discountReason: z.string().trim().max(240).optional().or(z.literal("")),
-  installmentsCount: z.coerce.number().int().min(1).max(24).default(2),
-  firstDueDate: z.string().min(1, "First due date is required"),
+  paymentType: z.enum(["FLEXIBLE", "FIXED"]).default("FLEXIBLE"),
+  installmentsCount: z.coerce.number().int().min(1).max(24).optional().default(1),
+  firstDueDate: z.string().trim().optional().or(z.literal("")),
 });
 
 export const lateFineSchema = z.object({
@@ -44,14 +45,16 @@ export const verifyRazorpaySchema = z.object({
 });
 
 export const manualPaymentSchema = z.object({
-  installmentId: z.string().min(1, "Installment is required"),
-  amount: z.coerce.number().positive("Amount must be positive").max(5000000),
+  installmentId: z.string().min(1, "Fee record is required"),
+  amount: z.coerce.number().positive("Amount must be greater than zero").max(5000000),
   method: z.enum([
     PaymentMethod.CASH,
     PaymentMethod.BANK_TRANSFER,
     PaymentMethod.UPI,
     PaymentMethod.CHEQUE,
+    PaymentMethod.CARD,
   ]),
+  paidAt: z.string().trim().optional().or(z.literal("")),
   referenceNo: z.string().trim().max(80).optional().or(z.literal("")),
   notes: z.string().trim().max(300).optional().or(z.literal("")),
   accountBookId: z.string().optional().nullable(),

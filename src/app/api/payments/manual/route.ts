@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
       where: { id: parsed.installmentId },
       include: { assignment: true },
     });
-    if (!inst) return NextResponse.json({ error: "Installment not found." }, { status: 404 });
+    if (!inst) return NextResponse.json({ error: "Fee record not found." }, { status: 404 });
     assertCollegeAccess(ctx, inst.collegeId);
 
     const balance = Math.max(
@@ -27,13 +27,21 @@ export async function POST(req: NextRequest) {
       Number(inst.amountDue) + Number(inst.lateFine) - Number(inst.amountPaid)
     );
     if (balance <= 0) {
-      return NextResponse.json({ error: "Installment is already paid." }, { status: 409 });
+      return NextResponse.json({ error: "This fee is already fully paid." }, { status: 409 });
     }
     if (parsed.amount > balance + 0.01) {
       return NextResponse.json(
         { error: `Amount exceeds remaining balance (₹${balance.toFixed(2)}).` },
         { status: 400 }
       );
+    }
+
+    let paidAtDate = new Date();
+    if (parsed.paidAt) {
+      const candidate = new Date(`${parsed.paidAt}T12:00:00.000Z`);
+      if (!Number.isNaN(candidate.getTime())) {
+        paidAtDate = candidate;
+      }
     }
 
     const payment = await db.payment.create({
@@ -45,6 +53,7 @@ export async function POST(req: NextRequest) {
         amount: parsed.amount,
         referenceNo: parsed.referenceNo || null,
         notes: parsed.notes || null,
+        paidAt: paidAtDate,
         idempotencyKey: `man_${inst.id}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
         isTestMode: false,
         createdById: ctx.userId,
@@ -60,6 +69,10 @@ export async function POST(req: NextRequest) {
       actorUserId: ctx.userId,
     });
 
+    const newTotalPaid = Number(inst.amountPaid) + parsed.amount;
+    const totalDue = Number(inst.amountDue) + Number(inst.lateFine);
+    const remainingBalance = Math.max(0, totalDue - newTotalPaid);
+
     await writeAuditLog({
       ctx,
       collegeId: inst.collegeId,
@@ -72,6 +85,7 @@ export async function POST(req: NextRequest) {
         amount: parsed.amount,
         receiptNo: finalized.receipt.receiptNo,
         referenceNo: parsed.referenceNo,
+        remainingBalance,
       },
       ipAddress: await getRequestIp(),
     });
@@ -81,6 +95,9 @@ export async function POST(req: NextRequest) {
         receiptId: finalized.receipt.id,
         receiptNo: finalized.receipt.receiptNo,
         receiptPdfUrl: `/api/pdf/receipts/${finalized.receipt.id}`,
+        totalPaid: newTotalPaid,
+        remainingBalance,
+        status: remainingBalance <= 0.01 ? "PAID" : "PARTIAL",
       },
       { status: 201 }
     );

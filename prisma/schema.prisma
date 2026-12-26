@@ -124,6 +124,7 @@ enum PaymentMethod {
   BANK_TRANSFER
   UPI
   CHEQUE
+  CARD
 }
 
 enum PaymentStatus {

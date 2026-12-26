@@ -2850,3 +2850,6 @@ CREATE INDEX IF NOT EXISTS "TimetableSlot_subjectId_idx" ON "public"."TimetableS
 CREATE INDEX IF NOT EXISTS "TransportAllocation_routeId_idx" ON "public"."TransportAllocation"("routeId");
 CREATE INDEX IF NOT EXISTS "TransportAllocation_stopId_idx" ON "public"."TransportAllocation"("stopId");
 CREATE INDEX IF NOT EXISTS "WhatsAppMessageLog_studentId_idx" ON "public"."WhatsAppMessageLog"("studentId");
+
+-- Add CARD payment method idempotently for flexible partial fee collection
+ALTER TYPE "PaymentMethod" ADD VALUE IF NOT EXISTS 'CARD';

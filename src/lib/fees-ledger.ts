@@ -112,7 +112,7 @@ export async function finalizeCapturedPayment(params: {
             referenceType: "PAYMENT",
             referenceId: payment.id,
             description: `Fee Receipt ${receipt.receiptNo} — ${payment.student.fullName} (${payment.student.enrollmentNo})`,
-            txnDate: new Date(),
+            txnDate: payment.paidAt ?? new Date(),
             createdById: params.actorUserId ?? payment.createdById ?? null,
           },
         });

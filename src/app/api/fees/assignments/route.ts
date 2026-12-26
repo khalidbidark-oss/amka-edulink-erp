@@ -23,7 +23,13 @@ export async function GET(req: NextRequest) {
         ? {
             installments: {
               some: {
-                status: { in: [InstallmentStatus.PENDING, InstallmentStatus.PARTIAL, InstallmentStatus.OVERDUE] },
+                status: {
+                  in: [
+                    InstallmentStatus.PENDING,
+                    InstallmentStatus.PARTIAL,
+                    InstallmentStatus.OVERDUE,
+                  ],
+                },
               },
             },
           }
@@ -39,7 +45,7 @@ export async function GET(req: NextRequest) {
         : {}),
     };
 
-    const [data, total, payments] = await Promise.all([
+    const [data, total, allInstallments] = await Promise.all([
       db.studentFeeAssignment.findMany({
         where,
         skip,
@@ -61,15 +67,20 @@ export async function GET(req: NextRequest) {
             orderBy: { installmentNo: "asc" },
             include: {
               allocations: {
+                orderBy: { payment: { paidAt: "asc" } },
                 include: {
                   payment: {
                     select: {
                       id: true,
+                      amount: true,
                       method: true,
                       status: true,
+                      referenceNo: true,
+                      notes: true,
                       isTestMode: true,
                       paidAt: true,
-                      receipt: { select: { id: true, receiptNo: true } },
+                      createdAt: true,
+                      receipt: { select: { id: true, receiptNo: true, issuedAt: true } },
                     },
                   },
                 },
@@ -90,7 +101,7 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    const summary = payments.reduce(
+    const summary = allInstallments.reduce(
       (acc, i) => {
         const due = Number(i.amountDue) + Number(i.lateFine);
         const paid = Number(i.amountPaid);
@@ -132,11 +143,81 @@ export async function POST(req: NextRequest) {
     }
 
     const netAmount = Math.max(0, parsed.grossAmount - parsed.discountAmount);
-    const slices = splitInstallments(netAmount, parsed.installmentsCount);
+    const isFlexible = parsed.paymentType !== "FIXED";
+
+    if (isFlexible) {
+      // Optional overall final due date (defaults to 1 year from today for sorting/schema compatibility)
+      let dueDate = new Date();
+      if (parsed.firstDueDate) {
+        const candidate = new Date(parsed.firstDueDate);
+        if (Number.isNaN(candidate.getTime())) {
+          return NextResponse.json({ error: "Invalid due date." }, { status: 400 });
+        }
+        dueDate = candidate;
+      } else {
+        dueDate.setFullYear(dueDate.getFullYear() + 1);
+      }
+
+      const created = await db.studentFeeAssignment.create({
+        data: {
+          collegeId: student.collegeId,
+          studentId: student.id,
+          feeStructureId: parsed.feeStructureId || null,
+          title: parsed.title,
+          grossAmount: parsed.grossAmount,
+          discountAmount: parsed.discountAmount,
+          discountReason: parsed.discountReason || null,
+          netAmount,
+          installments: {
+            create: [
+              {
+                collegeId: student.collegeId,
+                installmentNo: 1,
+                label: "Flexible Fee Balance",
+                dueDate,
+                amountDue: netAmount,
+                status: InstallmentStatus.PENDING,
+              },
+            ],
+          },
+        },
+        include: { installments: { orderBy: { installmentNo: "asc" } } },
+      });
+
+      await writeAuditLog({
+        ctx,
+        collegeId: student.collegeId,
+        module: "FEES",
+        action: "ASSIGN_STUDENT_FEE_FLEXIBLE",
+        entityType: "StudentFeeAssignment",
+        entityId: created.id,
+        newValue: {
+          studentId: student.id,
+          enrollmentNo: student.enrollmentNo,
+          grossAmount: parsed.grossAmount,
+          discountAmount: parsed.discountAmount,
+          discountReason: parsed.discountReason,
+          netAmount,
+          paymentType: "FLEXIBLE",
+        },
+        ipAddress: await getRequestIp(),
+      });
+
+      return NextResponse.json({ data: created }, { status: 201 });
+    }
+
+    // Backward-compatible Fixed Installments split
+    if (!parsed.firstDueDate) {
+      return NextResponse.json(
+        { error: "First due date is required for fixed installments." },
+        { status: 400 }
+      );
+    }
     const firstDue = new Date(parsed.firstDueDate);
     if (Number.isNaN(firstDue.getTime())) {
       return NextResponse.json({ error: "Invalid first due date." }, { status: 400 });
     }
+    const slices = splitInstallments(netAmount, parsed.installmentsCount ?? 2);
 
     const created = await db.studentFeeAssignment.create({
       data: {
@@ -180,6 +261,7 @@ export async function POST(req: NextRequest) {
         discountAmount: parsed.discountAmount,
         discountReason: parsed.discountReason,
         netAmount,
+        paymentType: "FIXED",
         installmentsCount: slices.length,
       },
       ipAddress: await getRequestIp(),
