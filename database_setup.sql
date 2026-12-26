@@ -3174,3 +3174,28 @@ WHERE "isCurrent" = false AND "startDate" > CURRENT_DATE AND "status" <> 'ARCHIV
 UPDATE "public"."AcademicSession"
 SET "status" = 'COMPLETED'
 WHERE "isCurrent" = false AND "endDate" < CURRENT_DATE AND "status" NOT IN ('ARCHIVED', 'CURRENT');
+
+-- ============================================================
+-- Admissions & Enrolled Students Full Upgrade Migration
+-- ============================================================
+ALTER TYPE "StudentStatus" ADD VALUE IF NOT EXISTS 'INACTIVE';
+ALTER TYPE "StudentStatus" ADD VALUE IF NOT EXISTS 'ON_HOLD';
+ALTER TYPE "StudentStatus" ADD VALUE IF NOT EXISTS 'WITHDRAWN';
+
+ALTER TABLE "public"."Application" ADD COLUMN IF NOT EXISTS "motherName" TEXT;
+ALTER TABLE "public"."Application" ADD COLUMN IF NOT EXISTS "neetRank" TEXT;
+ALTER TABLE "public"."Application" ADD COLUMN IF NOT EXISTS "englishMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Application" ADD COLUMN IF NOT EXISTS "physicsMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Application" ADD COLUMN IF NOT EXISTS "chemistryMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Application" ADD COLUMN IF NOT EXISTS "biologyMarks" DECIMAL(5,2);
+ALTER TABLE "public"."Application" ADD COLUMN IF NOT EXISTS "remarks" TEXT;
+
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "motherName" TEXT;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "bloodGroup" TEXT;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "currentSemester" TEXT;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "tenthPercent" DECIMAL(5,2);
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "twelfthPercent" DECIMAL(5,2);
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "neetRank" TEXT;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "remarks" TEXT;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "photoDriver" TEXT;
+ALTER TABLE "public"."Student" ADD COLUMN IF NOT EXISTS "docChecklist" JSONB;
