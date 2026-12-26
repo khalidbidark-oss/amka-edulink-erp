@@ -2825,3 +2825,28 @@ BEGIN
       allowed_mime_types = EXCLUDED.allowed_mime_types;
   END IF;
 END $$;
+
+-- ============================================================================
+-- Performance Hardening: Covering Indexes for All Foreign Keys
+-- (Resolves Supabase database linter 0001_unindexed_foreign_keys)
+-- ============================================================================
+CREATE INDEX IF NOT EXISTS "Application_courseId_idx" ON "public"."Application"("courseId");
+CREATE INDEX IF NOT EXISTS "Application_sessionId_idx" ON "public"."Application"("sessionId");
+CREATE INDEX IF NOT EXISTS "AttendanceSession_subjectId_idx" ON "public"."AttendanceSession"("subjectId");
+CREATE INDEX IF NOT EXISTS "BookIssue_staffId_idx" ON "public"."BookIssue"("staffId");
+CREATE INDEX IF NOT EXISTS "Document_verifiedById_idx" ON "public"."Document"("verifiedById");
+CREATE INDEX IF NOT EXISTS "Exam_courseId_idx" ON "public"."Exam"("courseId");
+CREATE INDEX IF NOT EXISTS "Exam_sessionId_idx" ON "public"."Exam"("sessionId");
+CREATE INDEX IF NOT EXISTS "ExamSchedule_subjectId_idx" ON "public"."ExamSchedule"("subjectId");
+CREATE INDEX IF NOT EXISTS "Lead_courseId_idx" ON "public"."Lead"("courseId");
+CREATE INDEX IF NOT EXISTS "LeadFollowUp_userId_idx" ON "public"."LeadFollowUp"("userId");
+CREATE INDEX IF NOT EXISTS "LeaveRequest_leaveTypeId_idx" ON "public"."LeaveRequest"("leaveTypeId");
+CREATE INDEX IF NOT EXISTS "LedgerTransaction_categoryId_idx" ON "public"."LedgerTransaction"("categoryId");
+CREATE INDEX IF NOT EXISTS "Student_courseId_idx" ON "public"."Student"("courseId");
+CREATE INDEX IF NOT EXISTS "Student_sessionId_idx" ON "public"."Student"("sessionId");
+CREATE INDEX IF NOT EXISTS "StudentFeeAssignment_feeStructureId_idx" ON "public"."StudentFeeAssignment"("feeStructureId");
+CREATE INDEX IF NOT EXISTS "Subject_teacherId_idx" ON "public"."Subject"("teacherId");
+CREATE INDEX IF NOT EXISTS "TimetableSlot_subjectId_idx" ON "public"."TimetableSlot"("subjectId");
+CREATE INDEX IF NOT EXISTS "TransportAllocation_routeId_idx" ON "public"."TransportAllocation"("routeId");
+CREATE INDEX IF NOT EXISTS "TransportAllocation_stopId_idx" ON "public"."TransportAllocation"("stopId");
+CREATE INDEX IF NOT EXISTS "WhatsAppMessageLog_studentId_idx" ON "public"."WhatsAppMessageLog"("studentId");
