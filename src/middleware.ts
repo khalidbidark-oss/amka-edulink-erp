@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 const PROTECTED_PREFIXES = [
   "/dashboard",
+  "/approvals",
   "/universities",
   "/colleges",
   "/sessions",
@@ -49,6 +50,7 @@ export function middleware(req: NextRequest) {
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/approvals/:path*",
     "/universities/:path*",
     "/colleges/:path*",
     "/sessions/:path*",

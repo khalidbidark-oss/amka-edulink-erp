@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { buildAgentScopedWhere, buildCollegeWhere, buildSelfCollegeWhere } from "@/lib/tenant";
-import { ApplicationStatus, CommissionStatus } from "@prisma/client";
+import { AgentEnquiryStatus, ApplicationStatus, CommissionStatus, LeadSource } from "@prisma/client";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
@@ -25,6 +27,8 @@ export async function GET() {
       commissionAgg,
       recentAudit,
       collegeBreakdown,
+      pendingStudentRegistrations,
+      pendingAgentRegistrations,
     ] = await Promise.all([
       db.university.count({ where: { isActive: true } }),
       db.college.count({ where: { ...selfCollegeWhere, isActive: true } }),
@@ -75,28 +79,45 @@ export async function GET() {
             },
           })
         : Promise.resolve([]),
+      ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"].includes(ctx.role)
+        ? db.lead.count({
+            where: {
+              source: LeadSource.WEBSITE,
+              approvalStatus: "PENDING",
+              ...(ctx.role !== "SUPER_ADMIN" && ctx.collegeId ? { collegeId: ctx.collegeId } : {}),
+            },
+          })
+        : Promise.resolve(0),
+      ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"].includes(ctx.role)
+        ? db.agentEnquiry.count({ where: { status: AgentEnquiryStatus.PENDING } })
+        : Promise.resolve(0),
     ]);
 
-    return NextResponse.json({
-      role: ctx.role,
-      collegeId: ctx.collegeId,
-      collegeName: ctx.collegeName,
-      metrics: {
-        universitiesCount,
-        collegesCount,
-        coursesCount,
-        activeSessionsCount,
-        usersCount,
-        totalSeats: seatAgg._sum.totalSeats ?? 0,
-        filledSeats: seatAgg._sum.filledSeats ?? 0,
-        leadsCount,
-        pendingAppsCount,
-        studentsCount,
-        payableCommission: Number(commissionAgg._sum.amount ?? 0),
+    return NextResponse.json(
+      {
+        role: ctx.role,
+        collegeId: ctx.collegeId,
+        collegeName: ctx.collegeName,
+        metrics: {
+          universitiesCount,
+          collegesCount,
+          coursesCount,
+          activeSessionsCount,
+          usersCount,
+          totalSeats: seatAgg._sum.totalSeats ?? 0,
+          filledSeats: seatAgg._sum.filledSeats ?? 0,
+          leadsCount,
+          pendingAppsCount,
+          studentsCount,
+          payableCommission: Number(commissionAgg._sum.amount ?? 0),
+          pendingStudentRegistrations,
+          pendingAgentRegistrations,
+        },
+        recentAudit,
+        collegeBreakdown,
       },
-      recentAudit,
-      collegeBreakdown,
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }

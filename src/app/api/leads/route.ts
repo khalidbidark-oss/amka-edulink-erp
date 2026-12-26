@@ -8,6 +8,8 @@ import { buildAgentScopedWhere, resolveWriteCollegeId } from "@/lib/tenant";
 import { leadSchema } from "@/lib/validators/phase2";
 import type { LeadSource, LeadStatus } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("leads:read");
@@ -25,6 +27,7 @@ export async function GET(req: NextRequest) {
       ...(search
         ? {
             OR: [
+              { referenceNo: { contains: search, mode: "insensitive" as const } },
               { fullName: { contains: search, mode: "insensitive" as const } },
               { fatherName: { contains: search, mode: "insensitive" as const } },
               { phone: { contains: search, mode: "insensitive" as const } },
@@ -67,6 +70,8 @@ export async function GET(req: NextRequest) {
           neetRank: true,
           aadhaarLast4: true, // NEVER expose aadhaarEncrypted in list responses
           aadhaarAddress: true,
+          referenceNo: true,
+          approvalStatus: true,
           createdAt: true,
           college: { select: { id: true, name: true, code: true, slug: true } },
           course: { select: { id: true, name: true, code: true } },
@@ -84,10 +89,13 @@ export async function GET(req: NextRequest) {
       aadhaarMasked: maskAadhaar(r.aadhaarLast4),
     }));
 
-    return NextResponse.json({
-      data,
-      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-    });
+    return NextResponse.json(
+      {
+        data,
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }

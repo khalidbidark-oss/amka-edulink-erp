@@ -3104,3 +3104,29 @@ ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "receivedByName" TEXT;
 ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "voidedAt" TIMESTAMP(3);
 ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "voidReason" TEXT;
 ALTER TABLE "public"."Payment" ADD COLUMN IF NOT EXISTS "voidedById" TEXT;
+
+-- ============================================================
+-- Public Website Registrations & Approvals Center Migration
+-- ============================================================
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "referenceNo" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "approvalStatus" TEXT NOT NULL DEFAULT 'PENDING';
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "assignedCollegeId" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "approvedStudentId" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "reviewedById" TEXT;
+ALTER TABLE "public"."Lead" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP(3);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "Lead_referenceNo_key" ON "public"."Lead"("referenceNo");
+CREATE INDEX IF NOT EXISTS "Lead_source_approvalStatus_idx" ON "public"."Lead"("source", "approvalStatus");
+
+-- Backfill reference numbers for existing website registrations (e.g., AMKA-2026-2Q1AFL)
+UPDATE "public"."Lead"
+SET "referenceNo" = 'AMKA-' || EXTRACT(YEAR FROM "createdAt")::int::text || '-' || UPPER(RIGHT(regexp_replace("id", '[^a-zA-Z0-9]', '', 'g'), 6))
+WHERE "source" = 'WEBSITE' AND "referenceNo" IS NULL;
+
+-- Mark already-converted website leads as APPROVED cleanly
+UPDATE "public"."Lead"
+SET "approvalStatus" = 'APPROVED'
+WHERE "source" = 'WEBSITE' AND "status" = 'CONVERTED' AND "approvalStatus" = 'PENDING';
+
+ALTER TABLE "public"."agent_enquiries" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;

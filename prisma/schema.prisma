@@ -592,6 +592,14 @@ model Lead {
   aadhaarEncrypted  String?
   aadhaarLast4      String?
   aadhaarAddress    String?
+  // Public Website Registration & Approval workflow
+  referenceNo       String?   @unique
+  approvalStatus    String    @default("PENDING")
+  assignedCollegeId String?
+  approvedStudentId String?
+  rejectionReason   String?
+  reviewedById      String?
+  reviewedAt        DateTime?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
@@ -607,6 +615,7 @@ model Lead {
   @@index([agentId])
   @@index([assignedUserId])
   @@index([nextFollowUpAt])
+  @@index([source, approvalStatus])
 }
 
 model LeadFollowUp {
@@ -1843,6 +1852,7 @@ model AgentEnquiry {
   notes            String?
   status           AgentEnquiryStatus @default(PENDING)
   approvedAgentId  String?
+  rejectionReason  String?
   reviewedById     String?
   reviewedAt       DateTime?
   createdAt        DateTime           @default(now())

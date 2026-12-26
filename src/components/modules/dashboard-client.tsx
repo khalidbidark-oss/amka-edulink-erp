@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarRange,
   GraduationCap,
+  Inbox,
   Landmark,
   ShieldCheck,
   Users,
@@ -41,6 +42,8 @@ interface DashboardStats {
     pendingAppsCount: number;
     studentsCount: number;
     payableCommission: number;
+    pendingStudentRegistrations?: number;
+    pendingAgentRegistrations?: number;
   };
   recentAudit: Array<{
     id: string;
@@ -71,7 +74,7 @@ export function DashboardClient({ user }: { user: AuthContext }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/dashboard/stats");
+      const res = await fetch("/api/dashboard/stats", { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) {
         setError(json.error || "Failed to load dashboard summary");
@@ -122,6 +125,53 @@ export function DashboardClient({ user }: { user: AuthContext }) {
       </div>
 
       {error && <ErrorAlert message={error} onRetry={loadStats} />}
+
+      {/* Pending Website Registrations Summary Card */}
+      {["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"].includes(user.role) && (
+        <Card className="border-amber-200 bg-gradient-to-r from-amber-50/90 via-white to-blue-50/60">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+                <Inbox className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Pending Website Registrations
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Review new online student applications &amp; partner agent enquiries submitted on the main website.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
+                  <Link
+                    href="/approvals?tab=students&status=PENDING"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3 py-1 font-semibold text-blue-900 hover:bg-blue-50"
+                  >
+                    Pending Students:
+                    <span className="rounded-full bg-blue-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {loading ? "—" : data?.metrics.pendingStudentRegistrations ?? 0}
+                    </span>
+                  </Link>
+                  <Link
+                    href="/approvals?tab=agents&status=PENDING"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-3 py-1 font-semibold text-emerald-900 hover:bg-emerald-50"
+                  >
+                    Pending Agents:
+                    <span className="rounded-full bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {loading ? "—" : data?.metrics.pendingAgentRegistrations ?? 0}
+                    </span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+            <Link
+              href="/approvals"
+              className="inline-flex w-fit items-center gap-2 rounded-lg bg-blue-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-800 transition-colors shrink-0"
+            >
+              Open Approvals Center <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </Card>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

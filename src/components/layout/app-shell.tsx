@@ -20,6 +20,7 @@ import {
   Handshake,
   IdCard,
   Images,
+  Inbox,
   IndianRupee,
   KeyRound,
   Landmark,
@@ -71,6 +72,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   MessageCircle,
   BarChart3,
   Images,
+  Inbox,
   Settings,
   Users,
   ShieldCheck,
@@ -79,15 +81,34 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
 export function AppShell({
   user,
   customLogoUrl,
+  initialPendingApprovals = 0,
   children,
 }: {
   user: AuthContext;
   customLogoUrl?: string | null;
+  initialPendingApprovals?: number;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [pendingApprovals, setPendingApprovals] = React.useState(initialPendingApprovals);
+
+  React.useEffect(() => {
+    setPendingApprovals(initialPendingApprovals);
+  }, [initialPendingApprovals]);
+
+  React.useEffect(() => {
+    if (!["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"].includes(user.role)) return;
+    fetch("/api/approvals?status=PENDING", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.summary && typeof j.summary.totalPending === "number") {
+          setPendingApprovals(j.summary.totalPending);
+        }
+      })
+      .catch(() => undefined);
+  }, [pathname, user.role]);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [pwdModalOpen, setPwdModalOpen] = React.useState(false);
   const [currentPassword, setCurrentPassword] = React.useState("");
@@ -197,14 +218,28 @@ export function AppShell({
               href={item.href}
               onClick={() => setMobileOpen(false)}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                "flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive
                   ? "bg-blue-700 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.href === "/approvals" && pendingApprovals > 0 && (
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                    isActive
+                      ? "bg-white text-blue-800"
+                      : "bg-red-600 text-white"
+                  )}
+                >
+                  {pendingApprovals}
+                </span>
+              )}
             </Link>
           );
         })}

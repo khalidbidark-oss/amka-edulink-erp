@@ -417,6 +417,13 @@ export const SIDEBAR_NAV: NavItem[] = [
     ],
   },
   {
+    label: "Registrations & Approvals",
+    href: "/approvals",
+    icon: "Inbox",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"],
+  },
+  {
     label: "Universities",
     href: "/universities",
     icon: "Landmark",

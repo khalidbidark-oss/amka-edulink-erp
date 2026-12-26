@@ -8,6 +8,13 @@ import { encryptSecret } from "@/lib/crypto";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
+import { signRegistrationReceiptToken } from "@/lib/registration-receipt-token";
+import {
+  detectProgramCategory,
+  getProgramCategoryLabel,
+} from "@/lib/registration-level";
+
+export const dynamic = "force-dynamic";
 
 const scoreSchema = z.coerce
   .number({ invalid_type_error: "Enter a valid mark between 0 and 100" })
@@ -94,6 +101,7 @@ export async function POST(req: NextRequest) {
       select: {
         id: true,
         name: true,
+        level: true,
         collegeId: true,
         college: {
           select: { id: true, name: true, code: true, contactPhone: true, isActive: true },
@@ -155,6 +163,7 @@ export async function POST(req: NextRequest) {
         aadhaarAddress: parsed.aadhaarAddress,
         source: LeadSource.WEBSITE,
         status: LeadStatus.NEW,
+        approvalStatus: "PENDING",
         notes: summaryLines.join("\n"),
       },
       select: {
@@ -165,6 +174,15 @@ export async function POST(req: NextRequest) {
     });
 
     const referenceId = buildReferenceCode(lead.id);
+    await db.lead.update({
+      where: { id: lead.id },
+      data: { referenceNo: referenceId },
+    });
+
+    const receiptToken = signRegistrationReceiptToken(lead.id, referenceId);
+    const receiptPdfUrl = `/api/public/registration-receipt?ref=${encodeURIComponent(referenceId)}&token=${encodeURIComponent(receiptToken)}`;
+    const programCategory = detectProgramCategory(course.name, course.level);
+    const programLevelLabel = getProgramCategoryLabel(programCategory);
 
     await writeAuditLog({
       collegeId: course.collegeId,
@@ -177,6 +195,7 @@ export async function POST(req: NextRequest) {
         source: "Website Registration",
         referenceId,
         courseName: course.name,
+        programCategory,
         twelfthPercent,
         eligibilityStatus,
       },
@@ -187,6 +206,10 @@ export async function POST(req: NextRequest) {
         message: `Thank you, ${lead.fullName}! Your student registration for AMKA EduLink (${course.name}) has been received.`,
         referenceId,
         leadId: lead.id,
+        receiptToken,
+        receiptPdfUrl,
+        programCategory,
+        programLevelLabel,
         collegeName: "AMKA EduLink",
         collegePhone: course.college.contactPhone,
         courseName: course.name,

@@ -139,6 +139,8 @@ export function PublicSiteClient({
     message: string;
     collegePhone: string | null;
     courseName: string | null;
+    programLevelLabel: string | null;
+    receiptPdfUrl: string | null;
     twelfthPercent: number | null;
     eligibilityStatus: string | null;
   } | null>(null);
@@ -408,6 +410,8 @@ export function PublicSiteClient({
         message: json.message,
         collegePhone: json.collegePhone || primaryContactCollege?.contactPhone || null,
         courseName: json.courseName || null,
+        programLevelLabel: json.programLevelLabel || null,
+        receiptPdfUrl: json.receiptPdfUrl || null,
         twelfthPercent: json.twelfthPercent ?? twelfthCalc.percentage,
         eligibilityStatus: json.eligibilityStatus ?? (twelfthCalc.eligible ? "Eligible" : "Not Eligible"),
       });
@@ -1175,6 +1179,7 @@ export function PublicSiteClient({
                     {successInfo.courseName && (
                       <p className="text-xs text-emerald-800">
                         Institution: <strong>AMKA EduLink</strong> · Course: {successInfo.courseName}
+                        {successInfo.programLevelLabel ? ` (${successInfo.programLevelLabel})` : ""}
                       </p>
                     )}
                     {successInfo.twelfthPercent !== null && (
@@ -1197,7 +1202,28 @@ export function PublicSiteClient({
                     )}
                   </div>
 
+                  <div className="mx-auto max-w-md rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-left text-xs text-amber-900">
+                    <p className="font-bold">Mandatory Original Document Verification:</p>
+                    <p className="mt-0.5 leading-relaxed">
+                      Download your Provisional Registration Receipt below for the exact{" "}
+                      <strong>{successInfo.programLevelLabel || "course-wise"}</strong>{" "}
+                      original documents checklist. Physical verification at the college is
+                      mandatory to confirm admission.
+                    </p>
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    {successInfo.receiptPdfUrl && (
+                      <a
+                        href={successInfo.receiptPdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-blue-800 transition-colors"
+                      >
+                        <BookOpen className="h-4 w-4" />
+                        Download Registration Confirmation Receipt (PDF)
+                      </a>
+                    )}
                     <a
                       href={buildWhatsAppUrl(
                         successInfo.collegePhone,
