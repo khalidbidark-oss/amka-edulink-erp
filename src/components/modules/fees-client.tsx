@@ -1105,18 +1105,19 @@ export function FeesClient({
                                 href={`/api/pdf/receipts/${p.receipt.id}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                title="Download Dual-Copy A4 Receipt PDF (Student + College Copy)"
                                 className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
                               >
-                                <Printer className="h-3 w-3" /> PDF
+                                <Download className="h-3 w-3" /> PDF
                               </a>
                               <a
-                                href={`/api/pdf/receipts/${p.receipt.id}?copy=both`}
+                                href={`/receipts/${p.receipt.id}/print`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title="Office + Student Copy"
+                                title="Print Dual-Copy A4 Receipt (Student + College Copy)"
                                 className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                               >
-                                2-Copy
+                                <Printer className="h-3 w-3" /> Print
                               </a>
                             </>
                           )}
@@ -1503,14 +1504,26 @@ export function FeesClient({
                             <span className="font-bold text-emerald-700">{formatINR(h.amount)}</span>
                             <span className="text-slate-400">Bal: {formatINR(h.runningBalance)}</span>
                             {h.receiptId && (
-                              <a
-                                href={`/api/pdf/receipts/${h.receiptId}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-blue-700 font-semibold hover:underline"
-                              >
-                                PDF
-                              </a>
+                              <>
+                                <a
+                                  href={`/api/pdf/receipts/${h.receiptId}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Download Dual-Copy A4 PDF"
+                                  className="text-blue-700 font-semibold hover:underline"
+                                >
+                                  PDF
+                                </a>
+                                <a
+                                  href={`/receipts/${h.receiptId}/print`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Print Dual-Copy A4 Receipt"
+                                  className="text-slate-600 font-semibold hover:underline"
+                                >
+                                  Print
+                                </a>
+                              </>
                             )}
                             {strictSuperAdmin && h.status === "CAPTURED" && (
                               <Button

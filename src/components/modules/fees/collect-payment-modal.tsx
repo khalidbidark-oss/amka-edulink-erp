@@ -257,15 +257,15 @@ export function CollectPaymentModal({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
             >
-              <Printer className="h-4 w-4" /> Print / Download Receipt PDF
+              <Printer className="h-4 w-4" /> Download Dual-Copy A4 PDF
             </a>
             <a
-              href={receiptInfo.receiptBothUrl}
+              href={receiptInfo.receiptPdfUrl.replace("/api/pdf/receipts/", "/receipts/") + "/print"}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
             >
-              <Printer className="h-4 w-4" /> Office + Student Copy
+              <Printer className="h-4 w-4" /> Print A4 Page
             </a>
             <a
               href={buildWhatsAppShareUrl(receiptInfo.studentPhone, receiptInfo.whatsappMessage)}
