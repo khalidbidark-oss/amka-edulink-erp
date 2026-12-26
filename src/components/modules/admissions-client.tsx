@@ -446,7 +446,7 @@ export function AdmissionsClient({
                 setForm({
                   collegeId: canPickCollege ? defCol : "",
                   courseId: courses.find((c) => !canPickCollege || c.collegeId === defCol)?.id ?? "",
-                  sessionId: sessions.find((s) => !canPickCollege || s.collegeId === defCol)?.id ?? "",
+                  sessionId: sessions.find((s) => !canPickCollege || !s.collegeId || s.collegeId === defCol)?.id ?? "",
                   applicantName: "",
                   email: "",
                   phone: "",
@@ -640,7 +640,7 @@ export function AdmissionsClient({
                 <Select value={form.sessionId} onChange={(e) => setForm({ ...form, sessionId: e.target.value })} required>
                   <option value="">Select session...</option>
                   {sessions
-                    .filter((s) => !canPickCollege || !form.collegeId || s.collegeId === form.collegeId)
+                    .filter((s) => !canPickCollege || !form.collegeId || !s.collegeId || s.collegeId === form.collegeId)
                     .map((s) => (
                       <option key={s.id} value={s.id}>{s.label}</option>
                     ))}

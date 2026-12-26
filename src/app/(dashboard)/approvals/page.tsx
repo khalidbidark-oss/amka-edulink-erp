@@ -33,7 +33,9 @@ export default async function ApprovalsPage() {
     db.academicSession.findMany({
       where: {
         isActive: true,
-        ...(!isSuperAdmin && user.collegeId ? { collegeId: user.collegeId } : {}),
+        ...(!isSuperAdmin && user.collegeId
+          ? { OR: [{ collegeId: user.collegeId }, { collegeId: null }] }
+          : {}),
       },
       orderBy: [{ isCurrent: "desc" }, { startDate: "desc" }],
       select: { id: true, label: true, collegeId: true, isCurrent: true },

@@ -3130,3 +3130,47 @@ SET "approvalStatus" = 'APPROVED'
 WHERE "source" = 'WEBSITE' AND "status" = 'CONVERTED' AND "approvalStatus" = 'PENDING';
 
 ALTER TABLE "public"."agent_enquiries" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
+
+-- ============================================================
+-- Global Academic Sessions & Lifecycle Status Upgrade
+-- ============================================================
+DO $$ BEGIN
+  CREATE TYPE "SessionStatus" AS ENUM ('CURRENT', 'UPCOMING', 'COMPLETED', 'ARCHIVED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+ALTER TABLE "public"."AcademicSession" ALTER COLUMN "collegeId" DROP NOT NULL;
+
+ALTER TABLE "public"."AcademicSession" DROP CONSTRAINT IF EXISTS "AcademicSession_collegeId_fkey";
+DO $$ BEGIN
+  ALTER TABLE "public"."AcademicSession"
+    ADD CONSTRAINT "AcademicSession_collegeId_fkey"
+    FOREIGN KEY ("collegeId") REFERENCES "public"."College"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+ALTER TABLE "public"."AcademicSession" ADD COLUMN IF NOT EXISTS "status" "SessionStatus" NOT NULL DEFAULT 'UPCOMING';
+ALTER TABLE "public"."AcademicSession" ADD COLUMN IF NOT EXISTS "admissionsOpen" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "public"."AcademicSession" ADD COLUMN IF NOT EXISTS "admissionStartDate" DATE;
+ALTER TABLE "public"."AcademicSession" ADD COLUMN IF NOT EXISTS "admissionEndDate" DATE;
+ALTER TABLE "public"."AcademicSession" ADD COLUMN IF NOT EXISTS "notes" TEXT;
+
+-- Prevent duplicate global session labels (PostgreSQL NULL != NULL workaround)
+CREATE UNIQUE INDEX IF NOT EXISTS "AcademicSession_global_label_key"
+  ON "public"."AcademicSession"("label")
+  WHERE "collegeId" IS NULL;
+
+CREATE INDEX IF NOT EXISTS "AcademicSession_status_idx" ON "public"."AcademicSession"("status");
+CREATE INDEX IF NOT EXISTS "AcademicSession_admissionsOpen_idx" ON "public"."AcademicSession"("admissionsOpen");
+
+-- Smart lifecycle status backfill (never falsely archive future sessions!)
+UPDATE "public"."AcademicSession"
+SET "status" = 'CURRENT', "admissionsOpen" = true
+WHERE "isCurrent" = true;
+
+UPDATE "public"."AcademicSession"
+SET "status" = 'UPCOMING'
+WHERE "isCurrent" = false AND "startDate" > CURRENT_DATE AND "status" <> 'ARCHIVED';
+
+UPDATE "public"."AcademicSession"
+SET "status" = 'COMPLETED'
+WHERE "isCurrent" = false AND "endDate" < CURRENT_DATE AND "status" NOT IN ('ARCHIVED', 'CURRENT');

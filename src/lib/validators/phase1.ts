@@ -77,7 +77,7 @@ export const collegeSchema = z.object({
 });
 
 export const sessionSchema = z.object({
-  collegeId: z.string().optional(),
+  collegeId: z.string().trim().optional().nullable(),
   label: z
     .string()
     .trim()
@@ -85,7 +85,12 @@ export const sessionSchema = z.object({
     .max(40),
   startDate: z.string().min(1, "Start date is required"),
   endDate: z.string().min(1, "End date is required"),
+  status: z.enum(["CURRENT", "UPCOMING", "COMPLETED", "ARCHIVED"]).optional(),
   isCurrent: z.boolean().optional(),
+  admissionsOpen: z.boolean().optional(),
+  admissionStartDate: z.string().trim().optional().nullable().or(z.literal("")),
+  admissionEndDate: z.string().trim().optional().nullable().or(z.literal("")),
+  notes: z.string().trim().max(400).optional().nullable().or(z.literal("")),
   isActive: z.boolean().optional(),
 });
 

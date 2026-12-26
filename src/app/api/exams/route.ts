@@ -52,7 +52,9 @@ export async function POST(req: NextRequest) {
 
     const [course, session] = await Promise.all([
       db.course.findFirst({ where: { id: parsed.courseId, collegeId } }),
-      db.academicSession.findFirst({ where: { id: parsed.sessionId, collegeId } }),
+      db.academicSession.findFirst({
+        where: { id: parsed.sessionId, OR: [{ collegeId }, { collegeId: null }] },
+      }),
     ]);
     if (!course || !session) {
       return NextResponse.json({ error: "Course or session does not belong to this college." }, { status: 400 });

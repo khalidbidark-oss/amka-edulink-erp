@@ -34,9 +34,11 @@ export default async function FeesPage() {
       ? db.academicSession.findMany({
           where: {
             isActive: true,
-            ...(!isSuperAdmin && user.collegeId ? { collegeId: user.collegeId } : {}),
+            ...(!isSuperAdmin && user.collegeId
+              ? { OR: [{ collegeId: user.collegeId }, { collegeId: null }] }
+              : {}),
           },
-          orderBy: { startDate: "desc" },
+          orderBy: [{ isCurrent: "desc" }, { startDate: "desc" }],
           select: { id: true, label: true, collegeId: true },
         })
       : Promise.resolve([]),

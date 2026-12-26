@@ -198,7 +198,7 @@ export function CoursesClient({
 
   function openFeeModal(c: CourseItem) {
     setFeeCourse(c);
-    const courseSessions = sessions.filter((s) => s.collegeId === c.collegeId);
+    const courseSessions = sessions.filter((s) => !s.collegeId || s.collegeId === c.collegeId);
     const existing = c.feeStructures[0];
     setFeeForm({
       sessionId: existing?.session.id ?? courseSessions[0]?.id ?? "",
@@ -632,7 +632,7 @@ export function CoursesClient({
               >
                 <option value="">Select session...</option>
                 {sessions
-                  .filter((s) => s.collegeId === feeCourse?.collegeId)
+                  .filter((s) => !s.collegeId || s.collegeId === feeCourse?.collegeId)
                   .map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.label}

@@ -119,7 +119,7 @@ export function ApprovalsClient({
   canApproveAgents: boolean;
   colleges: Array<{ id: string; name: string; code: string }>;
   courses: Array<{ id: string; name: string; code: string; level: string; collegeId: string }>;
-  sessions: Array<{ id: string; label: string; collegeId: string; isCurrent: boolean }>;
+  sessions: Array<{ id: string; label: string; collegeId: string | null; isCurrent: boolean }>;
 }) {
   const strictSuperAdmin =
     isSuperAdmin && String(role ?? "").trim().toUpperCase() === "SUPER_ADMIN";
@@ -259,7 +259,7 @@ export function ApprovalsClient({
       colCourses.find((c) => c.id === row.course?.id) ||
       colCourses.find((c) => c.name.toLowerCase() === (row.course?.name ?? "").toLowerCase()) ||
       colCourses[0];
-    const colSessions = sessions.filter((s) => s.collegeId === defaultCol);
+    const colSessions = sessions.filter((s) => !s.collegeId || s.collegeId === defaultCol);
     const matchedSession = colSessions.find((s) => s.isCurrent) || colSessions[0];
     setAdmCollegeId(defaultCol);
     setAdmCourseId(matchedCourse?.id ?? "");
@@ -274,7 +274,7 @@ export function ApprovalsClient({
     const matchedCourse =
       colCourses.find((c) => c.name.toLowerCase() === targetName) || colCourses[0];
     setAdmCourseId(matchedCourse?.id ?? "");
-    const colSessions = sessions.filter((s) => s.collegeId === newColId);
+    const colSessions = sessions.filter((s) => !s.collegeId || s.collegeId === newColId);
     const matchedSession = colSessions.find((s) => s.isCurrent) || colSessions[0];
     setAdmSessionId(matchedSession?.id ?? "");
   }
@@ -509,7 +509,7 @@ export function ApprovalsClient({
         ).length;
 
   const colCourses = courses.filter((c) => c.collegeId === admCollegeId);
-  const colSessions = sessions.filter((s) => s.collegeId === admCollegeId);
+  const colSessions = sessions.filter((s) => !s.collegeId || s.collegeId === admCollegeId);
 
   return (
     <div className="space-y-5">

@@ -120,7 +120,7 @@ export function FeesClient({
   canExport: boolean;
   colleges: Array<{ id: string; name: string; code: string }>;
   courses: Array<{ id: string; name: string; code: string; collegeId: string }>;
-  sessions: Array<{ id: string; label: string; collegeId: string }>;
+  sessions: Array<{ id: string; label: string; collegeId: string | null }>;
 }) {
   const [tab, setTab] = React.useState<FeesTab>("accounts");
   const [items, setItems] = React.useState<AssignmentRow[]>([]);
@@ -1695,7 +1695,7 @@ export function FeesClient({
               <Label>Session</Label>
               <Select value={bulkForm.sessionId} onChange={(e) => setBulkForm({ ...bulkForm, sessionId: e.target.value })}>
                 <option value="">All Sessions</option>
-                {sessions.filter((s) => !bulkForm.collegeId || s.collegeId === bulkForm.collegeId).map((s) => (
+                {sessions.filter((s) => !bulkForm.collegeId || !s.collegeId || s.collegeId === bulkForm.collegeId).map((s) => (
                   <option key={s.id} value={s.id}>{s.label}</option>
                 ))}
               </Select>

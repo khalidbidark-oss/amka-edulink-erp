@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (!session || session.collegeId !== collegeId) {
+    if (!session || (session.collegeId !== null && session.collegeId !== collegeId)) {
       return NextResponse.json(
         { error: "Academic session does not belong to the selected college." },
         { status: 400 }

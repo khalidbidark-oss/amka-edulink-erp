@@ -109,7 +109,9 @@ export async function POST(req: NextRequest) {
     const [college, course, session] = await Promise.all([
       db.college.findUnique({ where: { id: collegeId }, select: { id: true, code: true } }),
       db.course.findFirst({ where: { id: parsed.courseId, collegeId } }),
-      db.academicSession.findFirst({ where: { id: parsed.sessionId, collegeId } }),
+      db.academicSession.findFirst({
+        where: { id: parsed.sessionId, OR: [{ collegeId }, { collegeId: null }] },
+      }),
     ]);
     if (!college) return NextResponse.json({ error: "College not found" }, { status: 404 });
     if (!course) {

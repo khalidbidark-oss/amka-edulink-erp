@@ -329,18 +329,31 @@ model College {
   @@index([isActive])
 }
 
-model AcademicSession {
-  id        String         @id @default(cuid())
-  collegeId String
-  label     String
-  startDate DateTime       @db.Date
-  endDate   DateTime       @db.Date
-  isCurrent Boolean        @default(false)
-  isActive  Boolean        @default(true)
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
+enum SessionStatus {
+  CURRENT
+  UPCOMING
+  COMPLETED
+  ARCHIVED
+}
 
-  college       College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+model AcademicSession {
+  id                 String         @id @default(cuid())
+  /// NULL = Global / Common across ALL Affiliated Colleges
+  collegeId          String?
+  label              String
+  startDate          DateTime       @db.Date
+  endDate            DateTime       @db.Date
+  status             SessionStatus  @default(UPCOMING)
+  isCurrent          Boolean        @default(false)
+  admissionsOpen     Boolean        @default(false)
+  admissionStartDate DateTime?      @db.Date
+  admissionEndDate   DateTime?      @db.Date
+  notes              String?
+  isActive           Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  college       College?       @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   feeStructures FeeStructure[]
   applications  Application[]
   students      Student[]
@@ -350,6 +363,8 @@ model AcademicSession {
   @@unique([collegeId, label])
   @@index([collegeId])
   @@index([collegeId, isCurrent])
+  @@index([status])
+  @@index([admissionsOpen])
 }
 
 model Course {

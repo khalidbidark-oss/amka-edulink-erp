@@ -9,9 +9,10 @@ export default async function SessionsPage() {
   const user = await getSessionContext();
   if (!user) redirect("/login");
   if (!hasPermission(user.role, "sessions:read")) redirect("/dashboard");
+  const isSuperAdmin = String(user.role).toUpperCase() === "SUPER_ADMIN";
   return (
     <SessionsClient
-      isSuperAdmin={user.role === "SUPER_ADMIN"}
+      isSuperAdmin={isSuperAdmin}
       canWrite={hasPermission(user.role, "sessions:write")}
     />
   );

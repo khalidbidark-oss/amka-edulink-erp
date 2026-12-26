@@ -59,7 +59,10 @@ export async function POST(
       const [college, course, session] = await Promise.all([
         tx.college.findUnique({ where: { id: parsed.collegeId }, select: { id: true, code: true, name: true, isActive: true } }),
         tx.course.findFirst({ where: { id: parsed.courseId, collegeId: parsed.collegeId }, select: { id: true, code: true, name: true, totalSeats: true, filledSeats: true } }),
-        tx.academicSession.findFirst({ where: { id: parsed.sessionId, collegeId: parsed.collegeId }, select: { id: true, label: true } }),
+        tx.academicSession.findFirst({
+          where: { id: parsed.sessionId, OR: [{ collegeId: parsed.collegeId }, { collegeId: null }] },
+          select: { id: true, label: true },
+        }),
       ]);
 
       if (!college) return { error: "Selected affiliated college not found.", status: 404 as const };

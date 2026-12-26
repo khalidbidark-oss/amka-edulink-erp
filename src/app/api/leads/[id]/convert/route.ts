@@ -58,11 +58,18 @@ export async function POST(
     const session =
       (body.sessionId
         ? await db.academicSession.findFirst({
-            where: { id: String(body.sessionId), collegeId: lead.collegeId },
+            where: {
+              id: String(body.sessionId),
+              OR: [{ collegeId: lead.collegeId }, { collegeId: null }],
+            },
           })
         : null) ??
       (await db.academicSession.findFirst({
-        where: { collegeId: lead.collegeId, isCurrent: true },
+        where: {
+          OR: [{ collegeId: lead.collegeId }, { collegeId: null }],
+          isCurrent: true,
+        },
+        orderBy: { collegeId: "desc" },
       }));
 
     if (!session) {

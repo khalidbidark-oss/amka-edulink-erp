@@ -33,7 +33,14 @@ export async function GET() {
       db.university.count({ where: { isActive: true } }),
       db.college.count({ where: { ...selfCollegeWhere, isActive: true } }),
       db.course.count({ where: { ...collegeWhere, isActive: true } }),
-      db.academicSession.count({ where: { ...collegeWhere, isCurrent: true } }),
+      db.academicSession.count({
+        where: {
+          isCurrent: true,
+          ...(ctx.role !== "SUPER_ADMIN" && ctx.collegeId
+            ? { OR: [{ collegeId: ctx.collegeId }, { collegeId: null }] }
+            : {}),
+        },
+      }),
       ctx.role === "SUPER_ADMIN" || ctx.role === "COLLEGE_ADMIN"
         ? db.user.count({ where: { ...collegeWhere, isActive: true } })
         : Promise.resolve(0),
