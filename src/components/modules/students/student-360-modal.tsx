@@ -121,7 +121,7 @@ interface Student360Data {
     route: { routeName: string; routeCode: string | null };
     stop: { stopName: string };
   }>;
-  idCards: Array<{ id: string; cardNo: string; validUntil: string }>;
+  idCards: Array<{ id: string; cardNo: string; validUntil: string; status?: string; qrToken?: string }>;
   results?: Array<{
     id: string;
     examId: string;
@@ -571,11 +571,21 @@ export function Student360Modal({
               {data.idCards.length > 0 && (
                 <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
                   {data.idCards.map((card) => (
-                    <div key={card.id} className="flex items-center justify-between px-3.5 py-2.5">
-                      <span className="font-mono font-bold text-slate-800">{card.cardNo}</span>
-                      <a href={`/api/pdf/id-cards/${card.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-700 font-semibold hover:underline">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Download ID Card PDF
-                      </a>
+                    <div key={card.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-slate-800">{card.cardNo}</span>
+                        {card.status && <Badge variant={card.status === "ACTIVE" ? "success" : "danger"}>{card.status}</Badge>}
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        {card.qrToken && (
+                          <a href={`/verify/id/${card.qrToken}`} target="_blank" rel="noopener noreferrer" className="text-slate-600 font-semibold hover:underline">
+                            Verify QR
+                          </a>
+                        )}
+                        <a href={`/api/pdf/id-cards/${card.id}?format=cr80`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-700 font-semibold hover:underline">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> CR80 PVC PDF
+                        </a>
+                      </div>
                     </div>
                   ))}
                 </div>

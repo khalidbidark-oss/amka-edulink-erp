@@ -3,54 +3,128 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { buildCollegeWhere } from "@/lib/tenant";
-import { generateIdCardsPdf } from "@/lib/pdf/id-card";
+import { loadCustomLogoBufferForPdf } from "@/lib/pdf/receipt-data";
+import {
+  dataUriToBuffer,
+  generateIdCardsPdf,
+  loadImageBufferForPdf,
+} from "@/lib/pdf/id-card";
 import type { IdCardHolderType } from "@prisma/client";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("idcards:manage");
-    const holderType = req.nextUrl.searchParams.get("holderType") as IdCardHolderType | null;
-    const baseWhere = buildCollegeWhere(ctx, req.nextUrl.searchParams.get("collegeId"));
+    const sp = req.nextUrl.searchParams;
+    const holderType = sp.get("holderType") as IdCardHolderType | null;
+    const idsParam = sp.get("ids")?.trim() || "";
+    const ids = idsParam ? idsParam.split(",").map((x) => x.trim()).filter(Boolean) : [];
+    const layout: 8 | 10 = sp.get("layout") === "10" ? 10 : 8;
+    const baseWhere = buildCollegeWhere(ctx, sp.get("collegeId"));
 
     const cards = await db.idCard.findMany({
       where: {
         ...baseWhere,
+        status: "ACTIVE",
+        ...(ids.length > 0 ? { id: { in: ids } } : {}),
         ...(holderType ? { holderType } : {}),
       },
       orderBy: { issuedAt: "desc" },
       take: 80,
       include: {
-        college: { select: { name: true, code: true } },
-        student: { select: { fullName: true, enrollmentNo: true, phone: true, course: { select: { name: true } } } },
-        staff: { select: { fullName: true, employeeCode: true, phone: true, designation: true, department: true } },
+        college: true,
+        student: {
+          include: {
+            course: { select: { name: true } },
+            hostelAllocations: { where: { isActive: true }, take: 1, select: { id: true } },
+            transportAllocations: { where: { isActive: true }, take: 1, select: { id: true } },
+          },
+        },
+        staff: true,
       },
     });
 
     if (cards.length === 0) {
-      return NextResponse.json({ error: "No ID cards found to print." }, { status: 404 });
+      return NextResponse.json({ error: "No active ID cards found to print." }, { status: 404 });
     }
 
-    const pdf = await generateIdCardsPdf(
-      cards.map((card) => ({
-        cardNo: card.cardNo,
-        qrToken: card.qrToken,
-        holderType: card.holderType,
-        fullName: card.student?.fullName ?? card.staff?.fullName ?? "Holder",
-        identifier: card.student?.enrollmentNo ?? card.staff?.employeeCode ?? "",
-        subtitle:
-          card.student?.course.name ??
-          `${card.staff?.designation ?? ""} · ${card.staff?.department ?? ""}`,
-        phone: card.student?.phone ?? card.staff?.phone ?? "",
-        validUntil: card.validUntil,
-        collegeName: card.college.name,
-        collegeCode: card.college.code,
-      }))
+    const [logoSetting, allTemplates] = await Promise.all([
+      db.siteSetting.findUnique({ where: { key: "custom_logo" } }).catch(() => null),
+      db.idCardTemplate.findMany(),
+    ]);
+    const logoBuffer = await loadCustomLogoBufferForPdf(
+      logoSetting
+        ? {
+            driver: logoSetting.driver || "blob",
+            storageKey: logoSetting.value,
+            mimeType: logoSetting.mimeType || "image/png",
+          }
+        : null
     );
+
+    const origin = req.nextUrl.origin;
+    const items = await Promise.all(
+      cards.map(async (card) => {
+        const tpl =
+          allTemplates.find((t) => t.collegeId === card.collegeId && t.cardFor === card.holderType) ??
+          allTemplates.find((t) => t.collegeId === null && t.cardFor === card.holderType);
+        const photoBuffer = await loadImageBufferForPdf(
+          card.student?.photoDriver ?? card.staff?.photoDriver,
+          card.student?.photoKey ?? card.staff?.photoKey
+        );
+        const hostelBusTag = card.student
+          ? [
+              card.student.hostelAllocations.length > 0 ? "HOSTELLER" : "",
+              card.student.transportAllocations.length > 0 ? "BUS PASS" : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "";
+        return {
+          cardNo: card.cardNo,
+          qrToken: card.qrToken,
+          verifyUrl: `${origin}/verify/id/${card.qrToken}`,
+          holderType: card.holderType,
+          fullName: card.student?.fullName ?? card.staff?.fullName ?? "Holder",
+          identifier: card.student?.enrollmentNo ?? card.staff?.employeeCode ?? "",
+          subtitle: card.student
+            ? `${card.student.course.name} (Year ${card.student.currentYear})`
+            : `${card.staff?.designation ?? ""} · ${card.staff?.department ?? ""}`,
+          phone: card.student?.phone ?? card.staff?.phone ?? "",
+          bloodGroup: card.student?.bloodGroup ?? card.staff?.bloodGroup ?? null,
+          emergencyPhone: card.college.contactPhone,
+          hostelBusTag,
+          validUntil: card.validUntil,
+          validityLabel: tpl?.validityLabel ?? null,
+          collegeName: card.college.name,
+          collegeCode: card.college.code,
+          collegeAddress: card.college.address,
+          collegePhone: card.college.contactPhone,
+          orientation: tpl?.orientation ?? "LANDSCAPE",
+          accentColor: tpl?.accentColor ?? (card.holderType === "STUDENT" ? "#1e3a8a" : "#0f172a"),
+          showBloodGroup: tpl?.showBloodGroup ?? true,
+          showEmergencyPhone: tpl?.showEmergencyPhone ?? true,
+          showHostelBusBadge: tpl?.showHostelBusBadge ?? true,
+          backSideInstructions: tpl?.backSideInstructions ?? null,
+          photoBuffer,
+          logoBuffer,
+          signatureBuffer: dataUriToBuffer(tpl?.principalSignatureData),
+        };
+      })
+    );
+
+    const pdf = await generateIdCardsPdf(items, layout);
+
+    await db.idCard.updateMany({
+      where: { id: { in: cards.map((c) => c.id) } },
+      data: { printedCount: { increment: 1 }, lastPrintedAt: new Date() },
+    }).catch(() => {});
 
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="amka-edulink-id-cards-bulk.pdf"`,
+        "Content-Disposition": `inline; filename="AMKA_ID_Cards_Bulk_A4_${layout}.pdf"`,
         "Cache-Control": "private, no-store",
       },
     });

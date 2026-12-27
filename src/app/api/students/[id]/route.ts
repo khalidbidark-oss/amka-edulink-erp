@@ -139,7 +139,7 @@ export async function GET(
         idCards: {
           orderBy: { issuedAt: "desc" },
           take: 3,
-          select: { id: true, cardNo: true, validUntil: true, issuedAt: true },
+          select: { id: true, cardNo: true, validUntil: true, issuedAt: true, status: true, qrToken: true },
         },
         resultPublications: {
           orderBy: { publishedAt: "desc" },

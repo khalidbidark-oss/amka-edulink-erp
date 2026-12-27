@@ -343,6 +343,7 @@ model College {
   attendanceRecords    AttendanceRecord[]
   staffAttendance      StaffAttendance[]
   idCards              IdCard[]
+  idCardTemplates      IdCardTemplate[]
   timetableSlots       TimetableSlot[]
   studyMaterials       StudyMaterial[]
   assignments          Assignment[]
@@ -1449,16 +1450,43 @@ model StaffAttendance {
   @@index([collegeId, date])
 }
 
+enum IdCardStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+  LOST
+}
+
+enum IdCardIssueType {
+  NEW
+  REISSUE_LOST
+  REISSUE_DAMAGED
+  RENEWAL
+}
+
+enum IdCardOrientation {
+  PORTRAIT
+  LANDSCAPE
+}
+
 model IdCard {
-  id         String           @id @default(cuid())
-  collegeId  String
-  holderType IdCardHolderType
-  studentId  String?
-  staffId    String?
-  cardNo     String
-  qrToken    String           @unique
-  validUntil DateTime         @db.Date
-  issuedAt   DateTime         @default(now())
+  id            String          @id @default(cuid())
+  collegeId     String
+  holderType    IdCardHolderType
+  studentId     String?
+  staffId       String?
+  cardNo        String
+  qrToken       String          @unique
+  issueType     IdCardIssueType @default(NEW) @map("issue_type")
+  validFrom     DateTime?       @map("valid_from") @db.Date
+  validUntil    DateTime        @db.Date
+  status        IdCardStatus    @default(ACTIVE)
+  printedCount  Int             @default(0) @map("printed_count")
+  lastPrintedAt DateTime?       @map("last_printed_at")
+  issuedById    String?         @map("issued_by_id")
+  revokedReason String?         @map("revoked_reason")
+  issuedAt      DateTime        @default(now())
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at")
 
   college College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   student Student?      @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -1468,6 +1496,27 @@ model IdCard {
   @@index([collegeId])
   @@index([studentId])
   @@index([staffId])
+  @@index([status])
+}
+
+model IdCardTemplate {
+  id                     String            @id @default(cuid())
+  collegeId              String?           @map("college_id")
+  cardFor                IdCardHolderType  @map("card_for")
+  orientation            IdCardOrientation @default(LANDSCAPE)
+  accentColor            String            @default("#1e3a8a") @map("accent_color")
+  showBloodGroup         Boolean           @default(true) @map("show_blood_group")
+  showEmergencyPhone     Boolean           @default(true) @map("show_emergency_phone")
+  showHostelBusBadge     Boolean           @default(true) @map("show_hostel_bus_badge")
+  backSideInstructions   String?           @map("back_side_instructions")
+  principalSignatureData String?           @map("principal_signature_data")
+  validityLabel          String?           @map("validity_label")
+  updatedAt              DateTime          @default(now()) @updatedAt @map("updated_at")
+
+  college College? @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@unique([collegeId, cardFor])
+  @@map("id_card_templates")
 }
 
 enum RoomType {
