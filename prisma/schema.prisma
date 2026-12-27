@@ -2106,11 +2106,16 @@ model GalleryPhoto {
   caption       String?
   category      GalleryCategory @default(COLLEGE_PHOTO)
   eventDate     DateTime?       @db.Date
-  storageDriver String          @default("blob")
-  storageKey    String
-  mimeType      String
-  sizeBytes     Int
-  isPublished   Boolean         @default(true)
+  storageDriver      String          @default("blob")
+  storageKey         String
+  cloudinaryPublicId String?
+  imageUrl           String?
+  originalUrl        String?
+  enhancementMode    String?
+  enhancementEngine  String?
+  mimeType           String
+  sizeBytes          Int
+  isPublished        Boolean         @default(true)
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 

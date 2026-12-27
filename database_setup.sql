@@ -3815,3 +3815,10 @@ INSERT INTO "chart_of_accounts" ("id","code","name","group","isSystem","isActive
   ('coa-4005','4005','General Operating Expenses','EXPENSE',true,true)
 ON CONFLICT ("code") DO NOTHING;
 
+-- Idempotent Cloudinary AI Photo Enhancement Columns on GalleryPhoto
+ALTER TABLE "GalleryPhoto" ADD COLUMN IF NOT EXISTS "cloudinaryPublicId" TEXT;
+ALTER TABLE "GalleryPhoto" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;
+ALTER TABLE "GalleryPhoto" ADD COLUMN IF NOT EXISTS "originalUrl" TEXT;
+ALTER TABLE "GalleryPhoto" ADD COLUMN IF NOT EXISTS "enhancementMode" TEXT;
+ALTER TABLE "GalleryPhoto" ADD COLUMN IF NOT EXISTS "enhancementEngine" TEXT;
+

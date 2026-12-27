@@ -33,10 +33,13 @@ export async function GET(
   } else {
     const photo = await db.galleryPhoto.findFirst({
       where: { id, isPublished: true },
-      select: { storageDriver: true, storageKey: true, mimeType: true },
+      select: { storageDriver: true, storageKey: true, mimeType: true, imageUrl: true },
     });
     if (!photo) {
       return NextResponse.json({ error: "Photo not found." }, { status: 404 });
+    }
+    if (photo.imageUrl && photo.imageUrl.startsWith("https://")) {
+      return NextResponse.redirect(photo.imageUrl, 302);
     }
     driver = photo.storageDriver;
     storageKey = photo.storageKey;
