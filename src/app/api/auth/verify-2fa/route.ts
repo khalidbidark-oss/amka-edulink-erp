@@ -11,6 +11,10 @@ import {
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { decryptSecret, safeEqual } from "@/lib/crypto";
+import {
+  getFirstAccessibleRoute,
+  resolveEffectiveModules,
+} from "@/lib/module-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   attachTrustedDeviceCookie,
@@ -261,15 +265,22 @@ export async function POST(req: NextRequest) {
       ipAddress: ip,
     });
 
+    const effectiveModules = resolveEffectiveModules(user.role, user.assignedModules);
+    const redirectTo = getFirstAccessibleRoute(user.role, effectiveModules);
+
     const res = NextResponse.json({
+      redirectTo,
       user: {
         id: user.id,
         fullName: user.fullName,
+        workTitle: user.workTitle ?? null,
         email: user.email,
         role: user.role,
         collegeId: user.collegeId,
         collegeName: user.college?.name ?? null,
         collegeCode: user.college?.code ?? null,
+        effectiveModules,
+        firstAccessibleRoute: redirectTo,
       },
       usedBackupCode,
       remainingBackupCodes: usedBackupCode ? remainingBackupCodes : undefined,

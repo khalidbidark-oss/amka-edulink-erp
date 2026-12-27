@@ -8,43 +8,27 @@ import {
   Building2,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   ShieldCheck,
-  UserCheck,
-  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/inputs";
-import {
-  parsePortalRole,
-  PORTAL_ROLE_MAP,
-  PORTAL_ROLES,
-  type PortalRoleKey,
-} from "@/lib/auth-portal";
+import type { UserRole } from "@prisma/client";
 
-const DEMO_ACCOUNTS = [
-  { label: "Super Admin (All Colleges)", email: "superadmin@amkaedulink.in", scope: "Global", portal: "super_admin" as PortalRoleKey },
-  { label: "College Admin (AITM)", email: "admin.aitm@amkaedulink.in", scope: "AITM", portal: "admin" as PortalRoleKey },
-  { label: "College Admin (GVCSC)", email: "admin.gvcsc@amkaedulink.in", scope: "GVCSC", portal: "admin" as PortalRoleKey },
-  { label: "Admission Handler", email: "admission.aitm@amkaedulink.in", scope: "AITM", portal: "admission_handler" as PortalRoleKey },
-  { label: "Accountant", email: "accounts.aitm@amkaedulink.in", scope: "AITM", portal: "accountant" as PortalRoleKey },
-];
+interface LoginDropdownOption {
+  value: string;
+  selectedUserId: string | null;
+  role: UserRole;
+  label: string;
+  groupLabel: string;
+  count?: number;
+}
 
-const ROLE_ICONS = {
-  super_admin: ShieldCheck,
-  admin: Building2,
-  accountant: Wallet,
-  admission_handler: UserCheck,
-} as const;
-
-const SHOW_DEMO_LOGINS =
-  process.env.NODE_ENV !== "production" ||
-  process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS === "true";
-
-function sanitizeNextPath(raw: string | null): string {
+function sanitizeNextPath(raw: string | null): string | null {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
-    return "/dashboard";
+    return null;
   }
   return raw;
 }
@@ -62,14 +46,18 @@ function LoginForm({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = sanitizeNextPath(searchParams.get("next"));
-  const initialPortalRole = parsePortalRole(searchParams.get("role"));
+  const requestedNext = sanitizeNextPath(searchParams.get("next"));
 
-  const [selectedRole, setSelectedRole] = React.useState<PortalRoleKey | null>(
-    initialPortalRole
-  );
+  const [optionsMode, setOptionsMode] = React.useState<"WORKERS" | "ROLES">("WORKERS");
+  const [options, setOptions] = React.useState<LoginDropdownOption[]>([]);
+  const [loadingOptions, setLoadingOptions] = React.useState(true);
+  const [selectedValue, setSelectedValue] = React.useState("");
+
+  // Start strictly blank with readOnly-until-focus to prevent browser autofill
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [emailUnlocked, setEmailUnlocked] = React.useState(false);
+  const [pwdUnlocked, setPwdUnlocked] = React.useState(false);
   const [showPassword, setShowPassword] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -85,27 +73,93 @@ function LoginForm({
   const [resendingOtp, setResendingOtp] = React.useState(false);
 
   React.useEffect(() => {
-    setSelectedRole(parsePortalRole(searchParams.get("role")));
+    let mounted = true;
+    setLoadingOptions(true);
+    fetch("/api/auth/login-options", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!mounted || !j) return;
+        const list = (j.options ?? []) as LoginDropdownOption[];
+        setOptionsMode(j.mode === "ROLES" ? "ROLES" : "WORKERS");
+        setOptions(list);
+        // Pre-select matching query ?role= if passed from public website Login dropdown
+        const qRole = (searchParams.get("role") || "").trim().toLowerCase();
+        if (qRole) {
+          const targetRole =
+            qRole === "super_admin"
+              ? "SUPER_ADMIN"
+              : qRole === "admin"
+                ? "COLLEGE_ADMIN"
+                : qRole === "accountant"
+                  ? "ACCOUNTANT"
+                  : qRole === "admission_handler"
+                    ? "ADMISSION_STAFF"
+                    : "";
+          if (targetRole) {
+            const match = list.find((o) => o.role === targetRole);
+            if (match) {
+              setSelectedValue(match.value);
+              return;
+            }
+          }
+        }
+        setSelectedValue("");
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (mounted) setLoadingOptions(false);
+      });
+    return () => {
+      mounted = false;
+    };
   }, [searchParams]);
 
-  const activePortal = selectedRole ? PORTAL_ROLE_MAP[selectedRole] : null;
-  const ActiveIcon = selectedRole ? ROLE_ICONS[selectedRole] : Lock;
+  const selectedOption = React.useMemo(
+    () => options.find((o) => o.value === selectedValue) ?? null,
+    [options, selectedValue]
+  );
+
+  // Group dropdown options nicely by Role Label
+  const groupedOptions = React.useMemo(() => {
+    const groups = new Map<string, LoginDropdownOption[]>();
+    for (const opt of options) {
+      const g = opt.groupLabel || "Accounts";
+      const arr = groups.get(g) ?? [];
+      arr.push(opt);
+      groups.set(g, arr);
+    }
+    return Array.from(groups.entries());
+  }, [options]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (options.length > 0 && !selectedOption) {
+      setError("Please select your Account / Portal from the dropdown first.");
+      return;
+    }
+
     setLoading(true);
     try {
+      const payload: Record<string, unknown> = {
+        email: email.trim(),
+        password,
+      };
+      if (selectedOption) {
+        if (selectedOption.selectedUserId) {
+          payload.selectedUserId = selectedOption.selectedUserId;
+        } else {
+          payload.selectedRole = selectedOption.role;
+        }
+      }
+
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          password,
-          ...(selectedRole ? { portalRole: selectedRole } : {}),
-        }),
+        body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Sign in failed");
         setLoading(false);
@@ -123,7 +177,10 @@ function LoginForm({
         return;
       }
       toast.success(`Welcome back, ${data.user.fullName}`);
-      router.push(nextPath);
+      const destination = data.redirectTo || requestedNext || "/dashboard";
+      router.push(
+        data.user.role === "SUPER_ADMIN" && requestedNext ? requestedNext : destination
+      );
       router.refresh();
     } catch {
       setError("Network error. Please try again.");
@@ -149,10 +206,11 @@ function LoginForm({
       if (!res.ok) {
         setError(data.error || "Verification failed");
         setLoading(false);
-        if (res.status === 429 || res.status === 401) {
-          if (String(data.error || "").toLowerCase().includes("sign in again")) {
-            setTwoFaChallenge(null);
-          }
+        if (
+          (res.status === 429 || res.status === 401) &&
+          String(data.error || "").toLowerCase().includes("sign in again")
+        ) {
+          setTwoFaChallenge(null);
         }
         return;
       }
@@ -163,7 +221,10 @@ function LoginForm({
       } else {
         toast.success(`Welcome back, ${data.user.fullName}`);
       }
-      router.push(nextPath);
+      const destination = data.redirectTo || requestedNext || "/dashboard";
+      router.push(
+        data.user.role === "SUPER_ADMIN" && requestedNext ? requestedNext : destination
+      );
       router.refresh();
     } catch {
       setError("Network error during verification. Please try again.");
@@ -211,26 +272,26 @@ function LoginForm({
 
         <div className="relative z-10 space-y-6">
           <h2 className="text-3xl font-bold leading-tight">
-            One consultancy workspace. Complete isolation for every college.
+            One consultancy workspace. Assigned module access for every worker.
           </h2>
           <p className="text-sm text-blue-100 leading-relaxed max-w-md">
-            Manage affiliated universities, courses, fee structures, website registrations,
-            admissions, accounts, attendance, exams, library, payroll, hostel, transport,
-            and WhatsApp alerts with strict server-enforced role permissions.
+            Each staff account receives only the exact ERP modules ticked by Super Admin,
+            with strict server-enforced RBAC, college isolation, audit logs, and optional
+            2-Step Verification.
           </p>
           <div className="grid grid-cols-2 gap-4 pt-2 max-w-md">
             <div className="rounded-xl bg-white/10 p-4 border border-white/15">
               <ShieldCheck className="h-5 w-5 text-emerald-300" />
-              <p className="mt-2 text-sm font-semibold">Role Verification</p>
+              <p className="mt-2 text-sm font-semibold">Dynamic Access</p>
               <p className="text-xs text-blue-200">
-                Every portal login enforces server-side RBAC authorization.
+                Only active assigned accounts appear in the login selector.
               </p>
             </div>
             <div className="rounded-xl bg-white/10 p-4 border border-white/15">
               <Building2 className="h-5 w-5 text-sky-300" />
               <p className="mt-2 text-sm font-semibold">Tenant Isolation</p>
               <p className="text-xs text-blue-200">
-                College A can never access College B records.
+                Every user sees only their assigned colleges and tasks.
               </p>
             </div>
           </div>
@@ -367,156 +428,157 @@ function LoginForm({
                 </div>
               </div>
             ) : (
-            <>
-            <div className="mb-5">
-              {activePortal && (
-                <div
-                  className={`mb-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${activePortal.badgeClass}`}
-                >
-                  <ActiveIcon className="h-3.5 w-3.5" />
-                  {activePortal.label} Portal
+              <>
+                <div className="mb-5">
+                  <h2 className="text-xl font-bold text-slate-900">Sign in to your workspace</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Choose your assigned {optionsMode === "ROLES" ? "portal role" : "account"} below and enter your registered credentials.
+                  </p>
                 </div>
-              )}
-              <h2 className="text-xl font-bold text-slate-900">
-                {activePortal ? `${activePortal.label} Sign In` : "Sign in to your account"}
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                {activePortal
-                  ? activePortal.description
-                  : "Select your portal role below and enter your registered credentials."}
-              </p>
-            </div>
 
-            {/* Clean 4-Role Switcher */}
-            <div className="mb-5">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Portal Role
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {PORTAL_ROLES.map((portal) => {
-                  const isActive = selectedRole === portal.key;
-                  const Icon = ROLE_ICONS[portal.key];
-                  return (
-                    <button
-                      key={portal.key}
-                      type="button"
-                      onClick={() => {
-                        setSelectedRole(portal.key);
-                        setError(null);
-                      }}
-                      className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
-                        isActive
-                          ? "border-blue-700 bg-blue-50 text-blue-900"
-                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{portal.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                {error && (
+                  <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                    {error}
+                  </div>
+                )}
 
-            {error && (
-              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <Label htmlFor="email">Email Address</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="name@college.edu.in"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="email"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Password</Label>
-                  <Link
-                    href="/forgot-password"
-                    className="text-xs font-medium text-blue-700 hover:underline mb-1.5"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    autoComplete="current-password"
-                    className="pr-10"
+                <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
+                  {/* Decoy hidden inputs to block aggressive Chromium credential autofill */}
+                  <input
+                    type="text"
+                    name="fake_login_user_block"
+                    autoComplete="username"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="sr-only"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
+                  <input
+                    type="password"
+                    name="fake_login_pass_block"
+                    autoComplete="current-password"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="sr-only"
+                  />
 
-              <Button type="submit" className="w-full" disabled={loading}>
-                <Lock className="h-4 w-4" />
-                {loading
-                  ? "Signing in..."
-                  : activePortal
-                    ? `Sign In as ${activePortal.label}`
-                    : "Sign In"}
-              </Button>
-            </form>
-            </>
+                  {/* Single Dynamic Dropdown (Replaces 4 static role tiles) */}
+                  <div>
+                    <Label htmlFor="login_account_select">Select Account / Portal *</Label>
+                    {loadingOptions ? (
+                      <div className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-500">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Loading active accounts...
+                      </div>
+                    ) : (
+                      <select
+                        id="login_account_select"
+                        name="login_account_select"
+                        required={options.length > 0}
+                        value={selectedValue}
+                        onChange={(e) => {
+                          setSelectedValue(e.target.value);
+                          setError(null);
+                        }}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      >
+                        <option value="">
+                          {optionsMode === "ROLES"
+                            ? "— Select your portal role —"
+                            : "— Select your name & role —"}
+                        </option>
+                        {optionsMode === "ROLES"
+                          ? options.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))
+                          : groupedOptions.map(([group, groupItems]) => (
+                              <optgroup key={group} label={group}>
+                                {groupItems.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                      </select>
+                    )}
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      Only active accounts enabled by Super Admin appear here.
+                    </p>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="login_email_field">Registered Email Address *</Label>
+                    <Input
+                      id="login_email_field"
+                      name="login_email_field"
+                      type="email"
+                      placeholder="Enter your email address"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
+                      readOnly={!emailUnlocked}
+                      onFocus={() => setEmailUnlocked(true)}
+                      onMouseDown={() => setEmailUnlocked(true)}
+                      onTouchStart={() => setEmailUnlocked(true)}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      className={!emailUnlocked ? "bg-white cursor-text" : ""}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login_pwd_field">Password *</Label>
+                      <Link
+                        href="/forgot-password"
+                        className="text-xs font-medium text-blue-700 hover:underline mb-1.5"
+                      >
+                        Forgot password?
+                      </Link>
+                    </div>
+                    <div className="relative">
+                      <Input
+                        id="login_pwd_field"
+                        name="login_pwd_field"
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Enter your password"
+                        autoComplete="new-password"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        readOnly={!pwdUnlocked}
+                        onFocus={() => setPwdUnlocked(true)}
+                        onMouseDown={() => setPwdUnlocked(true)}
+                        onTouchStart={() => setPwdUnlocked(true)}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                        className={`pr-10 ${!pwdUnlocked ? "bg-white cursor-text" : ""}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPwdUnlocked(true);
+                          setShowPassword((prev) => !prev);
+                        }}
+                        className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    <Lock className="h-4 w-4" />
+                    {loading ? "Signing in..." : "Sign In"}
+                  </Button>
+                </form>
+              </>
             )}
           </div>
-
-          {SHOW_DEMO_LOGINS && (
-            <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-center justify-between mb-2.5">
-                <p className="text-xs font-semibold text-slate-700">
-                  Demo Seed Logins (password: <code className="font-mono text-blue-700">Amka@1234</code>)
-                </p>
-                <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                  Test Mode
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => {
-                      setSelectedRole(acc.portal);
-                      setEmail(acc.email);
-                      setPassword("Amka@1234");
-                      setError(null);
-                    }}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left hover:border-blue-300 hover:bg-blue-50/50 transition-colors cursor-pointer"
-                  >
-                    <span className="text-[11px] font-medium text-slate-800 truncate">
-                      {acc.label}
-                    </span>
-                    <span className="ml-1 shrink-0 rounded bg-white border border-slate-200 px-1 text-[10px] text-slate-500">
-                      {acc.scope}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

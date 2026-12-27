@@ -520,6 +520,13 @@ export const SIDEBAR_NAV: NavItem[] = [
     ],
   },
   {
+    label: "Student Promotion",
+    href: "/students/promote",
+    icon: "GraduationCap",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"],
+  },
+  {
     label: "Faculty & Staff",
     href: "/faculty",
     icon: "UserCheck",

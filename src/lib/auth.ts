@@ -4,6 +4,15 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { generateOpaqueToken, hashToken } from "@/lib/crypto";
 import { hasPermission, type Permission } from "@/lib/rbac";
+import {
+  getFirstAccessibleRoute,
+  permissionToModuleKey,
+  resolveEffectiveModules,
+  sanitizeAssignedCollegeIds,
+  sanitizeAssignedModules,
+  sanitizeModuleActions,
+} from "@/lib/module-access";
+import { requireModuleAccess } from "@/lib/module-guard";
 import { TenantAccessError, type AuthContext } from "@/lib/tenant";
 
 export const SESSION_COOKIE_NAME = "amka_session";
@@ -129,15 +138,41 @@ export async function getSessionContext(): Promise<AuthContext | null> {
     return null;
   }
 
+  const explicitAssignedModules = sanitizeAssignedModules(session.user.assignedModules);
+  const moduleActions = sanitizeModuleActions(session.user.moduleActions);
+  const effectiveModules = resolveEffectiveModules(
+    session.user.role,
+    explicitAssignedModules
+  );
+  const firstAccessibleRoute = getFirstAccessibleRoute(
+    session.user.role,
+    effectiveModules
+  );
+
+  const explicitCollegeIds = sanitizeAssignedCollegeIds(session.user.assignedCollegeIds);
+  const mergedCollegeIds =
+    explicitCollegeIds.length > 0
+      ? explicitCollegeIds
+      : session.user.agentColleges.length > 0
+        ? session.user.agentColleges.map((ac) => ac.collegeId)
+        : session.user.collegeId
+          ? [session.user.collegeId]
+          : [];
+
   return {
     userId: session.user.id,
     email: session.user.email,
     fullName: session.user.fullName,
+    workTitle: session.user.workTitle ?? null,
     role: session.user.role,
     collegeId: session.user.collegeId,
     collegeName: session.user.college?.name ?? null,
     collegeCode: session.user.college?.code ?? null,
-    assignedCollegeIds: session.user.agentColleges.map((ac) => ac.collegeId),
+    assignedCollegeIds: mergedCollegeIds,
+    assignedModules: explicitAssignedModules,
+    moduleActions,
+    effectiveModules,
+    firstAccessibleRoute,
     agentProfileId: session.user.agentProfile?.id ?? null,
     studentProfileId: session.user.studentProfile?.id ?? null,
     sessionId: session.id,
@@ -166,6 +201,17 @@ export async function requirePermission(permission: Permission): Promise<AuthCon
   if (String(ctx.role ?? "").trim().toUpperCase() === "SUPER_ADMIN") {
     return ctx;
   }
+
+  // When Super Admin explicitly customized assigned_modules for this worker,
+  // enforce module access & View-Only vs View & Work flags directly!
+  if (ctx.assignedModules !== null && ctx.assignedModules !== undefined) {
+    const mapped = permissionToModuleKey(permission);
+    if (mapped) {
+      requireModuleAccess(ctx, mapped.moduleKey, mapped.action);
+      return ctx;
+    }
+  }
+
   if (!hasPermission(ctx.role, permission)) {
     throw new TenantAccessError(
       `Forbidden: role '${ctx.role}' lacks permission '${permission}'`,

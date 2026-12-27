@@ -273,10 +273,12 @@ export function DashboardClient({ user }: { user: AuthContext }) {
         ? "AMKA EduLink — Executive Command Center"
         : user.collegeName ?? "AMKA EduLink";
 
-  // Quick Actions Strip (strictly role-aware)
+  // Quick Actions Strip (strictly role & assigned-module aware)
   const quickActions = React.useMemo(() => {
+    const mods = new Set(user.effectiveModules ?? []);
+    const canSee = (key: string) => isSuperAdmin || mods.has(key);
     const items: Array<{ label: string; href: string; icon: React.ReactNode; badge?: number; primary?: boolean }> = [];
-    if (isSuperAdmin || role === "COLLEGE_ADMIN" || isAccountant) {
+    if (canSee("fee_collection")) {
       items.push({
         label: "+ Collect Fee",
         href: "/fee-collection",
@@ -284,31 +286,35 @@ export function DashboardClient({ user }: { user: AuthContext }) {
         primary: true,
       });
     }
-    if (isSuperAdmin || role === "COLLEGE_ADMIN" || isAdmission || role === "AGENT") {
+    if (canSee("admissions")) {
       items.push({
         label: "+ New Admission",
         href: "/admissions",
         icon: <FileCheck2 className="h-3.5 w-3.5" />,
       });
+    }
+    if (canSee("leads")) {
       items.push({
         label: "+ Add Lead",
         href: "/leads",
         icon: <UserPlus className="h-3.5 w-3.5" />,
       });
     }
-    if (isSuperAdmin) {
+    if (isSuperAdmin || canSee("attendance")) {
       items.push({
         label: "+ Mark Attendance",
         href: "/attendance",
         icon: <ClipboardCheck className="h-3.5 w-3.5" />,
       });
+    }
+    if (isSuperAdmin && canSee("faculty")) {
       items.push({
         label: "+ Add Faculty",
         href: "/faculty",
         icon: <UserCheck className="h-3.5 w-3.5" />,
       });
     }
-    if (isSuperAdmin || role === "COLLEGE_ADMIN" || isAdmission) {
+    if (canSee("approvals")) {
       items.push({
         label: "Pending Approvals",
         href: "/approvals",
@@ -316,15 +322,22 @@ export function DashboardClient({ user }: { user: AuthContext }) {
         badge: execData?.kpis.pendingApprovalsTotal ?? 0,
       });
     }
-    if (isAccountant) {
+    if (canSee("day_book")) {
       items.push({
-        label: "Day Book & Accounts",
+        label: "Day Book & Petty Cash",
+        href: "/day-book",
+        icon: <Wallet className="h-3.5 w-3.5" />,
+      });
+    }
+    if (canSee("accounts")) {
+      items.push({
+        label: "Accounts & Bank",
         href: "/accounts",
         icon: <Wallet className="h-3.5 w-3.5" />,
       });
     }
     return items;
-  }, [isSuperAdmin, isAccountant, isAdmission, role, execData?.kpis.pendingApprovalsTotal]);
+  }, [isSuperAdmin, user.effectiveModules, execData?.kpis.pendingApprovalsTotal]);
 
   return (
     <div className="space-y-6">

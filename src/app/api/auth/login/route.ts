@@ -15,6 +15,10 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validators/phase1";
 import { isRoleAllowedForPortal, PORTAL_ROLE_MAP } from "@/lib/auth-portal";
 import {
+  getFirstAccessibleRoute,
+  resolveEffectiveModules,
+} from "@/lib/module-access";
+import {
   attachPending2FaCookie,
   hashEmailOtpChallengeKey,
   hashTotpChallengeToken,
@@ -85,7 +89,45 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (
+    if (parsed.selectedUserId) {
+      if (user.id !== parsed.selectedUserId || !user.showInLoginDropdown) {
+        await writeAuditLog({
+          collegeId: user.collegeId,
+          actorUserId: user.id,
+          actorEmail: user.email,
+          actorRole: user.role,
+          module: "AUTH",
+          action: "LOGIN_ACCOUNT_MISMATCH",
+          entityType: "User",
+          entityId: user.id,
+          ipAddress: ip,
+          newValue: { selectedUserId: parsed.selectedUserId },
+        });
+        return NextResponse.json(
+          { error: "Selected account/role does not match these credentials." },
+          { status: 403 }
+        );
+      }
+    } else if (parsed.selectedRole) {
+      if (user.role !== parsed.selectedRole || !user.showInLoginDropdown) {
+        await writeAuditLog({
+          collegeId: user.collegeId,
+          actorUserId: user.id,
+          actorEmail: user.email,
+          actorRole: user.role,
+          module: "AUTH",
+          action: "LOGIN_ROLE_MISMATCH",
+          entityType: "User",
+          entityId: user.id,
+          ipAddress: ip,
+          newValue: { selectedRole: parsed.selectedRole, actualRole: user.role },
+        });
+        return NextResponse.json(
+          { error: "Selected account/role does not match these credentials." },
+          { status: 403 }
+        );
+      }
+    } else if (
       parsed.portalRole &&
       !isRoleAllowedForPortal(user.role, parsed.portalRole)
     ) {
@@ -200,15 +242,22 @@ export async function POST(req: NextRequest) {
       ipAddress: ip,
     });
 
+    const effectiveModules = resolveEffectiveModules(user.role, user.assignedModules);
+    const redirectTo = getFirstAccessibleRoute(user.role, effectiveModules);
+
     const res = NextResponse.json({
+      redirectTo,
       user: {
         id: user.id,
         fullName: user.fullName,
+        workTitle: user.workTitle ?? null,
         email: user.email,
         role: user.role,
         collegeId: user.collegeId,
         collegeName: user.college?.name ?? null,
         collegeCode: user.college?.code ?? null,
+        effectiveModules,
+        firstAccessibleRoute: redirectTo,
       },
     });
     attachSessionCookie(res, rawToken, expiresAt);

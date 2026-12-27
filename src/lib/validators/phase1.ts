@@ -7,6 +7,8 @@ export const loginSchema = z.object({
   portalRole: z
     .enum(["super_admin", "admin", "accountant", "admission_handler"])
     .optional(),
+  selectedUserId: z.string().trim().optional().nullable(),
+  selectedRole: z.nativeEnum(UserRole).optional().nullable(),
 });
 
 export const forgotPasswordSchema = z.object({
@@ -131,25 +133,41 @@ export const feeStructureSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
+const moduleActionFlagSchema = z.object({
+  view: z.boolean().default(true),
+  create: z.boolean().default(true),
+  edit: z.boolean().default(true),
+});
+
 export const createUserSchema = z.object({
   fullName: z.string().trim().min(2, "Full name is required").max(120),
+  workTitle: z.string().trim().max(100).optional().or(z.literal("")),
   email: z.string().trim().toLowerCase().email("Valid email is required"),
   phone: z.string().trim().max(20).optional().or(z.literal("")),
   password: z.string().min(8, "Password must be at least 8 characters"),
   role: z.nativeEnum(UserRole),
   collegeId: z.string().optional().nullable(),
+  assignedCollegeIds: z.array(z.string().trim().min(1)).optional(),
   department: z.string().trim().max(100).optional().or(z.literal("")),
   isActive: z.boolean().optional(),
+  showInLoginDropdown: z.boolean().optional(),
+  assignedModules: z.array(z.string().trim().min(1)).optional(),
+  moduleActions: z.record(z.string(), moduleActionFlagSchema).optional(),
   agentCode: z.string().trim().max(30).optional().or(z.literal("")),
 });
 
 export const updateUserSchema = z.object({
   fullName: z.string().trim().min(2, "Full name is required").max(120).optional(),
+  workTitle: z.string().trim().max(100).optional().nullable().or(z.literal("")),
   email: z.string().trim().toLowerCase().email("Valid email is required").optional(),
   phone: z.string().trim().max(20).optional().or(z.literal("")),
   role: z.nativeEnum(UserRole).optional(),
   collegeId: z.string().trim().optional().nullable(),
+  assignedCollegeIds: z.array(z.string().trim().min(1)).optional(),
   department: z.string().trim().max(100).optional().or(z.literal("")),
   isActive: z.boolean().optional(),
+  showInLoginDropdown: z.boolean().optional(),
+  assignedModules: z.array(z.string().trim().min(1)).optional().nullable(),
+  moduleActions: z.record(z.string(), moduleActionFlagSchema).optional().nullable(),
   newPassword: z.string().min(8, "Password must be at least 8 characters").optional().or(z.literal("")),
 });

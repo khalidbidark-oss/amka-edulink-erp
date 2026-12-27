@@ -1,15 +1,25 @@
 import type { UserRole } from "@prisma/client";
+import type { ModuleActionRights } from "@/lib/module-access";
 
 export interface AuthContext {
   userId: string;
   email: string;
   fullName: string;
+  workTitle?: string | null;
   role: UserRole;
   collegeId: string | null;
   collegeName: string | null;
   collegeCode: string | null;
-  /** Colleges an AGENT is explicitly assigned to via AgentCollege */
+  /** Colleges assigned via AgentCollege or User.assignedCollegeIds (["ALL"] means all colleges) */
   assignedCollegeIds: string[];
+  /** Explicit assigned sidebar module keys from DB (null = role defaults) */
+  assignedModules?: string[] | null;
+  /** Optional granular View/Create/Edit action flags per module */
+  moduleActions?: Record<string, ModuleActionRights> | null;
+  /** Computed live list of module keys accessible to this user */
+  effectiveModules: string[];
+  /** Smart landing route (Dashboard if assigned, else first assigned module) */
+  firstAccessibleRoute: string;
   /** AgentProfile.id when role === AGENT */
   agentProfileId: string | null;
   /** Student.id when role === STUDENT */
@@ -35,6 +45,12 @@ export class TenantAccessError extends Error {
 export function getAccessibleCollegeIds(ctx: AuthContext): string[] | null {
   if (ctx.role === "SUPER_ADMIN") return null;
   if (ctx.role === "AGENT") return null;
+  if (ctx.assignedCollegeIds && ctx.assignedCollegeIds.includes("ALL")) {
+    return null;
+  }
+  if (ctx.assignedCollegeIds && ctx.assignedCollegeIds.length > 0) {
+    return ctx.assignedCollegeIds;
+  }
   if (!ctx.collegeId) {
     throw new TenantAccessError("User account is not assigned to any college", 403);
   }

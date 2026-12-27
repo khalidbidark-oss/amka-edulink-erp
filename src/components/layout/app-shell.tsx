@@ -51,6 +51,7 @@ import {
   SIDEBAR_NAV,
   UPCOMING_PHASE_MODULES,
 } from "@/lib/rbac";
+import { getModuleKeyForPath, MODULE_MAP } from "@/lib/module-access";
 import type { AuthContext } from "@/lib/tenant";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -102,15 +103,33 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [liveUser, setLiveUser] = React.useState<AuthContext>(user);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [pendingApprovals, setPendingApprovals] = React.useState(initialPendingApprovals);
+
+  React.useEffect(() => {
+    setLiveUser(user);
+  }, [user]);
+
+  // Always refresh assigned modules live from /api/auth/me (zero stale cache)
+  React.useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.user) setLiveUser(j.user as AuthContext);
+      })
+      .catch(() => undefined);
+  }, [pathname]);
 
   React.useEffect(() => {
     setPendingApprovals(initialPendingApprovals);
   }, [initialPendingApprovals]);
 
   const refreshPendingCount = React.useCallback(() => {
-    if (!["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"].includes(user.role)) return;
+    const canApprove =
+      liveUser.role === "SUPER_ADMIN" ||
+      (liveUser.effectiveModules ?? []).includes("approvals");
+    if (!canApprove) return;
     fetch("/api/approvals?status=PENDING", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
@@ -119,7 +138,7 @@ export function AppShell({
         }
       })
       .catch(() => undefined);
-  }, [user.role]);
+  }, [liveUser.role, liveUser.effectiveModules]);
 
   React.useEffect(() => {
     refreshPendingCount();
@@ -167,10 +186,36 @@ export function AppShell({
     }
   }
 
-  const visibleNav = SIDEBAR_NAV.filter((item) => item.roles.includes(user.role));
-  const upcomingForRole = UPCOMING_PHASE_MODULES.filter((item) =>
-    item.roles.includes(user.role)
+  const isSuperAdmin = String(liveUser.role).trim().toUpperCase() === "SUPER_ADMIN";
+  const effectiveSet = React.useMemo(
+    () => new Set(liveUser.effectiveModules ?? []),
+    [liveUser.effectiveModules]
   );
+
+  // Strictly show ONLY assigned modules for non-Super Admin users!
+  const visibleNav = React.useMemo(() => {
+    if (isSuperAdmin) return SIDEBAR_NAV;
+    return SIDEBAR_NAV.filter((item) => {
+      const modKey = getModuleKeyForPath(item.href);
+      if (!modKey) return false;
+      if (["settings", "users", "audit_logs"].includes(modKey)) return false;
+      return effectiveSet.has(modKey);
+    });
+  }, [isSuperAdmin, effectiveSet]);
+
+  const upcomingForRole = UPCOMING_PHASE_MODULES.filter((item) =>
+    item.roles.includes(liveUser.role)
+  );
+
+  // Strict Route Guard: show clean "Access Not Assigned" screen when opening unassigned URL
+  const currentModuleKey = React.useMemo(() => getModuleKeyForPath(pathname), [pathname]);
+  const isRouteBlocked = React.useMemo(() => {
+    if (isSuperAdmin) return false;
+    if (pathname === "/security" || pathname.startsWith("/security/")) return false;
+    if (!currentModuleKey) return false;
+    if (["settings", "users", "audit_logs"].includes(currentModuleKey)) return true;
+    return !effectiveSet.has(currentModuleKey);
+  }, [isSuperAdmin, pathname, currentModuleKey, effectiveSet]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -213,12 +258,19 @@ export function AppShell({
             Data Scope
           </p>
           <p className="mt-0.5 text-xs font-semibold text-slate-900 truncate">
-            {user.role === "SUPER_ADMIN"
+            {isSuperAdmin
               ? "All Affiliated Colleges"
-              : user.collegeName ?? "Unassigned College"}
+              : liveUser.assignedCollegeIds?.includes("ALL")
+                ? "All Affiliated Colleges"
+                : liveUser.assignedCollegeIds && liveUser.assignedCollegeIds.length > 1
+                  ? `${liveUser.assignedCollegeIds.length} Assigned Colleges`
+                  : liveUser.collegeName ?? "Unassigned College"}
           </p>
-          {user.collegeCode && (
-            <p className="text-[11px] text-slate-500">Code: {user.collegeCode}</p>
+          {liveUser.workTitle && !isSuperAdmin && (
+            <p className="text-[11px] font-medium text-blue-700 truncate">{liveUser.workTitle}</p>
+          )}
+          {liveUser.collegeCode && (!liveUser.assignedCollegeIds || liveUser.assignedCollegeIds.length <= 1) && (
+            <p className="text-[11px] text-slate-500">Code: {liveUser.collegeCode}</p>
           )}
         </div>
       </div>
@@ -237,7 +289,12 @@ export function AppShell({
                 const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
                 const isActive =
                   pathname === item.href ||
-                  (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`)) ||
+                  (item.href !== "/dashboard" &&
+                    item.href !== "/students" &&
+                    pathname.startsWith(`${item.href}/`)) ||
+                  (item.href === "/students" &&
+                    pathname.startsWith("/students/") &&
+                    !pathname.startsWith("/students/promote")) ||
                   (item.href === "/fee-collection" && pathname === "/fees");
                 return (
                   <Link
@@ -415,7 +472,27 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {children}
+          {isRouteBlocked ? (
+            <div className="mx-auto my-12 max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-xs space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                <Lock className="h-6 w-6" />
+              </div>
+              <h1 className="text-xl font-bold text-slate-900">Access Not Assigned</h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                The <strong>{MODULE_MAP[currentModuleKey ?? ""]?.label ?? pathname}</strong> module is not assigned to your account. Contact Super Admin if you need access.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                <Link
+                  href={liveUser.firstAccessibleRoute || "/security"}
+                  className="inline-flex items-center justify-center rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 transition-colors"
+                >
+                  Go to My Assigned Workspace
+                </Link>
+              </div>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

@@ -11,7 +11,16 @@ import {
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { encryptPasswordVault } from "@/lib/crypto";
+import {
+  ALL_MODULE_KEYS,
+  resolveEffectiveModules,
+  sanitizeAssignedCollegeIds,
+  sanitizeAssignedModules,
+  sanitizeModuleActions,
+} from "@/lib/module-access";
 import { updateUserSchema } from "@/lib/validators/phase1";
+
+export const dynamic = "force-dynamic";
 
 export async function PATCH(
   req: NextRequest,
@@ -71,31 +80,52 @@ export async function PATCH(
       }
     }
 
-    // Resolve collegeId cleanly
+    // Resolve collegeId & multi-college assignedCollegeIds cleanly
     let nextCollegeId: string | null = existing.collegeId;
+    let nextAssignedCollegeIds: string[] | undefined = undefined;
+
     if (nextRole === "SUPER_ADMIN" || nextRole === "AGENT") {
       nextCollegeId = null;
-    } else if (parsed.collegeId !== undefined) {
-      const targetCollegeId = parsed.collegeId?.trim() || "";
-      if (!targetCollegeId) {
+      nextAssignedCollegeIds = ["ALL"];
+    } else if (parsed.assignedCollegeIds !== undefined) {
+      if (parsed.assignedCollegeIds.includes("ALL")) {
+        nextCollegeId = null;
+        nextAssignedCollegeIds = ["ALL"];
+      } else if (parsed.assignedCollegeIds.length === 0) {
         return NextResponse.json(
-          { error: "Please select an Assigned College for this role." },
+          { error: "Please select All Affiliated Colleges or at least one college." },
           { status: 400 }
         );
+      } else {
+        const foundColleges = await db.college.findMany({
+          where: { id: { in: parsed.assignedCollegeIds } },
+          select: { id: true },
+        });
+        if (foundColleges.length === 0) {
+          return NextResponse.json(
+            { error: "Selected college(s) not found." },
+            { status: 404 }
+          );
+        }
+        nextAssignedCollegeIds = foundColleges.map((c) => c.id);
+        nextCollegeId = nextAssignedCollegeIds[0];
       }
-      const college = await db.college.findUnique({
-        where: { id: targetCollegeId },
-        select: { id: true },
-      });
-      if (!college) {
-        return NextResponse.json({ error: "Selected college not found." }, { status: 404 });
+    } else if (parsed.collegeId !== undefined) {
+      const targetCollegeId = parsed.collegeId?.trim() || "";
+      if (!targetCollegeId || targetCollegeId === "ALL") {
+        nextCollegeId = null;
+        nextAssignedCollegeIds = ["ALL"];
+      } else {
+        const college = await db.college.findUnique({
+          where: { id: targetCollegeId },
+          select: { id: true },
+        });
+        if (!college) {
+          return NextResponse.json({ error: "Selected college not found." }, { status: 404 });
+        }
+        nextCollegeId = college.id;
+        nextAssignedCollegeIds = [college.id];
       }
-      nextCollegeId = college.id;
-    } else if (!existing.collegeId) {
-      return NextResponse.json(
-        { error: "Please select an Assigned College for this role." },
-        { status: 400 }
-      );
     }
 
     const hasNewPassword = Boolean(parsed.newPassword && parsed.newPassword.length >= 8);
@@ -104,14 +134,53 @@ export async function PATCH(
       ? encryptPasswordVault(parsed.newPassword!)
       : undefined;
 
+    const sanitizedModules =
+      parsed.assignedModules === undefined
+        ? undefined
+        : nextRole === "SUPER_ADMIN" || parsed.assignedModules === null
+          ? null
+          : sanitizeAssignedModules(parsed.assignedModules);
+
+    const sanitizedActions =
+      parsed.moduleActions === undefined
+        ? undefined
+        : nextRole === "SUPER_ADMIN" || parsed.moduleActions === null
+          ? null
+          : sanitizeModuleActions(parsed.moduleActions);
+
     const updated = await db.user.update({
       where: { id },
       data: {
         ...(parsed.fullName !== undefined ? { fullName: parsed.fullName } : {}),
+        ...(parsed.workTitle !== undefined
+          ? { workTitle: parsed.workTitle?.trim() || null }
+          : {}),
         ...(parsed.email !== undefined ? { email: parsed.email } : {}),
         ...(parsed.phone !== undefined ? { phone: parsed.phone || null } : {}),
         role: nextRole,
         collegeId: nextCollegeId,
+        ...(nextAssignedCollegeIds !== undefined
+          ? { assignedCollegeIds: nextAssignedCollegeIds as unknown as object }
+          : {}),
+        ...(sanitizedModules !== undefined
+          ? {
+              assignedModules:
+                sanitizedModules === null
+                  ? []
+                  : (sanitizedModules as unknown as object),
+            }
+          : {}),
+        ...(sanitizedActions !== undefined
+          ? {
+              moduleActions:
+                sanitizedActions === null
+                  ? {}
+                  : (sanitizedActions as unknown as object),
+            }
+          : {}),
+        ...(parsed.showInLoginDropdown !== undefined
+          ? { showInLoginDropdown: parsed.showInLoginDropdown }
+          : {}),
         ...(parsed.department !== undefined ? { department: parsed.department || null } : {}),
         isActive: nextIsActive,
         ...(passwordHash ? { passwordHash, encryptedPassword } : {}),
@@ -119,10 +188,15 @@ export async function PATCH(
       select: {
         id: true,
         fullName: true,
+        workTitle: true,
         email: true,
         phone: true,
         role: true,
         department: true,
+        assignedModules: true,
+        moduleActions: true,
+        showInLoginDropdown: true,
+        assignedCollegeIds: true,
         isActive: true,
         collegeId: true,
         encryptedPassword: true,
@@ -138,15 +212,16 @@ export async function PATCH(
       }
     }
 
-    const { encryptedPassword: enc, ...safeUpdated } = updated;
+    const { encryptedPassword: enc, assignedModules, moduleActions, assignedCollegeIds, ...safeUpdated } = updated;
 
     await writeAuditLog({
       ctx,
       collegeId: nextCollegeId,
       module: "USERS",
-      action:
-        hasNewPassword
-          ? "ADMIN_PASSWORD_UPDATED"
+      action: hasNewPassword
+        ? "ADMIN_PASSWORD_UPDATED"
+        : sanitizedModules !== undefined
+          ? "ASSIGNED_MODULES_UPDATED"
           : nextRole !== existing.role
             ? "PERMISSION_CHANGE"
             : "UPDATE",
@@ -154,18 +229,33 @@ export async function PATCH(
       entityId: id,
       oldValue: {
         fullName: existing.fullName,
+        workTitle: existing.workTitle,
         email: existing.email,
         role: existing.role,
         collegeId: existing.collegeId,
         isActive: existing.isActive,
-        department: existing.department,
+        showInLoginDropdown: existing.showInLoginDropdown,
+        assignedModules: existing.assignedModules,
       },
-      newValue: safeUpdated,
+      newValue: {
+        ...safeUpdated,
+        assignedModules: sanitizedModules ?? existing.assignedModules,
+        assignedCollegeIds: nextAssignedCollegeIds ?? existing.assignedCollegeIds,
+      },
       ipAddress: await getRequestIp(),
     });
 
     const res = NextResponse.json({
-      data: { ...safeUpdated, hasStoredPassword: Boolean(enc) },
+      data: {
+        ...safeUpdated,
+        hasStoredPassword: Boolean(enc),
+        assignedModules:
+          safeUpdated.role === "SUPER_ADMIN"
+            ? ALL_MODULE_KEYS
+            : resolveEffectiveModules(safeUpdated.role, assignedModules),
+        moduleActions: sanitizeModuleActions(moduleActions),
+        assignedCollegeIds: sanitizeAssignedCollegeIds(assignedCollegeIds),
+      },
     });
     if (refreshedSession) {
       attachSessionCookie(res, refreshedSession.rawToken, refreshedSession.expiresAt);
@@ -220,7 +310,7 @@ export async function DELETE(
       action: "DELETE",
       entityType: "User",
       entityId: id,
-      oldValue: { email: existing.email, role: existing.role },
+      oldValue: { email: existing.email, role: existing.role, fullName: existing.fullName },
       ipAddress: await getRequestIp(),
     });
 

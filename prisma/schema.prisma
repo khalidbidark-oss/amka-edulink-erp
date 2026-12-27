@@ -539,10 +539,15 @@ model User {
   passwordHash      String
   /// AES-256-GCM encrypted password vault (readable strictly by SUPER_ADMIN via audited endpoint)
   encryptedPassword String?              @map("encrypted_password")
-  fullName          String
-  role         UserRole
-  department   String?
-  isActive     Boolean              @default(true)
+  fullName            String
+  workTitle           String?              @map("work_title")
+  role                UserRole
+  department          String?
+  assignedModules     Json?                @map("assigned_modules")
+  moduleActions       Json?                @map("module_actions")
+  showInLoginDropdown Boolean              @default(true) @map("show_in_login_dropdown")
+  assignedCollegeIds  Json?                @map("assigned_college_ids")
+  isActive            Boolean              @default(true)
   lastLoginAt  DateTime?
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt

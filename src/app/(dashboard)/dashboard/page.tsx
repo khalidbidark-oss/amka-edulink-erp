@@ -7,5 +7,13 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const user = await getSessionContext();
   if (!user) redirect("/login");
+  if (
+    user.role !== "SUPER_ADMIN" &&
+    !user.effectiveModules.includes("dashboard") &&
+    user.firstAccessibleRoute &&
+    user.firstAccessibleRoute !== "/dashboard"
+  ) {
+    redirect(user.firstAccessibleRoute);
+  }
   return <DashboardClient user={user} />;
 }
