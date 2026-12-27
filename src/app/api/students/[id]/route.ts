@@ -128,6 +128,21 @@ export async function GET(
           take: 3,
           select: { id: true, cardNo: true, validUntil: true, issuedAt: true },
         },
+        resultPublications: {
+          orderBy: { publishedAt: "desc" },
+          take: 12,
+          include: {
+            exam: {
+              select: {
+                id: true,
+                name: true,
+                examType: true,
+                academicYear: true,
+                session: { select: { label: true } },
+              },
+            },
+          },
+        },
       },
     });
 
@@ -190,7 +205,9 @@ export async function GET(
             activeTransport: activeTransportCount,
             documents: student.documents.length,
             hasApplication: Boolean(student.application),
+            examResults: student.resultPublications.length,
           },
+          results: student.resultPublications,
         },
       },
       { headers: { "Cache-Control": "no-store" } }

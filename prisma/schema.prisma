@@ -1294,6 +1294,7 @@ model StaffProfile {
   advances                 StaffAdvance[]
   originalSubstitutions    TimetableSubstitution[] @relation("SubOriginalFaculty")
   replacementSubstitutions TimetableSubstitution[] @relation("SubReplacementFaculty")
+  invigilatedExams         ExamSchedule[]          @relation("ExamInvigilator")
 
   @@unique([collegeId, employeeCode])
   @@index([collegeId])
@@ -1503,6 +1504,7 @@ model CollegeRoom {
 
   college        College         @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   timetableSlots TimetableSlot[]
+  examSchedules  ExamSchedule[]
 
   @@unique([collegeId, roomCode])
   @@index([collegeId, isActive])
@@ -1658,46 +1660,96 @@ model AssignmentSubmission {
 //                 Department-Wise Library
 // ============================================================
 
-model Exam {
-  id          String    @id @default(cuid())
-  collegeId   String
-  courseId    String
-  sessionId   String
-  name        String
-  isPublished Boolean   @default(false)
-  isLocked    Boolean   @default(false)
-  publishedAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+enum ExamType {
+  INTERNAL_ASSESSMENT
+  MODEL_PRE_UNIVERSITY
+  PRACTICAL_CLINICAL
+  UNIVERSITY_ANNUAL
+  SUPPLEMENTARY
+}
 
-  college   College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  course    Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  session   AcademicSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  schedules ExamSchedule[]
+enum ExamCycleStatus {
+  DRAFT
+  SCHEDULED
+  MARKS_ENTRY
+  PUBLISHED
+  LOCKED
+}
+
+enum HallTicketEligibility {
+  ELIGIBLE
+  ATTENDANCE_SHORTAGE
+  FEE_HOLD
+  CONDONED_BY_SUPER_ADMIN
+}
+
+enum SubjectResultStatus {
+  PASS
+  FAIL
+  ABSENT
+}
+
+model Exam {
+  id                        String          @id @default(cuid())
+  collegeId                 String
+  courseId                  String
+  sessionId                 String
+  name                      String
+  examType                  ExamType        @default(INTERNAL_ASSESSMENT) @map("exam_type")
+  academicYear              Int             @default(1) @map("academic_year")
+  startDate                 DateTime?       @map("start_date") @db.Date
+  endDate                   DateTime?       @map("end_date") @db.Date
+  minAttendanceTheoryPct    Decimal         @default(75) @map("min_attendance_theory_pct") @db.Decimal(5, 2)
+  minAttendancePracticalPct Decimal         @default(80) @map("min_attendance_practical_pct") @db.Decimal(5, 2)
+  requireFeeClearance       Boolean         @default(false) @map("require_fee_clearance")
+  status                    ExamCycleStatus @default(DRAFT)
+  isPublished               Boolean         @default(false)
+  isLocked                  Boolean         @default(false)
+  publishedAt               DateTime?
+  publishedById             String?         @map("published_by_id")
+  createdById               String?         @map("created_by_id")
+  createdAt                 DateTime        @default(now())
+  updatedAt                 DateTime        @updatedAt
+
+  college    College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course     Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  session    AcademicSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  schedules  ExamSchedule[]
   admitCards AdmitCard[]
-  results   ResultPublication[]
+  results    ResultPublication[]
 
   @@unique([collegeId, courseId, sessionId, name])
   @@index([collegeId])
+  @@index([collegeId, status])
 }
 
 model ExamSchedule {
-  id        String   @id @default(cuid())
-  collegeId String
-  examId    String
-  subjectId String
-  examDate  DateTime @db.Date
-  startTime String
-  endTime   String
-  roomNo    String
-  maxMarks  Decimal  @default(100) @db.Decimal(6, 2)
-  passMarks Decimal  @default(40) @db.Decimal(6, 2)
-  createdAt DateTime @default(now())
+  id                   String   @id @default(cuid())
+  collegeId            String
+  examId               String
+  subjectId            String
+  examDate             DateTime @db.Date
+  startTime            String
+  endTime              String
+  roomNo               String
+  roomId               String?  @map("room_id")
+  invigilatorFacultyId String?  @map("invigilator_faculty_id")
+  theoryMaxMarks       Decimal  @default(80) @map("theory_max_marks") @db.Decimal(6, 2)
+  theoryPassMarks      Decimal  @default(40) @map("theory_pass_marks") @db.Decimal(6, 2)
+  internalMaxMarks     Decimal  @default(20) @map("internal_max_marks") @db.Decimal(6, 2)
+  internalPassMarks    Decimal  @default(10) @map("internal_pass_marks") @db.Decimal(6, 2)
+  practicalMaxMarks    Decimal  @default(0) @map("practical_max_marks") @db.Decimal(6, 2)
+  practicalPassMarks   Decimal  @default(0) @map("practical_pass_marks") @db.Decimal(6, 2)
+  maxMarks             Decimal  @default(100) @db.Decimal(6, 2)
+  passMarks            Decimal  @default(50) @db.Decimal(6, 2)
+  createdAt            DateTime @default(now())
 
-  college College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  exam    Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
-  subject Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  marks   ExamMark[]
+  college            College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  exam               Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  subject            Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  room               CollegeRoom?  @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  invigilatorFaculty StaffProfile? @relation("ExamInvigilator", fields: [invigilatorFacultyId], references: [id], onDelete: SetNull)
+  marks              ExamMark[]
 
   @@unique([examId, subjectId])
   @@index([collegeId])
@@ -1705,12 +1757,19 @@ model ExamSchedule {
 }
 
 model AdmitCard {
-  id        String   @id @default(cuid())
-  collegeId String
-  examId    String
-  studentId String
-  seatNo    String
-  issuedAt  DateTime @default(now())
+  id                     String                @id @default(cuid())
+  collegeId              String
+  examId                 String
+  studentId              String
+  seatNo                 String
+  hallTicketNo           String?               @unique @map("hall_ticket_no")
+  theoryAttendancePct    Decimal?              @map("theory_attendance_pct") @db.Decimal(5, 2)
+  practicalAttendancePct Decimal?              @map("practical_attendance_pct") @db.Decimal(5, 2)
+  feePendingAmount       Decimal               @default(0) @map("fee_pending_amount") @db.Decimal(12, 2)
+  eligibilityStatus      HallTicketEligibility @default(ELIGIBLE) @map("eligibility_status")
+  condonationReason      String?               @map("condonation_reason")
+  approvedById           String?               @map("approved_by_id")
+  issuedAt               DateTime              @default(now())
 
   college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   exam    Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
@@ -1723,16 +1782,23 @@ model AdmitCard {
 
 
 model ExamMark {
-  id            String   @id @default(cuid())
-  collegeId     String
-  scheduleId    String
-  studentId     String
-  marksObtained Decimal  @default(0) @db.Decimal(6, 2)
-  grade         String
-  isAbsent      Boolean  @default(false)
-  enteredById   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String              @id @default(cuid())
+  collegeId      String
+  scheduleId     String
+  studentId      String
+  theoryMarks    Decimal?            @map("theory_marks") @db.Decimal(6, 2)
+  internalMarks  Decimal?            @map("internal_marks") @db.Decimal(6, 2)
+  practicalMarks Decimal?            @map("practical_marks") @db.Decimal(6, 2)
+  marksObtained  Decimal             @default(0) @db.Decimal(6, 2)
+  percentage     Decimal?            @db.Decimal(5, 2)
+  grade          String
+  isAbsent       Boolean             @default(false)
+  resultStatus   SubjectResultStatus @default(PASS) @map("result_status")
+  remarks        String?
+  enteredById    String?
+  updatedById    String?             @map("updated_by_id")
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
   college  College      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   schedule ExamSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
@@ -1745,16 +1811,20 @@ model ExamMark {
 
 
 model ResultPublication {
-  id           String           @id @default(cuid())
-  collegeId    String
-  examId       String
-  studentId    String
-  totalMarks   Decimal          @db.Decimal(8, 2)
-  maxTotal     Decimal          @db.Decimal(8, 2)
-  percentage   Decimal          @db.Decimal(5, 2)
-  overallGrade String
-  resultStatus ExamResultStatus
-  publishedAt  DateTime         @default(now())
+  id                  String           @id @default(cuid())
+  collegeId           String
+  examId              String
+  studentId           String
+  totalMarks          Decimal          @db.Decimal(8, 2)
+  maxTotal            Decimal          @db.Decimal(8, 2)
+  percentage          Decimal          @db.Decimal(5, 2)
+  overallGrade        String
+  overallDivision     String?          @map("overall_division")
+  backlogCount        Int              @default(0) @map("backlog_count")
+  backlogSubjectsJson Json?            @map("backlog_subjects_json")
+  classRank           Int?             @map("class_rank")
+  resultStatus        ExamResultStatus
+  publishedAt         DateTime         @default(now())
 
   college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   exam    Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)

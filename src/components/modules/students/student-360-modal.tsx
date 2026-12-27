@@ -113,6 +113,26 @@ interface Student360Data {
     stop: { stopName: string };
   }>;
   idCards: Array<{ id: string; cardNo: string; validUntil: string }>;
+  results?: Array<{
+    id: string;
+    examId: string;
+    totalMarks: string | number;
+    maxTotal: string | number;
+    percentage: string | number;
+    overallGrade: string;
+    overallDivision: string | null;
+    backlogCount: number;
+    classRank: number | null;
+    resultStatus: string;
+    publishedAt: string;
+    exam: {
+      id: string;
+      name: string;
+      examType: string;
+      academicYear: number;
+      session: { label: string };
+    };
+  }>;
 }
 
 export function Student360Modal({
@@ -280,7 +300,7 @@ export function Student360Modal({
                 { id: "docs", label: "Academic & Original Docs" },
                 { id: "fees", label: "Fee Ledger Summary" },
                 { id: "hostel", label: "Hostel & Transport" },
-                { id: "idcard", label: "ID Card & Printables" },
+                { id: "idcard", label: "ID Card, Exams & Printables" },
               ] as Array<{ id: ProfileTab; label: string }>
             ).map((t) => (
               <Button key={t.id} size="sm" variant={tab === t.id ? "default" : "ghost"} onClick={() => setTab(t.id)}>
@@ -532,6 +552,39 @@ export function Student360Modal({
                       </a>
                     </div>
                   ))}
+                </div>
+              )}
+              {data.results && data.results.length > 0 && (
+                <div className="rounded-xl border border-slate-200 overflow-hidden mt-3">
+                  <div className="bg-slate-50 px-3.5 py-2 font-bold text-slate-800 border-b border-slate-200">
+                    Published Exam Results &amp; Marksheets ({data.results.length})
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {data.results.map((r) => (
+                      <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">{r.exam.name} ({r.exam.session.label})</p>
+                          <p className="text-[11px] text-slate-600">
+                            {Number(r.totalMarks)} / {Number(r.maxTotal)} ({Number(r.percentage).toFixed(2)}%) · {r.overallDivision || r.overallGrade}
+                            {r.backlogCount > 0 ? <span className="text-red-700 font-semibold ml-1">· {r.backlogCount} backlog(s)</span> : null}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={r.resultStatus === "PASS" ? "success" : "danger"}>
+                            {r.resultStatus.replace(/_/g, " ")}
+                          </Badge>
+                          <a
+                            href={`/api/pdf/exams?type=marksheet&examId=${r.examId}&studentId=${data.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-blue-700 font-semibold hover:underline"
+                          >
+                            <Download className="h-3.5 w-3.5" /> Marksheet PDF
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
