@@ -34,6 +34,7 @@ export async function PATCH(
       data: {
         marksObtained: parsed.marksObtained,
         feedback: parsed.feedback || null,
+        status: body.requestResubmit ? "RESUBMIT_REQUESTED" : "GRADED",
         gradedById: ctx.userId,
         gradedAt: new Date(),
       },

@@ -42,11 +42,15 @@ export async function POST(req: NextRequest) {
     const created = await db.assignment.create({
       data: {
         collegeId: subject.collegeId,
+        courseId: subject.courseId,
+        academicYear: subject.academicYear,
         subjectId: subject.id,
         title: parsed.title,
         description: parsed.description,
         dueAt: new Date(parsed.dueAt),
         maxMarks: parsed.maxMarks,
+        allowLateSubmission: body.allowLateSubmission !== false,
+        status: "OPEN",
         createdById: ctx.userId,
       },
     });

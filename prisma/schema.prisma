@@ -357,6 +357,8 @@ model College {
   libraryBooks         LibraryBook[]
   bookCopies           BookCopy[]
   bookIssues           BookIssue[]
+  librarySettings      LibrarySetting?
+  lmsAnnouncements     LmsAnnouncement[]
   // Phase 6 relations
   salaryStructures     SalaryStructure[]
   leaveTypes           LeaveType[]
@@ -506,6 +508,8 @@ model Course {
   // Phase 5 relations
   exams              Exam[]
   facultyCourses     FacultyCourse[]
+  libraryBooks       LibraryBook[]
+  lmsAnnouncements   LmsAnnouncement[]
 
   @@unique([collegeId, code])
   @@unique([collegeId, masterCourseId])
@@ -1370,6 +1374,7 @@ model Subject {
   timetableSlots     TimetableSlot[]
   studyMaterials     StudyMaterial[]
   assignments        Assignment[]
+  libraryBooks       LibraryBook[]
   // Phase 5 relations
   examSchedules      ExamSchedule[]
 
@@ -1644,20 +1649,63 @@ model TimetableSubstitution {
   @@map("timetable_substitutions")
 }
 
+enum LibraryBookCategory {
+  TEXTBOOK
+  REFERENCE
+  JOURNAL
+  E_BOOK
+  PROJECT_THESIS
+}
+
+enum LibraryFineStatus {
+  NONE
+  PENDING
+  PAID
+  WAIVED_BY_SUPER_ADMIN
+}
+
+enum LmsMaterialType {
+  PDF_NOTES
+  PPT_SLIDES
+  VIDEO_LINK
+  QUESTION_BANK
+  CLINICAL_MANUAL
+}
+
+enum LmsSubmissionStatus {
+  SUBMITTED
+  GRADED
+  RESUBMIT_REQUESTED
+}
+
+enum NoticePriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
 model StudyMaterial {
-  id            String   @id @default(cuid())
-  collegeId     String
-  subjectId     String
-  title         String
-  description   String?
-  originalName  String?
-  storageDriver String   @default("local")
-  storageKey    String?
-  mimeType      String?
-  sizeBytes     Int?
-  externalUrl   String?
-  uploadedById  String?
-  createdAt     DateTime @default(now())
+  id                String          @id @default(cuid())
+  collegeId         String
+  courseId          String?         @map("course_id")
+  academicSessionId String?         @map("academic_session_id")
+  academicYear      Int             @default(1) @map("academic_year")
+  subjectId         String
+  title             String
+  description       String?
+  materialType      LmsMaterialType @default(PDF_NOTES) @map("material_type")
+  originalName      String?
+  storageDriver     String          @default("local")
+  storageKey        String?
+  mimeType          String?
+  sizeBytes         Int?
+  externalUrl       String?
+  facultyId         String?         @map("faculty_id")
+  uploadedById      String?
+  isPublished       Boolean         @default(true) @map("is_published")
+  viewCount         Int             @default(0) @map("view_count")
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at")
 
   college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
@@ -1667,15 +1715,25 @@ model StudyMaterial {
 }
 
 model Assignment {
-  id          String   @id @default(cuid())
-  collegeId   String
-  subjectId   String
-  title       String
-  description String
-  dueAt       DateTime
-  maxMarks    Decimal  @default(100) @db.Decimal(6, 2)
-  createdById String?
-  createdAt   DateTime @default(now())
+  id                  String   @id @default(cuid())
+  collegeId           String
+  courseId            String?  @map("course_id")
+  academicSessionId   String?  @map("academic_session_id")
+  academicYear        Int      @default(1) @map("academic_year")
+  subjectId           String
+  title               String
+  description         String
+  attachmentName      String?  @map("attachment_name")
+  attachmentDriver    String?  @map("attachment_driver")
+  attachmentKey       String?  @map("attachment_key")
+  dueAt               DateTime
+  maxMarks            Decimal  @default(100) @db.Decimal(6, 2)
+  allowLateSubmission Boolean  @default(true) @map("allow_late_submission")
+  status              String   @default("OPEN")
+  facultyId           String?  @map("faculty_id")
+  createdById         String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at")
 
   college     College                @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   subject     Subject                @relation(fields: [subjectId], references: [id], onDelete: Cascade)
@@ -1686,19 +1744,21 @@ model Assignment {
 }
 
 model AssignmentSubmission {
-  id            String    @id @default(cuid())
+  id            String              @id @default(cuid())
   collegeId     String
   assignmentId  String
   studentId     String
   answerText    String?
   originalName  String?
-  storageDriver String    @default("local")
+  storageDriver String              @default("local")
   storageKey    String?
   mimeType      String?
-  marksObtained Decimal?  @db.Decimal(6, 2)
+  isLate        Boolean             @default(false) @map("is_late")
+  status        LmsSubmissionStatus @default(SUBMITTED)
+  marksObtained Decimal?            @db.Decimal(6, 2)
   feedback      String?
   gradedById    String?
-  submittedAt   DateTime  @default(now())
+  submittedAt   DateTime            @default(now())
   gradedAt      DateTime?
 
   college    College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
@@ -1708,6 +1768,25 @@ model AssignmentSubmission {
   @@unique([assignmentId, studentId])
   @@index([collegeId])
   @@index([studentId])
+}
+
+model LmsAnnouncement {
+  id            String         @id @default(cuid())
+  collegeId     String         @map("college_id")
+  courseId      String?        @map("course_id")
+  academicYear  Int?           @map("academic_year")
+  title         String
+  message       String
+  priority      NoticePriority @default(NORMAL)
+  attachmentUrl String?        @map("attachment_url")
+  createdById   String?        @map("created_by_id")
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course  Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  @@index([collegeId, createdAt])
+  @@map("lms_announcements")
 }
 
 
@@ -1893,18 +1972,27 @@ model ResultPublication {
 
 
 model LibraryBook {
-  id         String   @id @default(cuid())
-  collegeId  String
-  department String
-  isbn       String?
-  title      String
-  author     String
-  publisher  String?
-  edition    String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id              String              @id @default(cuid())
+  collegeId       String
+  courseId        String?             @map("course_id")
+  subjectId       String?             @map("subject_id")
+  department      String
+  isbn            String?
+  title           String
+  author          String
+  publisher       String?
+  edition         String?
+  publicationYear Int?                @map("publication_year")
+  category        LibraryBookCategory @default(TEXTBOOK)
+  rackShelfNo     String?             @map("rack_shelf_no")
+  unitPrice       Decimal             @default(0) @map("unit_price") @db.Decimal(10, 2)
+  isActive        Boolean             @default(true) @map("is_active")
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   college College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course  Course?    @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  subject Subject?   @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   copies  BookCopy[]
 
   @@index([collegeId])
@@ -1912,12 +2000,17 @@ model LibraryBook {
 }
 
 model BookCopy {
-  id        String         @id @default(cuid())
-  collegeId String
-  bookId    String
-  barcode   String
-  status    BookCopyStatus @default(AVAILABLE)
-  createdAt DateTime       @default(now())
+  id            String         @id @default(cuid())
+  collegeId     String
+  bookId        String
+  barcode       String
+  accessionNo   String?        @map("accession_no")
+  purchaseDate  DateTime?      @map("purchase_date") @db.Date
+  billInvoiceNo String?        @map("bill_invoice_no")
+  vendorName    String?        @map("vendor_name")
+  remarks       String?
+  status        BookCopyStatus @default(AVAILABLE)
+  createdAt     DateTime       @default(now())
 
   college College     @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   book    LibraryBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
@@ -1929,17 +2022,25 @@ model BookCopy {
 }
 
 model BookIssue {
-  id           String       @id @default(cuid())
-  collegeId    String
-  copyId       String
-  borrowerType BorrowerType
-  studentId    String?
-  staffId      String?
-  issuedAt     DateTime     @default(now())
-  dueDate      DateTime     @db.Date
-  returnedAt   DateTime?
-  fineAmount   Decimal      @default(0) @db.Decimal(8, 2)
-  finePaid     Boolean      @default(false)
+  id                String            @id @default(cuid())
+  collegeId         String
+  copyId            String
+  bookId            String?           @map("book_id")
+  borrowerType      BorrowerType
+  studentId         String?
+  staffId           String?
+  issuedAt          DateTime          @default(now())
+  dueDate           DateTime          @db.Date
+  returnedAt        DateTime?
+  renewCount        Int               @default(0) @map("renew_count")
+  finePerDay        Decimal           @default(5) @map("fine_per_day") @db.Decimal(8, 2)
+  fineAmount        Decimal           @default(0) @db.Decimal(8, 2)
+  finePaid          Boolean           @default(false)
+  fineStatus        LibraryFineStatus @default(NONE) @map("fine_status")
+  postedToFeeLedger Boolean           @default(false) @map("posted_to_fee_ledger")
+  issuedById        String?           @map("issued_by_id")
+  returnedById      String?           @map("returned_by_id")
+  remarks           String?
 
   college College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   copy    BookCopy      @relation(fields: [copyId], references: [id], onDelete: Cascade)
@@ -1949,6 +2050,21 @@ model BookIssue {
   @@index([collegeId])
   @@index([copyId])
   @@index([studentId])
+}
+
+model LibrarySetting {
+  id              String   @id @default(cuid())
+  collegeId       String   @unique @map("college_id")
+  studentMaxBooks Int      @default(3) @map("student_max_books")
+  studentLoanDays Int      @default(14) @map("student_loan_days")
+  facultyMaxBooks Int      @default(6) @map("faculty_max_books")
+  facultyLoanDays Int      @default(30) @map("faculty_loan_days")
+  finePerDayInr   Decimal  @default(5) @map("fine_per_day_inr") @db.Decimal(8, 2)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@map("library_settings")
 }
 
 // ============================================================

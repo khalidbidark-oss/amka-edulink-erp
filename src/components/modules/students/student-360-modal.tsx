@@ -142,6 +142,20 @@ interface Student360Data {
       session: { label: string };
     };
   }>;
+  libraryIssues?: Array<{
+    id: string;
+    dueDate: string;
+    returnedAt: string | null;
+    fineAmount: string | number;
+    fineStatus?: string;
+    copy: { barcode: string; accessionNo?: string | null; book: { title: string } };
+  }>;
+  lmsSubmissions?: Array<{
+    id: string;
+    marksObtained: string | number | null;
+    status?: string;
+    assignment: { title: string; maxMarks: string | number };
+  }>;
 }
 
 export function Student360Modal({
@@ -621,6 +635,42 @@ export function Student360Modal({
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+              {((data.libraryIssues && data.libraryIssues.length > 0) || (data.lmsSubmissions && data.lmsSubmissions.length > 0)) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                  {data.libraryIssues && data.libraryIssues.length > 0 && (
+                    <div className="rounded-xl border border-slate-200 overflow-hidden">
+                      <div className="bg-slate-50 px-3 py-2 font-bold text-slate-800 border-b border-slate-200">
+                        Library Books &amp; Fines ({data.libraryIssues.length})
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {data.libraryIssues.slice(0, 5).map((bi) => (
+                          <div key={bi.id} className="px-3 py-2 flex justify-between gap-2 text-[11px]">
+                            <span className="truncate font-medium">{bi.copy.book.title} ({bi.copy.accessionNo || bi.copy.barcode})</span>
+                            <Badge variant={bi.returnedAt ? "muted" : "warning"}>{bi.returnedAt ? "Returned" : "Issued"}</Badge>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {data.lmsSubmissions && data.lmsSubmissions.length > 0 && (
+                    <div className="rounded-xl border border-slate-200 overflow-hidden">
+                      <div className="bg-slate-50 px-3 py-2 font-bold text-slate-800 border-b border-slate-200">
+                        LMS Assignments ({data.lmsSubmissions.length})
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {data.lmsSubmissions.slice(0, 5).map((sub) => (
+                          <div key={sub.id} className="px-3 py-2 flex justify-between gap-2 text-[11px]">
+                            <span className="truncate font-medium">{sub.assignment.title}</span>
+                            <span className="font-bold text-emerald-700 shrink-0">
+                              {sub.marksObtained !== null ? `${Number(sub.marksObtained)}/${Number(sub.assignment.maxMarks)}` : "Submitted"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

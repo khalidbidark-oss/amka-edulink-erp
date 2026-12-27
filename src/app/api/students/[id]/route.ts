@@ -156,6 +156,16 @@ export async function GET(
             },
           },
         },
+        bookIssues: {
+          orderBy: { issuedAt: "desc" },
+          take: 10,
+          include: { copy: { include: { book: { select: { title: true } } } } },
+        },
+        assignmentSubmissions: {
+          orderBy: { submittedAt: "desc" },
+          take: 10,
+          include: { assignment: { select: { title: true, maxMarks: true } } },
+        },
       },
     });
 
@@ -219,8 +229,12 @@ export async function GET(
             documents: student.documents.length,
             hasApplication: Boolean(student.application),
             examResults: student.resultPublications.length,
+            activeBooks: student.bookIssues.filter((b) => !b.returnedAt).length,
+            lmsSubmissions: student.assignmentSubmissions.length,
           },
           results: student.resultPublications,
+          libraryIssues: student.bookIssues,
+          lmsSubmissions: student.assignmentSubmissions,
         },
       },
       { headers: { "Cache-Control": "no-store" } }
