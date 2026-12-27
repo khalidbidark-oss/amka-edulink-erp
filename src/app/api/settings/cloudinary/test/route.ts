@@ -85,6 +85,13 @@ export async function POST(req: NextRequest) {
           : `Connected ✓ — Plan: ${plan}`,
     });
   } catch (err: unknown) {
+    if (
+      err &&
+      typeof err === "object" &&
+      ("status" in err || (err as { name?: string }).name === "AuthError" || (err as { name?: string }).name === "TenantAccessError")
+    ) {
+      return handleApiError(err);
+    }
     const msg =
       (err as { error?: { message?: string }; message?: string })?.error?.message ||
       (err as { message?: string })?.message ||
