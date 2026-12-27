@@ -105,3 +105,38 @@ export async function PATCH(
     return handleApiError(err);
   }
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const ctx = await requirePermission("payroll:read");
+    const isSuper = String(ctx.role).toUpperCase() === "SUPER_ADMIN";
+    const { id } = await context.params;
+    const existing = await db.leaveRequest.findUnique({
+      where: { id },
+      include: { staff: { select: { userId: true, fullName: true } } },
+    });
+    if (!existing) return NextResponse.json({ error: "Leave request not found." }, { status: 404 });
+
+    const isOwnerPending = existing.staff.userId === ctx.userId && existing.status === "PENDING";
+    if (!isSuper && !isOwnerPending) {
+      return NextResponse.json({ error: "Forbidden: Only Super Admin can delete processed leave requests." }, { status: 403 });
+    }
+    await db.leaveRequest.delete({ where: { id } });
+    await writeAuditLog({
+      ctx,
+      collegeId: existing.collegeId,
+      module: "PAYROLL",
+      action: "DELETE_LEAVE_REQUEST",
+      entityType: "LeaveRequest",
+      entityId: id,
+      oldValue: { staff: existing.staff.fullName, status: existing.status },
+      ipAddress: await getRequestIp(),
+    });
+    return NextResponse.json({ success: true, message: "Leave request deleted." });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

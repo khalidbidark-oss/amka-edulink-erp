@@ -403,6 +403,7 @@ model College {
   journalVouchers       JournalVoucher[]
   staffAdvances         StaffAdvance[]
   cashIssues            CollegeCashIssue[]
+  holidays              CollegeHoliday[]
   // Timetable 2026 Upgrade
   rooms                 CollegeRoom[]
   periodTemplates       CollegePeriodTemplate[]
@@ -3013,6 +3014,21 @@ model StaffAdvance {
   @@index([staffId, status])
   @@index([collegeId])
   @@map("staff_advances")
+}
+
+model CollegeHoliday {
+  id          String   @id @default(cuid())
+  collegeId   String?  @map("college_id")
+  holidayDate DateTime @db.Date @map("holiday_date")
+  title       String
+  holidayType String   @default("FESTIVAL") @map("holiday_type")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  college College? @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@index([holidayDate])
+  @@index([collegeId])
+  @@map("college_holidays")
 }
 
 // ============================================================
