@@ -1065,7 +1065,7 @@ export function TransportSection({
                             </Badge>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <Link href="/fees" className="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100">
+                            <Link href="/fee-collection" className="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100">
                               Open /fees →
                             </Link>
                           </td>

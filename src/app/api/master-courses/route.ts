@@ -98,8 +98,14 @@ export async function POST(req: NextRequest) {
 
     const dup = await db.masterCourse.findUnique({ where: { code: cleanCode } });
     if (dup) {
+      const hint =
+        parsed.level === "DIPLOMA" && !cleanCode.startsWith("DIP-")
+          ? ` Try using a prefix like "DIP-${cleanCode}" for Diploma programs.`
+          : parsed.level === "PG" && !cleanCode.startsWith("PG-") && !cleanCode.startsWith("MSC-")
+            ? ` Try a distinct PG prefix (e.g. "MSC-${cleanCode.replace(/^BSC-/, "")}").`
+            : " Please choose a unique course code.";
       return NextResponse.json(
-        { error: `A Master Course with code "${cleanCode}" already exists.` },
+        { error: `A Master Course with code "${cleanCode}" already exists.${hint}` },
         { status: 409 }
       );
     }

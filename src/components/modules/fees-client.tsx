@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   AlertCircle,
+  ArrowRight,
   Ban,
   BookOpen,
   Calendar,
@@ -115,7 +117,7 @@ interface DayBookPaymentRow {
   }>;
 }
 
-type FeesTab = "accounts" | "heads" | "receipts" | "templates" | "daybook";
+type FeesTab = "accounts" | "heads" | "receipts" | "dues" | "daybook";
 
 export function FeesClient({
   role,
@@ -127,6 +129,7 @@ export function FeesClient({
   colleges,
   courses,
   sessions,
+  initialTab = "accounts",
 }: {
   role: UserRole;
   isSuperAdmin: boolean;
@@ -137,8 +140,10 @@ export function FeesClient({
   colleges: Array<{ id: string; name: string; code: string }>;
   courses: Array<{ id: string; name: string; code: string; collegeId: string }>;
   sessions: Array<{ id: string; label: string; collegeId: string | null }>;
+  initialTab?: FeesTab;
 }) {
-  const [tab, setTab] = React.useState<FeesTab>("accounts");
+  const [tab, setTab] = React.useState<FeesTab>(initialTab);
+  const [minPendingFilter, setMinPendingFilter] = React.useState("");
   const [items, setItems] = React.useState<AssignmentRow[]>([]);
   const [heads, setHeads] = React.useState<FeeHeadRow[]>([]);
   const [templates, setTemplates] = React.useState<FeeTemplateRow[]>([]);
@@ -602,15 +607,22 @@ export function FeesClient({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Fees, Payments &amp; Receipts
+            Fee Collection
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {role === "STUDENT"
               ? "View your consolidated fee balance, pay online, and download official PDF receipts."
-              : "Student-wise consolidated fee accounts, multi-head flexible collection, receipts, Day Book & Super Admin controls."}
+              : "Daily Cash / UPI counter, student year-wise ledgers, dual-copy receipts & pending dues."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {role !== "STUDENT" && (
+            <Link href="/fee-structure">
+              <Button variant="outline" size="sm">
+                Fee Structure <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          )}
           {canExport && (
             <a href={`/api/exports/dues${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`}>
               <Button variant="outline" size="sm">
@@ -699,17 +711,20 @@ export function FeesClient({
 
       {error && <ErrorAlert message={error} onRetry={load} />}
 
-      {/* 5 Standard Tabs */}
+      {/* 4 Focused Counter Tabs */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2.5">
         {(
           [
-            { id: "accounts", label: `Student Fee Accounts (${studentGroups.length})`, icon: Wallet },
-            { id: "heads", label: `All Fee Heads / Ledgers (${items.length})`, icon: BookOpen },
-            { id: "receipts", label: "Payment History & Receipts", icon: History },
+            { id: "accounts", label: `1. Collect Fee (${studentGroups.length})`, icon: Wallet },
+            { id: "receipts", label: "2. Receipts Register", icon: History },
             ...(role !== "STUDENT"
               ? [
-                  { id: "templates", label: `Fee Templates (${templates.length})`, icon: Layers },
-                  { id: "daybook", label: "Day Book & Reports", icon: FileSpreadsheet },
+                  {
+                    id: "dues",
+                    label: `3. Pending Dues (${studentGroups.filter((g) => g.totalPending > 0.01).length})`,
+                    icon: AlertCircle,
+                  },
+                  { id: "daybook", label: "4. Daily Collection Summary", icon: FileSpreadsheet },
                 ]
               : []),
           ] as Array<{ id: FeesTab; label: string; icon: React.ComponentType<{ className?: string }> }>
@@ -1282,170 +1297,146 @@ export function FeesClient({
         </Card>
       )}
 
-      {/* TAB 4: Year-Wise Itemized Course Fee Structures + Legacy Templates */}
-      {tab === "templates" && (
-        <div className="space-y-4">
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Year-Wise Itemized Course Fee Structures ({yearTemplates.length})
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Separate Year 1 (with Registration &amp; Eligibility extras) from recurring Years 2, 3, 4 fees.
-                </p>
+      {/* TAB 3: Pending Dues & Defaulters List */}
+      {tab === "dues" && (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <div className="relative min-w-[200px] max-w-xs flex-1">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="Search defaulter name / ID..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
               </div>
-              {canManage && courses.length > 0 && (
+              {isSuperAdmin && (
                 <Select
-                  value=""
-                  onChange={(e) => {
-                    const c = courses.find((x) => x.id === e.target.value);
-                    if (!c) return;
-                    setBuilderCourse({
-                      id: c.id,
-                      name: c.name,
-                      code: c.code,
-                      collegeId: c.collegeId,
-                      durationMonths: 48,
-                    });
-                  }}
-                  className="w-60 h-8 text-xs"
+                  value={collegeFilter}
+                  onChange={(e) => setCollegeFilter(e.target.value)}
+                  className="w-52"
                 >
-                  <option value="">+ Build / Edit Course Fees...</option>
-                  {courses.map((c) => (
+                  <option value="">All Colleges</option>
+                  {colleges.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.code})
                     </option>
                   ))}
                 </Select>
               )}
+              <Input
+                type="number"
+                min={0}
+                placeholder="Min Pending (₹)"
+                value={minPendingFilter}
+                onChange={(e) => setMinPendingFilter(e.target.value)}
+                className="w-40"
+              />
             </div>
-            {yearTemplates.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">
-                No year-wise itemized structures saved yet. Pick a course above (or go to Courses &amp; Fees → Year-Wise Fees) to configure 1st, 2nd, 3rd &amp; 4th Year fees.
-              </div>
-            ) : (
+            {canExport && (
+              <a href={`/api/exports/dues${collegeFilter ? `?collegeId=${collegeFilter}` : ""}`}>
+                <Button variant="outline" size="sm">
+                  <Download className="h-3.5 w-3.5" /> Export Dues Excel
+                </Button>
+              </a>
+            )}
+          </div>
+          {loading ? (
+            <TableSkeleton rows={5} cols={6} />
+          ) : (() => {
+            const minAmt = Number(minPendingFilter || 0);
+            const q = search.trim().toLowerCase();
+            const defaulters = studentGroups.filter((g) => {
+              if (g.totalPending <= 0.01) return false;
+              if (minAmt > 0 && g.totalPending < minAmt) return false;
+              if (!q) return true;
+              return (
+                g.student.fullName.toLowerCase().includes(q) ||
+                g.student.enrollmentNo.toLowerCase().includes(q) ||
+                (g.student.phone ?? "").includes(q)
+              );
+            });
+            if (defaulters.length === 0) {
+              return (
+                <EmptyState
+                  title="No pending dues found"
+                  description="All matching students have zero balance due."
+                />
+              );
+            }
+            return (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-100">
+                  <thead className="bg-slate-50 uppercase text-slate-500 border-b border-slate-100">
                     <tr>
-                      <th className="px-4 py-2.5">College / Course</th>
-                      <th className="px-4 py-2.5">Session &amp; Year</th>
-                      <th className="px-4 py-2.5">Itemized Fee Heads</th>
-                      <th className="px-4 py-2.5 text-right">Year Total</th>
-                      {canManage && <th className="px-4 py-2.5 text-right">Action</th>}
+                      <th className="px-4 py-3">Student</th>
+                      <th className="px-4 py-3">College / Course</th>
+                      <th className="px-4 py-3 text-right">Total Billed</th>
+                      <th className="px-4 py-3 text-right">Total Paid</th>
+                      <th className="px-4 py-3 text-right">Net Pending Due</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {yearTemplates.map((yt) => (
-                      <tr key={yt.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3">
-                          <Badge variant="info">{yt.college.code}</Badge>{" "}
-                          <span className="font-semibold text-slate-900">{yt.course.name}</span>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <Badge variant={yt.yearNumber === 1 ? "warning" : "success"}>
-                            {yt.yearLabel}
-                          </Badge>
-                          <span className="ml-1.5 text-slate-500">{yt.session.label}</span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1">
-                            {yt.items.map((it) => (
-                              <span key={it.id} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
-                                {it.headName}: {formatINR(it.amount)}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">
-                          {formatINR(yt.totalAmount)}
-                        </td>
-                        {canManage && (
-                          <td className="px-4 py-3 text-right">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setBuilderCourse({
-                                  id: yt.course.id,
-                                  name: yt.course.name,
-                                  code: yt.course.code,
-                                  collegeId: yt.college.id,
-                                  durationMonths: yt.course.durationMonths || 48,
-                                })
-                              }
-                            >
-                              <Pencil className="h-3 w-3" /> Edit Year Fees
-                            </Button>
+                    {defaulters.map((g) => {
+                      const reminderText = `Dear ${g.student.fullName}, your pending college fee balance is ${formatINR(g.totalPending)} (Enrollment: ${g.student.enrollmentNo}). Please clear it at the Accounts Counter. - AMKA EduLink`;
+                      return (
+                        <tr key={g.studentId} className="hover:bg-slate-50/60">
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-slate-900 text-sm">{g.student.fullName}</p>
+                            <p className="font-mono text-[11px] text-slate-500">{g.student.enrollmentNo}</p>
                           </td>
-                        )}
-                      </tr>
-                    ))}
+                          <td className="px-4 py-3">
+                            <Badge variant="info">{g.college.code}</Badge>{" "}
+                            <span className="text-slate-600">{g.student.course.code}</span>
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                            {formatINR(g.totalBilled)}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-emerald-700 font-semibold">
+                            {formatINR(g.totalPaid)}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums font-bold text-red-700">
+                            {formatINR(g.totalPending)}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {canManage && (
+                                <Button
+                                  size="sm"
+                                  onClick={() =>
+                                    setCollectState({
+                                      studentName: g.student.fullName,
+                                      enrollmentNo: g.student.enrollmentNo,
+                                      assignments: g.assignments,
+                                    })
+                                  }
+                                >
+                                  <IndianRupee className="h-3.5 w-3.5" /> Collect Now
+                                </Button>
+                              )}
+                              {g.student.phone && (
+                                <a
+                                  href={buildWhatsAppShareUrl(g.student.phone, reminderText)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" /> Remind
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-            )}
-          </Card>
-
-        <Card>
-          {templates.length === 0 ? (
-            <EmptyState
-              title="No fee structure templates yet"
-              description="Create course fee templates under Courses & Fees, or click Bulk Assign above to assign a custom fee."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-100">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Template Title</th>
-                    <th className="px-4 py-3 font-medium">College / Course</th>
-                    <th className="px-4 py-3 font-medium">Session</th>
-                    <th className="px-4 py-3 font-medium text-right">Total Amount</th>
-                    {isSuperAdmin && <th className="px-4 py-3 font-medium text-right">Action</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {templates.map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-3 font-semibold text-slate-900">{t.title}</td>
-                      <td className="px-4 py-3">
-                        <Badge variant="info">{t.college.code}</Badge> {t.course.name}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">{t.session.label}</td>
-                      <td className="px-4 py-3 text-right font-bold tabular-nums">{formatINR(t.totalAmount)}</td>
-                      {isSuperAdmin && (
-                        <td className="px-4 py-3 text-right">
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setBulkForm({
-                                feeStructureId: t.id,
-                                collegeId: t.college.id,
-                                courseId: t.course.id,
-                                sessionId: t.session.id,
-                                title: t.title,
-                                grossAmount: String(Number(t.totalAmount)),
-                                discountAmount: "0",
-                                discountReason: "",
-                                dueDate: "",
-                              });
-                              setBulkModal(true);
-                            }}
-                          >
-                            <Layers className="h-3.5 w-3.5" /> Bulk Assign to Students
-                          </Button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+            );
+          })()}
         </Card>
-        </div>
       )}
 
       {/* TAB 5: Day Book & Reports */}
@@ -1506,6 +1497,15 @@ export function FeesClient({
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <a
+                href={`/api/dashboard/daily-report-pdf?date=${encodeURIComponent(dbFrom)}${collegeFilter ? `&collegeId=${encodeURIComponent(collegeFilter)}` : ""}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Button size="sm">
+                  <FileText className="h-3.5 w-3.5" /> Export Daily Collection PDF
+                </Button>
+              </a>
               <a href={daybookExportUrl}>
                 <Button variant="outline" size="sm">
                   <Download className="h-3.5 w-3.5" /> Export Day Book (Cashbook .xlsx)

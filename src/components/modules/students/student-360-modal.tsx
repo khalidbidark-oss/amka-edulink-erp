@@ -260,7 +260,7 @@ export function Student360Modal({
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Link href="/fees" className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800">
+              <Link href="/fee-collection" className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800">
                 <CreditCard className="h-3.5 w-3.5" /> Collect Fee
               </Link>
               <a href={`/api/pdf/student-profile/${data.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50">
@@ -464,7 +464,7 @@ export function Student360Modal({
                 <a href={`/api/pdf/student-statement/${data.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-50">
                   <FileText className="h-3.5 w-3.5" /> Fee Statement PDF
                 </a>
-                <Link href="/fees" className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1.5 font-semibold text-white hover:bg-blue-800">
+                <Link href="/fee-collection" className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1.5 font-semibold text-white hover:bg-blue-800">
                   Open Fees Module
                 </Link>
               </div>

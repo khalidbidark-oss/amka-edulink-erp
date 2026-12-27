@@ -279,7 +279,7 @@ export function DashboardClient({ user }: { user: AuthContext }) {
     if (isSuperAdmin || role === "COLLEGE_ADMIN" || isAccountant) {
       items.push({
         label: "+ Collect Fee",
-        href: "/fees",
+        href: "/fee-collection",
         icon: <IndianRupee className="h-3.5 w-3.5" />,
         primary: true,
       });
@@ -680,7 +680,7 @@ export function DashboardClient({ user }: { user: AuthContext }) {
             tone={studentData.studentPortal.attendancePercent < 75 ? "amber" : "emerald"}
           />
           <KpiBentoCard
-            href="/fees"
+            href="/fee-collection"
             label="Fees Paid"
             value={formatINR(studentData.studentPortal.feesPaid)}
             subtitle="Verified payments recorded"
@@ -688,7 +688,7 @@ export function DashboardClient({ user }: { user: AuthContext }) {
             tone="blue"
           />
           <KpiBentoCard
-            href="/fees"
+            href="/fee-collection"
             label="Pending Balance"
             value={formatINR(studentData.studentPortal.feesPending)}
             subtitle={
@@ -730,7 +730,7 @@ export function DashboardClient({ user }: { user: AuthContext }) {
             {execData.permissions.canSeeFinance && (
               <>
                 <KpiBentoCard
-                  href="/fees"
+                  href="/fee-collection"
                   label="Today's Collection"
                   value={formatINR(execData.kpis.todayCollection)}
                   subtitle={
@@ -756,7 +756,7 @@ export function DashboardClient({ user }: { user: AuthContext }) {
                 />
 
                 <KpiBentoCard
-                  href="/fees"
+                  href="/fee-collection"
                   label="Fee Collection & Dues"
                   value={formatINRCompact(execData.kpis.totalCollected)}
                   subtitle={
@@ -1316,7 +1316,7 @@ export function DashboardClient({ user }: { user: AuthContext }) {
                       </CardDescription>
                     </div>
                     <Link
-                      href="/fees"
+                      href="/fee-collection?tab=receipts"
                       className="text-xs font-semibold text-blue-700 hover:underline"
                     >
                       View All →

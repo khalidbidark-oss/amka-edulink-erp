@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getRequestIp, requirePermission } from "@/lib/auth";
+import { getRequestIp, requireAuth, requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { buildCollegeWhere } from "@/lib/tenant";
@@ -11,7 +12,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const ctx = await requirePermission("fees:read");
+    const ctx = await requireAuth();
+    if (
+      !hasPermission(ctx.role, "fees:read") &&
+      !hasPermission(ctx.role, "fees_structure:read")
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const requestedCollegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
     const includeInactive = req.nextUrl.searchParams.get("includeInactive") === "true";
     const where = {

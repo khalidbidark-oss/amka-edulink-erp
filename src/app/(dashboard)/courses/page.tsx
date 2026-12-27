@@ -16,9 +16,17 @@ export default async function CoursesPage({
   if (!hasPermission(user.role, "courses:read")) redirect("/dashboard");
 
   const sp = await searchParams;
+  if (sp.tab === "fees") {
+    redirect(
+      sp.collegeId
+        ? `/fee-structure?tab=plans&collegeId=${encodeURIComponent(sp.collegeId)}`
+        : "/fee-structure"
+    );
+  }
+
   const isSuperAdmin = String(user.role).toUpperCase() === "SUPER_ADMIN";
   const initialTab =
-    sp.tab === "assign" || sp.tab === "fees" || sp.tab === "master"
+    sp.tab === "assign" || sp.tab === "matrix" || sp.tab === "master"
       ? sp.tab
       : sp.collegeId
         ? "assign"
@@ -42,7 +50,7 @@ export default async function CoursesPage({
     <CoursesHubClient
       isSuperAdmin={isSuperAdmin}
       canWriteCourse={hasPermission(user.role, "courses:write")}
-      canWriteFee={hasPermission(user.role, "fees_structure:write")}
+      canReadFeeStructure={hasPermission(user.role, "fees_structure:read")}
       canExport={hasPermission(user.role, "reports:export")}
       colleges={colleges}
       initialTab={initialTab}

@@ -395,8 +395,20 @@ export interface NavItem {
   href: string;
   icon: string;
   roles: UserRole[];
-  group: "core" | "admissions" | "finance" | "academics" | "operations";
+  group: "core" | "academic" | "admissions" | "finance" | "operations" | "admin";
 }
+
+export const SIDEBAR_GROUP_ORDER: Array<{
+  key: NavItem["group"];
+  label: string;
+}> = [
+  { key: "core", label: "Overview" },
+  { key: "academic", label: "Academic Setup" },
+  { key: "admissions", label: "Admissions & People" },
+  { key: "finance", label: "Finance & Accounts" },
+  { key: "operations", label: "Campus & Operations" },
+  { key: "admin", label: "System & Admin" },
+];
 
 export const SIDEBAR_NAV: NavItem[] = [
   {
@@ -416,39 +428,33 @@ export const SIDEBAR_NAV: NavItem[] = [
       "STUDENT",
     ],
   },
-  {
-    label: "Registrations & Approvals",
-    href: "/approvals",
-    icon: "Inbox",
-    group: "admissions",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"],
-  },
+  // Academic Setup
   {
     label: "Universities",
     href: "/universities",
     icon: "Landmark",
-    group: "core",
+    group: "academic",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
   },
   {
     label: "Colleges",
     href: "/colleges",
     icon: "Building2",
-    group: "core",
+    group: "academic",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
   },
   {
     label: "Academic Sessions",
     href: "/sessions",
     icon: "CalendarRange",
-    group: "core",
+    group: "academic",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
   },
   {
-    label: "Courses & Fees",
+    label: "Courses",
     href: "/courses",
     icon: "GraduationCap",
-    group: "core",
+    group: "academic",
     roles: [
       "SUPER_ADMIN",
       "COLLEGE_ADMIN",
@@ -458,6 +464,14 @@ export const SIDEBAR_NAV: NavItem[] = [
       "TEACHER_STAFF",
       "STUDENT",
     ],
+  },
+  // Admissions & People
+  {
+    label: "Registrations & Approvals",
+    href: "/approvals",
+    icon: "Inbox",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"],
   },
   {
     label: "Lead CRM",
@@ -493,7 +507,7 @@ export const SIDEBAR_NAV: NavItem[] = [
     label: "Faculty & Staff",
     href: "/faculty",
     icon: "UserCheck",
-    group: "academics",
+    group: "admissions",
     roles: [
       "SUPER_ADMIN",
       "COLLEGE_ADMIN",
@@ -511,9 +525,17 @@ export const SIDEBAR_NAV: NavItem[] = [
     group: "admissions",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "AGENT"],
   },
+  // Finance & Accounts
   {
-    label: "Fees & Payments",
-    href: "/fees",
+    label: "Fee Structure",
+    href: "/fee-structure",
+    icon: "Layers",
+    group: "finance",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "ADMISSION_STAFF"],
+  },
+  {
+    label: "Fee Collection",
+    href: "/fee-collection",
     icon: "IndianRupee",
     group: "finance",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "STUDENT"],
@@ -526,53 +548,54 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
   },
   {
+    label: "Payroll & Leave",
+    href: "/payroll",
+    icon: "BadgeIndianRupee",
+    group: "finance",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "TEACHER_STAFF", "LIBRARIAN", "HOSTEL_TRANSPORT_MANAGER"],
+  },
+  // Campus & Operations
+  {
     label: "Attendance",
     href: "/attendance",
     icon: "ClipboardCheck",
-    group: "academics",
+    group: "operations",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "ID Cards",
     href: "/id-cards",
     icon: "IdCard",
-    group: "academics",
+    group: "operations",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "Timetable",
     href: "/timetable",
     icon: "CalendarClock",
-    group: "academics",
+    group: "operations",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "LMS & Assignments",
     href: "/lms",
     icon: "BookOpen",
-    group: "academics",
+    group: "operations",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "Exams & Results",
     href: "/exams",
     icon: "Award",
-    group: "academics",
+    group: "operations",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "Library",
     href: "/library",
     icon: "Library",
-    group: "academics",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "LIBRARIAN", "TEACHER_STAFF", "STUDENT"],
-  },
-  {
-    label: "Payroll & Leave",
-    href: "/payroll",
-    icon: "BadgeIndianRupee",
     group: "operations",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "TEACHER_STAFF", "LIBRARIAN", "HOSTEL_TRANSPORT_MANAGER"],
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "LIBRARIAN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "Hostel & Transport",
@@ -609,25 +632,26 @@ export const SIDEBAR_NAV: NavItem[] = [
       "HOSTEL_TRANSPORT_MANAGER",
     ],
   },
+  // System & Admin
   {
     label: "Website Settings",
     href: "/settings",
     icon: "Settings",
-    group: "core",
+    group: "admin",
     roles: ["SUPER_ADMIN"],
   },
   {
     label: "Users & Roles",
     href: "/users",
     icon: "Users",
-    group: "core",
+    group: "admin",
     roles: ["SUPER_ADMIN"],
   },
   {
     label: "Audit Logs",
     href: "/audit-logs",
     icon: "ShieldCheck",
-    group: "core",
+    group: "admin",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
   },
 ];

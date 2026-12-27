@@ -1,60 +1,21 @@
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { getSessionContext } from "@/lib/auth";
-import { hasPermission } from "@/lib/rbac";
-import { FeesClient } from "@/components/modules/fees-client";
 
 export const dynamic = "force-dynamic";
 
-export default async function FeesPage() {
-  const user = await getSessionContext();
-  if (!user) redirect("/login");
-  if (!hasPermission(user.role, "fees:read")) redirect("/dashboard");
-
-  const isSuperAdmin = user.role === "SUPER_ADMIN";
-  const [colleges, courses, sessions] = await Promise.all([
-    isSuperAdmin
-      ? db.college.findMany({
-          where: { isActive: true },
-          orderBy: { name: "asc" },
-          select: { id: true, name: true, code: true },
-        })
-      : Promise.resolve([]),
-    user.role !== "STUDENT"
-      ? db.course.findMany({
-          where: {
-            isActive: true,
-            ...(!isSuperAdmin && user.collegeId ? { collegeId: user.collegeId } : {}),
-          },
-          orderBy: { name: "asc" },
-          select: { id: true, name: true, code: true, collegeId: true },
-        })
-      : Promise.resolve([]),
-    user.role !== "STUDENT"
-      ? db.academicSession.findMany({
-          where: {
-            isActive: true,
-            ...(!isSuperAdmin && user.collegeId
-              ? { OR: [{ collegeId: user.collegeId }, { collegeId: null }] }
-              : {}),
-          },
-          orderBy: [{ isCurrent: "desc" }, { startDate: "desc" }],
-          select: { id: true, label: true, collegeId: true },
-        })
-      : Promise.resolve([]),
-  ]);
-
-  return (
-    <FeesClient
-      role={user.role}
-      isSuperAdmin={isSuperAdmin}
-      collectorName={user.fullName}
-      canManage={hasPermission(user.role, "fees:manage")}
-      canPay={hasPermission(user.role, "fees:pay")}
-      canExport={hasPermission(user.role, "reports:export")}
-      colleges={colleges}
-      courses={courses}
-      sessions={sessions}
-    />
-  );
+/**
+ * Legacy alias route: redirects /fees cleanly to /fee-collection
+ * so zero existing bookmarks or external links return 404.
+ */
+export default async function LegacyFeesRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) {
+    if (typeof v === "string" && v) qs.set(k, v);
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  redirect(`/fee-collection${suffix}`);
 }

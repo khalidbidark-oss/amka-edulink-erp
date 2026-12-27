@@ -563,7 +563,7 @@ export function PromoteStudentsClient({
                     <div>
                       No <strong>{yearLabel(fromYear + 1)}</strong> itemized fee template found for this course yet. Configure it under{" "}
                       <Link href="/courses" className="underline font-semibold">
-                        Courses &amp; Fees
+                        Fee Structure
                       </Link>{" "}
                       first if you want fees auto-assigned during promotion.
                     </div>

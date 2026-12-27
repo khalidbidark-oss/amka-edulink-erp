@@ -24,6 +24,7 @@ import {
   IndianRupee,
   KeyRound,
   Landmark,
+  Layers,
   LayoutDashboard,
   Library,
   Lock,
@@ -45,6 +46,7 @@ import { cn, getInitials } from "@/lib/utils";
 import {
   ROLE_BADGE_COLORS,
   ROLE_LABELS,
+  SIDEBAR_GROUP_ORDER,
   SIDEBAR_NAV,
   UPCOMING_PHASE_MODULES,
 } from "@/lib/rbac";
@@ -53,6 +55,7 @@ import type { AuthContext } from "@/lib/tenant";
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
   Landmark,
+  Layers,
   Building2,
   CalendarRange,
   GraduationCap,
@@ -214,45 +217,54 @@ export function AppShell({
         </div>
       </div>
 
-      {/* Active Phase 1 Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-          All ERP Modules
-        </p>
-        {visibleNav.map((item) => {
-          const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
-          const isActive =
-            pathname === item.href ||
-            (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+      {/* Grouped Standard ERP Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
+        {SIDEBAR_GROUP_ORDER.map((group) => {
+          const items = visibleNav.filter((item) => item.group === group.key);
+          if (items.length === 0) return null;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={cn(
-                "flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-blue-700 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              )}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {item.href === "/approvals" && pendingApprovals > 0 && (
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                    isActive
-                      ? "bg-white text-blue-800"
-                      : "bg-red-600 text-white"
-                  )}
-                >
-                  {pendingApprovals}
-                </span>
-              )}
-            </Link>
+            <div key={group.key} className="space-y-1">
+              <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {group.label}
+              </p>
+              {items.map((item) => {
+                const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+                const isActive =
+                  pathname === item.href ||
+                  (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`)) ||
+                  (item.href === "/fee-collection" && pathname === "/fees");
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      isActive
+                        ? "bg-blue-700 text-white shadow-xs"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    )}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.href === "/approvals" && pendingApprovals > 0 && (
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                          isActive
+                            ? "bg-white text-blue-800"
+                            : "bg-red-600 text-white"
+                        )}
+                      >
+                        {pendingApprovals}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
           );
         })}
 

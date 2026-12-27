@@ -1,14 +1,15 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   BookOpen,
   Building2,
   CheckSquare,
   Download,
-  IndianRupee,
-  Layers,
+  LayoutGrid,
   Loader2,
   Pencil,
   Plus,
@@ -22,16 +23,14 @@ import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState, TableSkeleton } from "@/components/states/states";
-import { formatINR } from "@/lib/utils";
 import {
   PROGRAM_LEVEL_LABELS,
   STANDARD_COURSE_DEPARTMENTS,
   buildDurationLabel,
 } from "@/lib/course-duration";
-import { YearFeeBuilderModal } from "./year-fee-builder-modal";
 import type { CourseLevel } from "@prisma/client";
 
-type TabKey = "master" | "assign" | "fees";
+type TabKey = "master" | "assign" | "matrix";
 
 interface CollegeOpt {
   id: string;
@@ -112,7 +111,7 @@ interface OfferingRow {
 export function CoursesHubClient({
   isSuperAdmin,
   canWriteCourse,
-  canWriteFee,
+  canReadFeeStructure,
   canExport,
   colleges,
   initialTab,
@@ -120,7 +119,7 @@ export function CoursesHubClient({
 }: {
   isSuperAdmin: boolean;
   canWriteCourse: boolean;
-  canWriteFee: boolean;
+  canReadFeeStructure: boolean;
   canExport: boolean;
   colleges: CollegeOpt[];
   initialTab: TabKey;
@@ -162,18 +161,12 @@ export function CoursesHubClient({
   const [loadingChecklist, setLoadingChecklist] = React.useState(false);
   const [savingAssign, setSavingAssign] = React.useState(false);
 
-  // Tab 3: College-Wise Offerings & Year-Wise Fees
+  // Tab 3: College-Wise Course & Seat Matrix (Purely Academic)
   const [offerings, setOfferings] = React.useState<OfferingRow[]>([]);
-  const [feeCollegeFilter, setFeeCollegeFilter] = React.useState("");
-  const [feeCourseSearch, setFeeCourseSearch] = React.useState("");
+  const [matrixCollegeFilter, setMatrixCollegeFilter] = React.useState("");
+  const [matrixCourseSearch, setMatrixCourseSearch] = React.useState("");
   const [loadingOfferings, setLoadingOfferings] = React.useState(false);
-  const [yearFeeCourse, setYearFeeCourse] = React.useState<{
-    id: string;
-    name: string;
-    code: string;
-    collegeId: string;
-    durationMonths: number;
-  } | null>(null);
+  const [masterFormError, setMasterFormError] = React.useState<string | null>(null);
 
   const loadMasters = React.useCallback(async () => {
     setLoadingMasters(true);
@@ -211,16 +204,16 @@ export function CoursesHubClient({
     try {
       const qs = new URLSearchParams({
         overview: "true",
-        ...(feeCollegeFilter ? { collegeId: feeCollegeFilter } : {}),
+        ...(matrixCollegeFilter ? { collegeId: matrixCollegeFilter } : {}),
       });
       const res = await fetch(`/api/college-courses?${qs}`, { cache: "no-store" });
       const json = await res.json();
       if (res.ok) setOfferings(json.data ?? []);
-      else toast.error(json.error || "Failed to load college course offerings.");
+      else toast.error(json.error || "Failed to load college course matrix.");
     } finally {
       setLoadingOfferings(false);
     }
-  }, [feeCollegeFilter]);
+  }, [matrixCollegeFilter]);
 
   React.useEffect(() => {
     if (tab === "master") {
@@ -230,7 +223,7 @@ export function CoursesHubClient({
     if (tab === "assign" && selectedCollegeId) {
       loadChecklist(selectedCollegeId);
     }
-    if (tab === "fees") {
+    if (tab === "matrix") {
       loadOfferings();
     }
   }, [tab, loadMasters, loadChecklist, loadOfferings, selectedCollegeId]);
@@ -238,6 +231,7 @@ export function CoursesHubClient({
   function openCreateMaster() {
     setEditingMaster(null);
     setCustomDept("");
+    setMasterFormError(null);
     setMasterForm({
       name: "",
       code: "",
@@ -257,6 +251,7 @@ export function CoursesHubClient({
     const isStandard = STANDARD_COURSE_DEPARTMENTS.includes(mc.department);
     setEditingMaster(mc);
     setCustomDept(isStandard ? "" : mc.department);
+    setMasterFormError(null);
     setMasterForm({
       name: mc.name,
       code: mc.code,
@@ -287,6 +282,7 @@ export function CoursesHubClient({
       return;
     }
     setSavingMaster(true);
+    setMasterFormError(null);
     try {
       const url = editingMaster
         ? `/api/master-courses/${editingMaster.id}`
@@ -303,7 +299,9 @@ export function CoursesHubClient({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error || "Could not save Master Course.");
+        const msg = json.error || "Could not save Master Course.";
+        setMasterFormError(msg);
+        toast.error(msg);
         return;
       }
       toast.success(json.message || "Master Course saved!");
@@ -390,7 +388,7 @@ export function CoursesHubClient({
   }, [checklist, assignSearch, assignFilter]);
 
   const filteredOfferings = React.useMemo(() => {
-    const q = feeCourseSearch.trim().toLowerCase();
+    const q = matrixCourseSearch.trim().toLowerCase();
     if (!q) return offerings;
     return offerings.filter(
       (o) =>
@@ -398,7 +396,7 @@ export function CoursesHubClient({
         o.code.toLowerCase().includes(q) ||
         o.college.name.toLowerCase().includes(q)
     );
-  }, [offerings, feeCourseSearch]);
+  }, [offerings, matrixCourseSearch]);
 
   const selectedCollege = colleges.find((c) => c.id === selectedCollegeId);
   const selectedCoursesCount = checklist.filter((c) => c.assigned).length;
@@ -416,10 +414,10 @@ export function CoursesHubClient({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Courses &amp; Fees
+            Courses
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Manage global Master Courses once, tick-assign them to Colleges with seats &amp; custom duration, and configure Year-Wise Fee Plans.
+            Purely academic Master Course Catalog, tick-mark College assignment, and College-wise Seat Matrix.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -464,14 +462,14 @@ export function CoursesHubClient({
         </button>
         <button
           type="button"
-          onClick={() => setTab("fees")}
+          onClick={() => setTab("matrix")}
           className={`rounded-lg px-4 py-2 text-xs font-semibold border cursor-pointer flex items-center gap-1.5 transition-colors ${
-            tab === "fees"
+            tab === "matrix"
               ? "bg-blue-900 text-white border-blue-900 shadow-sm"
               : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
           }`}
         >
-          <IndianRupee className="h-3.5 w-3.5" /> 3. College-Wise &amp; Year-Wise Fee Plans
+          <LayoutGrid className="h-3.5 w-3.5" /> 3. College-Wise Course &amp; Seat Matrix
         </button>
       </div>
 
@@ -822,13 +820,13 @@ export function CoursesHubClient({
         </div>
       )}
 
-      {/* TAB 3: COLLEGE-WISE COURSE & YEAR-WISE FEE PLANS */}
-      {tab === "fees" && (
+      {/* TAB 3: COLLEGE-WISE COURSE & SEAT MATRIX (PURELY ACADEMIC) */}
+      {tab === "matrix" && (
         <Card>
           <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 p-4">
             <Select
-              value={feeCollegeFilter}
-              onChange={(e) => setFeeCollegeFilter(e.target.value)}
+              value={matrixCollegeFilter}
+              onChange={(e) => setMatrixCollegeFilter(e.target.value)}
               className="w-64"
             >
               <option value="">All Affiliated Colleges</option>
@@ -841,20 +839,28 @@ export function CoursesHubClient({
             <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <Input
-                placeholder="Search assigned course..."
-                value={feeCourseSearch}
-                onChange={(e) => setFeeCourseSearch(e.target.value)}
+                placeholder="Search assigned course or college..."
+                value={matrixCourseSearch}
+                onChange={(e) => setMatrixCourseSearch(e.target.value)}
                 className="pl-9"
               />
             </div>
+            {canReadFeeStructure && (
+              <Link
+                href="/fee-structure"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+              >
+                Open Fee Structure <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
           </div>
 
           {loadingOfferings ? (
-            <TableSkeleton rows={5} cols={6} />
+            <TableSkeleton rows={5} cols={7} />
           ) : filteredOfferings.length === 0 ? (
             <EmptyState
               title="No assigned courses found"
-              description="Tick-assign Master Courses to colleges in Tab 2 to configure their seats and year-wise fees."
+              description="Tick-assign Master Courses to colleges in Tab 2 to populate the seat matrix."
             />
           ) : (
             <div className="overflow-x-auto">
@@ -862,70 +868,68 @@ export function CoursesHubClient({
                 <thead className="bg-slate-50 uppercase text-slate-500 border-b border-slate-100">
                   <tr>
                     <th className="px-4 py-3">College &amp; Course</th>
-                    <th className="px-4 py-3">Duration</th>
-                    <th className="px-4 py-3 text-right">Seats</th>
-                    <th className="px-4 py-3">Year-Wise Fee Summary</th>
+                    <th className="px-4 py-3">Level</th>
+                    <th className="px-4 py-3">Exact Duration</th>
+                    <th className="px-4 py-3 text-right">Total Seats</th>
+                    <th className="px-4 py-3 text-right">Admitted</th>
+                    <th className="px-4 py-3 text-right">Vacant</th>
                     <th className="px-4 py-3">Status</th>
-                    {canWriteFee && <th className="px-4 py-3 text-right">Actions</th>}
+                    {canReadFeeStructure && (
+                      <th className="px-4 py-3 text-right">Fee Plan Link</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredOfferings.map((o) => (
-                    <tr key={o.id} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="info">{o.college.code}</Badge>
-                          <span className="font-semibold text-slate-900 text-sm">{o.name}</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{o.college.name}</p>
-                      </td>
-                      <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">
-                        {o.effectiveDurationLabel}
-                        <p className="text-[10px] text-slate-400">{o.effectiveYears} Year Tabs</p>
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">
-                        <span className="font-semibold text-slate-900">{o.filledSeats} / {o.totalSeats}</span>
-                        <p className="text-[10px] text-emerald-700">{Math.max(0, o.totalSeats - o.filledSeats)} open</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        {o.yearFeeStructures.length === 0 ? (
-                          <span className="text-amber-600">Not configured</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {o.yearFeeStructures.map((yf) => (
-                              <span key={yf.id} className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                {yf.yearLabel}: {formatINR(yf.totalAmount)}
-                              </span>
-                            ))}
+                  {filteredOfferings.map((o) => {
+                    const admitted = o._count.students || o.filledSeats;
+                    const vacant = Math.max(0, o.totalSeats - admitted);
+                    return (
+                      <tr key={o.id} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="info">{o.college.code}</Badge>
+                            <span className="font-semibold text-slate-900 text-sm">{o.name}</span>
                           </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={o.isActive && o.admissionsOpen ? "success" : "muted"}>
-                          {o.isActive && o.admissionsOpen ? "Open" : "Inactive"}
-                        </Badge>
-                      </td>
-                      {canWriteFee && (
-                        <td className="px-4 py-3 text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setYearFeeCourse({
-                                id: o.id,
-                                name: o.name,
-                                code: o.code,
-                                collegeId: o.collegeId,
-                                durationMonths: o.durationMonths,
-                              })
-                            }
-                          >
-                            <Layers className="h-3.5 w-3.5 text-blue-700" /> Year-Wise Fees
-                          </Button>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {o.college.name} · <span className="font-mono">{o.code}</span>
+                          </p>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td className="px-4 py-3">
+                          <Badge variant={o.level === "PG" ? "info" : "default"}>
+                            {PROGRAM_LEVEL_LABELS[o.level]}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">
+                          {o.effectiveDurationLabel}
+                          <p className="text-[10px] text-slate-400">{o.effectiveYears} academic year(s)</p>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums font-semibold text-slate-900">
+                          {o.totalSeats}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-blue-700 font-semibold">
+                          {admitted}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums font-bold text-emerald-700">
+                          {vacant}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge variant={o.isActive && o.admissionsOpen ? "success" : "muted"}>
+                            {o.isActive && o.admissionsOpen ? "Open" : "Inactive"}
+                          </Badge>
+                        </td>
+                        {canReadFeeStructure && (
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <Link
+                              href={`/fee-structure?tab=plans&collegeId=${o.collegeId}&courseId=${o.id}`}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+                            >
+                              Configure Fee Plan <ArrowRight className="h-3 w-3" />
+                            </Link>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -942,6 +946,12 @@ export function CoursesHubClient({
         size="lg"
       >
         <form onSubmit={saveMasterCourse} className="space-y-4">
+          {masterFormError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+              <span>{masterFormError}</span>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <Label>Course Name *</Label>
@@ -1074,14 +1084,6 @@ export function CoursesHubClient({
           </div>
         </form>
       </Modal>
-
-      {/* Year-Wise Itemized Course Fee Builder Modal */}
-      <YearFeeBuilderModal
-        course={yearFeeCourse}
-        isSuperAdmin={isSuperAdmin}
-        onClose={() => setYearFeeCourse(null)}
-        onSaved={loadOfferings}
-      />
     </div>
   );
 }

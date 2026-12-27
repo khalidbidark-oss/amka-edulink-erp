@@ -542,7 +542,7 @@ export function ApprovalsClient({
           </div>
           <div className="flex items-center gap-2">
             <Link
-              href="/fees"
+              href="/fee-collection"
               className="rounded-md bg-emerald-700 px-3 py-1.5 font-bold text-white hover:bg-emerald-800"
             >
               Assign Fees →
