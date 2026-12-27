@@ -359,11 +359,11 @@ export function AppShell({
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">
                 {user.role === "SUPER_ADMIN"
-                  ? "Amka Consultancy HQ"
-                  : user.collegeName ?? "Amka EduLink"}
+                  ? "AMKA EduLink — Executive Command Center"
+                  : user.collegeName ?? "AMKA EduLink"}
               </p>
               <p className="hidden sm:block text-xs text-slate-500">
-                All 7 Phases Live — Complete Multi-College ERP Platform
+                Multi-College Management &amp; Admissions ERP
               </p>
             </div>
           </div>
