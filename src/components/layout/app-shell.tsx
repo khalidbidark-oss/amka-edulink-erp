@@ -314,6 +314,21 @@ export function AppShell({
             <p className="truncate text-[11px] text-slate-500">{user.email}</p>
           </div>
         </div>
+        {(user.role === "SUPER_ADMIN" || user.role === "COLLEGE_ADMIN") && (
+          <Link
+            href="/security"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "mt-1 flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
+              pathname === "/security"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700"
+            )}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Security &amp; 2FA
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => {

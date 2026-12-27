@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import {
@@ -8,9 +9,19 @@ import {
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
+import { generateNumericOtp, generateOpaqueToken, hashToken } from "@/lib/crypto";
+import { sendTwoFactorOtpEmail } from "@/lib/mailer";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validators/phase1";
 import { isRoleAllowedForPortal, PORTAL_ROLE_MAP } from "@/lib/auth-portal";
+import {
+  attachPending2FaCookie,
+  hashEmailOtpChallengeKey,
+  hashTotpChallengeToken,
+  maskEmail,
+  PENDING_2FA_TTL_MINUTES,
+  TRUSTED_DEVICE_COOKIE_NAME,
+} from "@/lib/two-factor";
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,6 +41,12 @@ export async function POST(req: NextRequest) {
       where: { email: parsed.email },
       include: {
         college: { select: { id: true, name: true, code: true, isActive: true } },
+        twoFaSetting: {
+          select: {
+            twoFaEnabled: true,
+            twoFaMethod: true,
+          },
+        },
       },
     });
 
@@ -93,6 +110,76 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Check Optional 2-Step Verification (2FA)
+    if (user.twoFaSetting?.twoFaEnabled) {
+      const cookieStore = await cookies();
+      const trustedRaw = cookieStore.get(TRUSTED_DEVICE_COOKIE_NAME)?.value ?? null;
+      let trustedBypass = false;
+
+      if (trustedRaw) {
+        const trustedHash = hashToken(trustedRaw);
+        const device = await db.userTrustedDevice.findFirst({
+          where: {
+            userId: user.id,
+            deviceTokenHash: trustedHash,
+            expiresAt: { gt: new Date() },
+          },
+        });
+        if (device) {
+          trustedBypass = true;
+          await db.userTrustedDevice.update({
+            where: { id: device.id },
+            data: { lastUsedAt: new Date(), ipAddress: ip },
+          });
+        }
+      }
+
+      if (!trustedBypass) {
+        const rawToken = generateOpaqueToken(32);
+        const expiresAt = new Date(Date.now() + PENDING_2FA_TTL_MINUTES * 60 * 1000);
+        const method = user.twoFaSetting.twoFaMethod;
+
+        let challengeId: string;
+        if (method === "EMAIL_OTP") {
+          const otp = generateNumericOtp(6);
+          const created = await db.emailOtpChallenge.create({
+            data: {
+              userId: user.id,
+              otpHash: hashEmailOtpChallengeKey(rawToken, otp),
+              expiresAt,
+            },
+          });
+          challengeId = created.id;
+          await sendTwoFactorOtpEmail({
+            to: user.email,
+            fullName: user.fullName,
+            otp,
+            expiresMinutes: PENDING_2FA_TTL_MINUTES,
+          });
+        } else {
+          const created = await db.emailOtpChallenge.create({
+            data: {
+              userId: user.id,
+              otpHash: hashTotpChallengeToken(rawToken),
+              expiresAt,
+            },
+          });
+          challengeId = created.id;
+        }
+
+        // Bind exact method + challengeId + rawToken inside HttpOnly pending cookie
+        const cookiePayload = `${method}:${challengeId}:${rawToken}`;
+        const res = NextResponse.json({
+          requiresTwoFactor: true,
+          method,
+          maskedEmail: maskEmail(user.email),
+          expiresInSeconds: PENDING_2FA_TTL_MINUTES * 60,
+        });
+        attachPending2FaCookie(res, cookiePayload, expiresAt);
+        return res;
+      }
+    }
+
     const { rawToken, expiresAt } = await createSession(user.id);
 
     await db.user.update({
@@ -109,6 +196,7 @@ export async function POST(req: NextRequest) {
       action: "LOGIN_SUCCESS",
       entityType: "User",
       entityId: user.id,
+      newValue: user.twoFaSetting?.twoFaEnabled ? { viaTrustedDevice: true } : undefined,
       ipAddress: ip,
     });
 

@@ -74,6 +74,16 @@ function LoginForm({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
+  // 2-Step Verification (2FA) login challenge state
+  const [twoFaChallenge, setTwoFaChallenge] = React.useState<{
+    method: "AUTHENTICATOR_APP" | "EMAIL_OTP";
+    maskedEmail: string;
+  } | null>(null);
+  const [otpCode, setOtpCode] = React.useState("");
+  const [useBackupCode, setUseBackupCode] = React.useState(false);
+  const [trustDevice, setTrustDevice] = React.useState(false);
+  const [resendingOtp, setResendingOtp] = React.useState(false);
+
   React.useEffect(() => {
     setSelectedRole(parsePortalRole(searchParams.get("role")));
   }, [searchParams]);
@@ -101,12 +111,81 @@ function LoginForm({
         setLoading(false);
         return;
       }
+      if (data.requiresTwoFactor) {
+        setTwoFaChallenge({
+          method: data.method === "EMAIL_OTP" ? "EMAIL_OTP" : "AUTHENTICATOR_APP",
+          maskedEmail: data.maskedEmail || "",
+        });
+        setOtpCode("");
+        setUseBackupCode(false);
+        setTrustDevice(false);
+        setLoading(false);
+        return;
+      }
       toast.success(`Welcome back, ${data.user.fullName}`);
       router.push(nextPath);
       router.refresh();
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
+    }
+  }
+
+  async function handleVerifyTwoFactor(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/verify-2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: otpCode.trim(),
+          useBackupCode,
+          trustDevice,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Verification failed");
+        setLoading(false);
+        if (res.status === 429 || res.status === 401) {
+          if (String(data.error || "").toLowerCase().includes("sign in again")) {
+            setTwoFaChallenge(null);
+          }
+        }
+        return;
+      }
+      if (data.usedBackupCode) {
+        toast.warning(
+          `Signed in with backup recovery code (${data.remainingBackupCodes ?? 0} remaining).`
+        );
+      } else {
+        toast.success(`Welcome back, ${data.user.fullName}`);
+      }
+      router.push(nextPath);
+      router.refresh();
+    } catch {
+      setError("Network error during verification. Please try again.");
+      setLoading(false);
+    }
+  }
+
+  async function handleResendEmailOtp() {
+    setResendingOtp(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/resend-2fa-otp", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Could not resend OTP.");
+        return;
+      }
+      toast.success(data.message || "Fresh 6-digit code sent to your email.");
+    } catch {
+      setError("Network error while resending code.");
+    } finally {
+      setResendingOtp(false);
     }
   }
 
@@ -183,6 +262,112 @@ function LoginForm({
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-xs">
+            {twoFaChallenge ? (
+              <div className="space-y-4">
+                <div className="mb-2">
+                  <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    2-Step Verification Required
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    {useBackupCode ? "Enter Backup Recovery Code" : "Enter 6-Digit Verification Code"}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {useBackupCode
+                      ? "Enter any unused single-use recovery code (e.g. AMKA-XXXX-YYYY)."
+                      : twoFaChallenge.method === "EMAIL_OTP"
+                        ? `Enter the 6-digit code emailed to ${twoFaChallenge.maskedEmail || "your registered email"}.`
+                        : "Open Google Authenticator or Microsoft Authenticator and enter the current 6-digit code."}
+                  </p>
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                    {error}
+                  </div>
+                )}
+
+                <form onSubmit={handleVerifyTwoFactor} className="space-y-4">
+                  <div>
+                    <Label htmlFor="tfa-code">
+                      {useBackupCode ? "Backup Recovery Code" : "6-Digit Code"}
+                    </Label>
+                    <Input
+                      id="tfa-code"
+                      type="text"
+                      inputMode={useBackupCode ? "text" : "numeric"}
+                      autoComplete="one-time-code"
+                      autoFocus
+                      placeholder={useBackupCode ? "AMKA-XXXX-YYYY" : "123456"}
+                      value={otpCode}
+                      onChange={(e) => {
+                        const val = useBackupCode
+                          ? e.target.value.toUpperCase().slice(0, 20)
+                          : e.target.value.replace(/\D/g, "").slice(0, 6);
+                        setOtpCode(val);
+                      }}
+                      required
+                      className={`font-mono text-center ${useBackupCode ? "text-base tracking-widest" : "text-xl tracking-[0.45em]"}`}
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={trustDevice}
+                      onChange={(e) => setTrustDevice(e.target.checked)}
+                      className="h-4 w-4 rounded text-blue-700"
+                    />
+                    Trust this device for 30 days
+                  </label>
+
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    <ShieldCheck className="h-4 w-4" />
+                    {loading ? "Verifying..." : "Verify & Sign In"}
+                  </Button>
+                </form>
+
+                <div className="flex flex-col items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseBackupCode((prev) => !prev);
+                      setOtpCode("");
+                      setError(null);
+                    }}
+                    className="font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    {useBackupCode
+                      ? "← Use 6-Digit Authenticator Code instead"
+                      : "Use a Backup Recovery Code instead"}
+                  </button>
+
+                  {twoFaChallenge.method === "EMAIL_OTP" && !useBackupCode && (
+                    <button
+                      type="button"
+                      disabled={resendingOtp}
+                      onClick={handleResendEmailOtp}
+                      className="font-medium text-slate-600 hover:text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      {resendingOtp ? "Sending new code..." : "Resend Email OTP"}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTwoFaChallenge(null);
+                      setOtpCode("");
+                      setError(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3 w-3" /> Back to Password Sign In
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="mb-5">
               {activePortal && (
                 <div
@@ -294,6 +479,8 @@ function LoginForm({
                     : "Sign In"}
               </Button>
             </form>
+            </>
+            )}
           </div>
 
           {SHOW_DEMO_LOGINS && (

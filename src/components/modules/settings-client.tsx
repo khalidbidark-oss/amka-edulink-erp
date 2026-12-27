@@ -34,6 +34,7 @@ import {
   DEFAULT_SITE_SETTINGS,
   type SiteSettingsData,
 } from "@/lib/site-settings-shared";
+import { TwoFactorSecurityCard } from "@/components/modules/two-factor-security-card";
 
 interface CloudinaryStatus {
   enabled: boolean;
@@ -52,7 +53,8 @@ type SettingsTabId =
   | "contact"
   | "visibility"
   | "seo"
-  | "cloudinary";
+  | "cloudinary"
+  | "security";
 
 const TABS: Array<{ id: SettingsTabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: "brand", label: "Brand Identity & Theme", icon: Palette },
@@ -61,6 +63,7 @@ const TABS: Array<{ id: SettingsTabId; label: string; icon: React.ComponentType<
   { id: "visibility", label: "Portal Visibility & Receipt", icon: Eye },
   { id: "seo", label: "SEO & Share Preview", icon: Search },
   { id: "cloudinary", label: "AI Photo Enhancer (Cloudinary)", icon: Sparkles },
+  { id: "security", label: "Security & 2FA", icon: ShieldCheck },
 ];
 
 function formatUpdatedAt(iso: string | null): string {
@@ -320,9 +323,11 @@ function ToggleRow({
 }
 
 export function SettingsClient({
+  userEmail,
   initialSettings,
   initialCloudinary,
 }: {
+  userEmail?: string;
   initialSettings: SiteSettingsData;
   initialCloudinary?: CloudinaryStatus | null;
 }) {
@@ -1781,6 +1786,8 @@ export function SettingsClient({
           </form>
         </Card>
       )}
+      {/* TAB 7: SECURITY & 2-STEP VERIFICATION (2FA) */}
+      {tab === "security" && <TwoFactorSecurityCard userEmail={userEmail} />}
     </div>
   );
 }

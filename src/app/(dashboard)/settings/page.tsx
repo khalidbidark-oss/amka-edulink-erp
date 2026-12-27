@@ -19,6 +19,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsClient
+      userEmail={user.email}
       initialSettings={siteSettings}
       initialCloudinary={cloudinaryStatus}
     />

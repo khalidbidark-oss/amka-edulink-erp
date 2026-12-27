@@ -561,6 +561,10 @@ model User {
   // Phase 4 relations
   staffProfile        StaffProfile?
   galleryUploads      GalleryPhoto[]
+  // Optional 2-Step Verification (2FA)
+  twoFaSetting        UserTwoFaSetting?
+  trustedDevices      UserTrustedDevice[]
+  emailOtpChallenges  EmailOtpChallenge[]
 
   @@index([collegeId])
   @@index([role])
@@ -2451,4 +2455,62 @@ model StaffAdvance {
   @@index([staffId, status])
   @@index([collegeId])
   @@map("staff_advances")
+}
+
+// ============================================================
+// Optional 2-Step Verification (2FA — TOTP, Backup Codes,
+//          Trusted Devices & Optional Email OTP)
+// ============================================================
+
+enum TwoFaMethod {
+  AUTHENTICATOR_APP
+  EMAIL_OTP
+}
+
+model UserTwoFaSetting {
+  id                         String      @id @default(cuid())
+  userId                     String      @unique @map("user_id")
+  twoFaEnabled               Boolean     @default(false) @map("two_fa_enabled")
+  twoFaMethod                TwoFaMethod @default(AUTHENTICATOR_APP) @map("two_fa_method")
+  totpSecretEncrypted        String?     @map("totp_secret_encrypted")
+  pendingTotpSecretEncrypted String?     @map("pending_totp_secret_encrypted")
+  backupCodesHashed          Json?       @map("backup_codes_hashed")
+  twoFaEnabledAt             DateTime?   @map("two_fa_enabled_at")
+  createdAt                  DateTime    @default(now()) @map("created_at")
+  updatedAt                  DateTime    @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_2fa_settings")
+}
+
+model UserTrustedDevice {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  deviceTokenHash String   @unique @map("device_token_hash")
+  deviceLabel     String   @map("device_label")
+  ipAddress       String?  @map("ip_address")
+  expiresAt       DateTime @map("expires_at")
+  lastUsedAt      DateTime @default(now()) @map("last_used_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("user_trusted_devices")
+}
+
+model EmailOtpChallenge {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  otpHash   String   @unique @map("otp_hash")
+  expiresAt DateTime @map("expires_at")
+  attempts  Int      @default(0)
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, used, expiresAt])
+  @@map("email_otp_challenges")
 }
