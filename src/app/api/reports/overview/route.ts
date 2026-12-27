@@ -14,21 +14,22 @@ export async function GET(req: NextRequest) {
     const ctx = await requirePermission("reports:export");
     const isSuperAdmin = String(ctx.role).toUpperCase() === "SUPER_ADMIN";
     const collegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
-    const baseWhere = buildCollegeWhere(ctx, collegeId && collegeId !== "ALL" ? collegeId : null);
+    const isSingleCollege = Boolean(collegeId && collegeId !== "ALL");
+    const baseWhere = buildCollegeWhere(ctx, isSingleCollege ? collegeId : null);
 
     const [
       colleges,
-      coursesCount,
-      studentsCount,
-      facultyCount,
+      allCourses,
+      allStudents,
+      allFaculty,
       leadsCount,
       pendingStudentRegs,
       pendingAgentRegs,
-      volumesCount,
+      allCopies,
       hostelCount,
       pendingLeavesCount,
-      installments,
-      books,
+      allInstallments,
+      allBooks,
       examCycles,
       assignments,
       payrollRuns,
@@ -39,29 +40,29 @@ export async function GET(req: NextRequest) {
         orderBy: { name: "asc" },
         select: { id: true, name: true, code: true },
       }),
-      db.course.count({ where: { isActive: true, ...baseWhere } }),
-      db.student.count({ where: { status: StudentStatus.ACTIVE, ...baseWhere } }),
-      db.staffProfile.count({
+      db.course.findMany({ where: { isActive: true }, select: { id: true, collegeId: true } }),
+      db.student.findMany({ where: { status: StudentStatus.ACTIVE }, select: { id: true, collegeId: true } }),
+      db.staffProfile.findMany({ where: { isActive: true }, select: { id: true, collegeId: true } }),
+      db.lead.count({ where: baseWhere }),
+      db.lead.count({
         where: {
-          isActive: true,
-          ...(collegeId && collegeId !== "ALL" ? { collegeId } : {}),
+          source: LeadSource.WEBSITE,
+          status: "NEW",
+          ...(isSingleCollege && collegeId
+            ? { OR: [{ assignedCollegeId: collegeId }, { collegeId }] }
+            : {}),
         },
       }),
-      db.lead.count({ where: baseWhere }),
-      db.lead.count({ where: { source: LeadSource.WEBSITE, status: "NEW" } }),
       db.agentEnquiry.count({ where: { status: AgentEnquiryStatus.PENDING } }),
-      db.bookCopy.count({ where: baseWhere }),
+      db.bookCopy.findMany({ select: { id: true, collegeId: true } }),
       db.hostelAllocation.count({ where: { isActive: true, ...baseWhere } }),
       db.leaveRequest.count({ where: { status: LeaveStatus.PENDING, ...baseWhere } }),
       db.feeInstallment.findMany({
-        where: {
-          status: { in: ["PENDING", "PARTIAL", "OVERDUE"] },
-          ...baseWhere,
-        },
-        select: { amountDue: true, amountPaid: true, lateFine: true },
+        where: { status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
+        select: { collegeId: true, amountDue: true, amountPaid: true, lateFine: true },
       }),
       db.accountBook.findMany({
-        where: { isActive: true, ...baseWhere },
+        where: { isActive: true },
         orderBy: [{ isTrustHq: "desc" }, { name: "asc" }],
         include: {
           college: { select: { name: true, code: true } },
@@ -102,21 +103,15 @@ export async function GET(req: NextRequest) {
         },
       }),
       db.transportRoute.findMany({
-        where: { isActive: true, ...(collegeId && collegeId !== "ALL" ? { OR: [{ collegeId }, { collegeId: null }] } : {}) },
+        where: { isActive: true, ...(isSingleCollege ? { OR: [{ collegeId }, { collegeId: null }] } : {}) },
         orderBy: { routeName: "asc" },
         select: { id: true, routeName: true },
       }),
     ]);
 
-    const pendingFeeDues = Math.round(
-      installments.reduce(
-        (s, i) => s + Math.max(0, Number(i.amountDue) + Number(i.lateFine) - Number(i.amountPaid)),
-        0
-      )
-    );
-
-    const mappedBooks = books.map((b) => ({
+    const mappedAllBooks = allBooks.map((b) => ({
       id: b.id,
+      collegeId: b.collegeId,
       name: b.name,
       bookType: b.bookType,
       isTrustHq: b.isTrustHq,
@@ -126,29 +121,64 @@ export async function GET(req: NextRequest) {
         b.transactions.map((t) => ({ direction: t.direction, amount: Number(t.amount) }))
       ),
     }));
-    const totalLiquidity = Math.round(mappedBooks.reduce((s, b) => s + b.balance, 0));
+
+    const visibleCollegeIds = new Set(colleges.map((c) => c.id));
+    const collegeBreakdown = colleges.map((c) => ({
+      collegeId: c.id,
+      collegeName: c.name,
+      collegeCode: c.code,
+      coursesCount: allCourses.filter((x) => x.collegeId === c.id).length,
+      studentsCount: allStudents.filter((x) => x.collegeId === c.id).length,
+      facultyCount: allFaculty.filter((x) => x.collegeId === c.id).length,
+      volumesCount: allCopies.filter((x) => x.collegeId === c.id).length,
+      pendingFeeDues: Math.round(
+        allInstallments
+          .filter((i) => i.collegeId === c.id)
+          .reduce((s, i) => s + Math.max(0, Number(i.amountDue) + Number(i.lateFine) - Number(i.amountPaid)), 0)
+      ),
+      liquidity: Math.round(
+        mappedAllBooks
+          .filter((b) => !b.isTrustHq && b.collegeId === c.id)
+          .reduce((s, b) => s + b.balance, 0)
+      ),
+    }));
+
+    const scopedIds = isSingleCollege ? new Set([collegeId!]) : visibleCollegeIds;
+    const scopedBooks = isSingleCollege
+      ? mappedAllBooks.filter((b) => !b.isTrustHq && b.collegeId === collegeId)
+      : mappedAllBooks.filter((b) => b.isTrustHq || visibleCollegeIds.has(b.collegeId));
+
+    const kpis = {
+      collegesCount: isSingleCollege ? 1 : colleges.length,
+      coursesCount: allCourses.filter((x) => scopedIds.has(x.collegeId)).length,
+      studentsCount: allStudents.filter((x) => scopedIds.has(x.collegeId)).length,
+      facultyCount: allFaculty.filter((x) => x.collegeId && scopedIds.has(x.collegeId)).length,
+      leadsCount,
+      pendingApprovals: isSingleCollege ? pendingStudentRegs : pendingStudentRegs + pendingAgentRegs,
+      volumesCount: allCopies.filter((x) => scopedIds.has(x.collegeId)).length,
+      hostelCount,
+      pendingLeavesCount,
+      pendingFeeDues: Math.round(
+        allInstallments
+          .filter((i) => scopedIds.has(i.collegeId))
+          .reduce((s, i) => s + Math.max(0, Number(i.amountDue) + Number(i.lateFine) - Number(i.amountPaid)), 0)
+      ),
+      totalLiquidity: Math.round(scopedBooks.reduce((s, b) => s + b.balance, 0)),
+    };
+
+    const selectedCollege = isSingleCollege ? colleges.find((c) => c.id === collegeId) ?? null : null;
 
     return NextResponse.json(
       {
         isSuperAdmin,
         role: ctx.role,
         effectiveModules: ctx.effectiveModules ?? [],
+        selectedCollege,
         activeFy: getFinancialYearForDate(),
         financialYears: listFinancialYears(),
         colleges,
-        kpis: {
-          collegesCount: colleges.length,
-          coursesCount,
-          studentsCount,
-          facultyCount,
-          leadsCount,
-          pendingApprovals: pendingStudentRegs + pendingAgentRegs,
-          volumesCount,
-          hostelCount,
-          pendingLeavesCount,
-          pendingFeeDues,
-          totalLiquidity,
-        },
+        collegeBreakdown,
+        kpis,
         examCycles: examCycles.map((e) => ({
           id: e.id,
           label: `${e.name} — ${e.college.code} · ${e.course.code} Y${e.academicYear} (${e.status})`,
@@ -162,7 +192,7 @@ export async function GET(req: NextRequest) {
           label: `${r.month}/${r.year} — ${r.college.code} (${r.status})`,
           netTotal: Math.round(r.payslips.reduce((s, p) => s + Number(p.netSalary), 0)),
         })),
-        accountBooks: mappedBooks,
+        accountBooks: scopedBooks,
         routes: routes.map((r) => ({ id: r.id, label: r.routeName })),
       },
       { headers: { "Cache-Control": "no-store" } }

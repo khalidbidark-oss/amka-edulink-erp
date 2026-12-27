@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
   try {
     await requirePermission("reports:export");
     const type = (req.nextUrl.searchParams.get("type") || "students").toLowerCase();
+    const collegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
 
     if (type === "agents") {
       const enquiries = await db.agentEnquiry.findMany({ orderBy: { createdAt: "desc" } });
@@ -49,7 +50,12 @@ export async function GET(req: NextRequest) {
     }
 
     const leads = await db.lead.findMany({
-      where: { source: LeadSource.WEBSITE },
+      where: {
+        source: LeadSource.WEBSITE,
+        ...(collegeId && collegeId !== "ALL"
+          ? { OR: [{ assignedCollegeId: collegeId }, { collegeId }] }
+          : {}),
+      },
       orderBy: { createdAt: "desc" },
       include: { course: { select: { name: true } } },
     });

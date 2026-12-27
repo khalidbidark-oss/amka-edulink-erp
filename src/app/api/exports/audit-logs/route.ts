@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
@@ -6,7 +6,7 @@ import { buildExcelBuffer } from "@/lib/excel";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const ctx = await requireAuth();
     if (String(ctx.role).toUpperCase() !== "SUPER_ADMIN") {
@@ -16,7 +16,10 @@ export async function GET() {
       );
     }
 
+    const collegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
+
     const logs = await db.auditLog.findMany({
+      where: collegeId && collegeId !== "ALL" ? { collegeId } : undefined,
       orderBy: { createdAt: "desc" },
       take: 1000,
       include: { college: { select: { code: true } } },

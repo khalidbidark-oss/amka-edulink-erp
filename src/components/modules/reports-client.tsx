@@ -43,13 +43,27 @@ type ReportCategory =
   | "library"
   | "campus";
 
+interface CollegeBreakdownRow {
+  collegeId: string;
+  collegeName: string;
+  collegeCode: string;
+  coursesCount: number;
+  studentsCount: number;
+  facultyCount: number;
+  volumesCount: number;
+  pendingFeeDues: number;
+  liquidity: number;
+}
+
 interface OverviewData {
   isSuperAdmin: boolean;
   role: string;
   effectiveModules: string[];
+  selectedCollege: { id: string; name: string; code: string } | null;
   activeFy: { label: string };
   financialYears: Array<{ label: string }>;
   colleges: Array<{ id: string; name: string; code: string }>;
+  collegeBreakdown: CollegeBreakdownRow[];
   kpis: {
     collegesCount: number;
     coursesCount: number;
@@ -128,18 +142,20 @@ export function ReportsClient({
       const j = (await res.json()) as OverviewData & { error?: string };
       if (!res.ok) return void toast.error(j.error || "Failed to load Reports Hub.");
       setData(j);
-      if (j.examCycles?.[0]?.id && !selectedExamId) setSelectedExamId(j.examCycles[0].id);
-      if (j.assignments?.[0]?.id && !selectedAssignmentId) setSelectedAssignmentId(j.assignments[0].id);
-      if (j.payrollRuns?.[0]?.id && !selectedRunId) setSelectedRunId(j.payrollRuns[0].id);
-      if (j.accountBooks?.[0]?.id && !selectedBookId) setSelectedBookId(j.accountBooks[0].id);
+      // Always sync parametric selectors to the currently loaded college scope (zero stale IDs!)
+      setSelectedExamId(j.examCycles?.[0]?.id ?? "");
+      setSelectedAssignmentId(j.assignments?.[0]?.id ?? "");
+      setSelectedRunId(j.payrollRuns?.[0]?.id ?? "");
+      setSelectedBookId(j.accountBooks?.[0]?.id ?? "");
       const firstBank = j.accountBooks?.find((b) => b.bookType !== "CASH") ?? j.accountBooks?.[0];
-      if (firstBank?.id && !selectedBankId) setSelectedBankId(firstBank.id);
+      setSelectedBankId(firstBank?.id ?? "");
+      setSelectedRouteId("");
     } catch {
       toast.error("Network error loading Reports Hub.");
     } finally {
       setLoading(false);
     }
-  }, [collegeFilter, selectedExamId, selectedAssignmentId, selectedRunId, selectedBookId, selectedBankId]);
+  }, [collegeFilter]);
 
   React.useEffect(() => { void load(); }, [load]);
 
@@ -167,11 +183,11 @@ export function ReportsClient({
       id: "audit-logs",
       category: "executive",
       title: "Security & Audit Trail Logs",
-      desc: "Latest 1,000 login, RBAC, finance, password & deletion events across the ERP.",
+      desc: "Latest 1,000 login, RBAC, finance, password & deletion events across this scope.",
       icon: ShieldCheck,
       badge: "Super Admin",
       superAdminOnly: true,
-      excelHref: "/api/exports/audit-logs",
+      excelHref: `/api/exports/audit-logs${colQs ? `?${colQs}` : ""}`,
       manageHref: "/audit-logs",
     },
 
@@ -184,20 +200,24 @@ export function ReportsClient({
       icon: Inbox,
       badge: "2026 Live",
       moduleKey: "approvals",
-      excelHref: "/api/exports/approvals?type=students",
+      excelHref: `/api/exports/approvals?type=students${colAmp}`,
       manageHref: "/approvals",
     },
-    {
-      id: "reg-agents",
-      category: "admissions",
-      title: "Agent Partner Enquiries",
-      desc: "Prospective consultancy partner queries, selected courses & verification status.",
-      icon: Handshake,
-      badge: "Public Web",
-      moduleKey: "approvals",
-      excelHref: "/api/exports/approvals?type=agents",
-      manageHref: "/approvals",
-    },
+    ...(collegeFilter
+      ? []
+      : [
+          {
+            id: "reg-agents",
+            category: "admissions" as const,
+            title: "Agent Partner Enquiries",
+            desc: "Prospective consultancy partner queries across all colleges & courses.",
+            icon: Handshake,
+            badge: "All Colleges",
+            moduleKey: "approvals",
+            excelHref: "/api/exports/approvals?type=agents",
+            manageHref: "/approvals",
+          },
+        ]),
     {
       id: "leads",
       category: "admissions",
@@ -599,6 +619,7 @@ export function ReportsClient({
     },
   ], [
     isAccountant,
+    collegeFilter,
     colQs,
     colAmp,
     fyLabel,
@@ -655,6 +676,28 @@ export function ReportsClient({
         </div>
       </div>
 
+      {/* Single-College Isolated Banner OR College-Wise Overview Table */}
+      {collegeFilter && data?.selectedCollege ? (
+        <div className="rounded-2xl border-2 border-blue-200 bg-gradient-to-r from-blue-50 via-white to-indigo-50 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Building2 className="h-5 w-5 text-blue-900" />
+              <h2 className="text-lg font-bold text-blue-950">{data.selectedCollege.name}</h2>
+              <Badge variant="muted">{data.selectedCollege.code}</Badge>
+              <Badge variant="success">Single-College Isolated Hub</Badge>
+            </div>
+            <p className="text-xs text-slate-600">
+              Every KPI, dropdown, Excel export, and PDF report below is strictly filtered for <strong>{data.selectedCollege.name}</strong> only.
+            </p>
+          </div>
+          {isSuperAdmin && (
+            <Button variant="outline" size="sm" onClick={() => setCollegeFilter("")}>
+              ← All Affiliated Colleges
+            </Button>
+          )}
+        </div>
+      ) : null}
+
       {/* Live Executive Snapshot Strip */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
@@ -671,6 +714,51 @@ export function ReportsClient({
           </Card>
         ))}
       </div>
+
+      {/* College-Wise Reports Comparison Table (shown when viewing All Colleges) */}
+      {!collegeFilter && (data?.collegeBreakdown?.length ?? 0) > 1 && (
+        <Card className="overflow-x-auto">
+          <div className="flex items-center justify-between px-4 py-3 border-b bg-slate-50/70">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">College-Wise Reports Summary</h2>
+              <p className="text-[11px] text-slate-500">Click any college to switch into its isolated single-college Reports &amp; Export Hub.</p>
+            </div>
+            <Badge variant="info">{data?.collegeBreakdown.length} Active Colleges</Badge>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-600 border-b">
+              <tr>
+                <th className="px-4 py-2.5">College</th>
+                <th className="px-3 py-2.5 text-center">Courses</th>
+                <th className="px-3 py-2.5 text-center">Students</th>
+                <th className="px-3 py-2.5 text-center">Faculty</th>
+                <th className="px-3 py-2.5 text-center">Library Vol.</th>
+                <th className="px-3 py-2.5 text-right">Pending Dues</th>
+                <th className="px-3 py-2.5 text-right">Cash &amp; Bank</th>
+                <th className="px-4 py-2.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {data?.collegeBreakdown.map((cb) => (
+                <tr key={cb.collegeId} className="hover:bg-blue-50/40">
+                  <td className="px-4 py-2.5 font-semibold text-slate-900">{cb.collegeName} <span className="text-[10px] text-slate-500">({cb.collegeCode})</span></td>
+                  <td className="px-3 py-2.5 text-center tabular-nums">{cb.coursesCount}</td>
+                  <td className="px-3 py-2.5 text-center tabular-nums font-semibold text-blue-900">{cb.studentsCount}</td>
+                  <td className="px-3 py-2.5 text-center tabular-nums">{cb.facultyCount}</td>
+                  <td className="px-3 py-2.5 text-center tabular-nums">{cb.volumesCount}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-amber-800">{formatINR(cb.pendingFeeDues)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-emerald-800 font-semibold">{formatINR(cb.liquidity)}</td>
+                  <td className="px-4 py-2.5 text-right">
+                    <Button size="sm" variant="outline" onClick={() => setCollegeFilter(cb.collegeId)}>
+                      Open Reports →
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       {/* Category Filter Pills */}
       <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2.5">
