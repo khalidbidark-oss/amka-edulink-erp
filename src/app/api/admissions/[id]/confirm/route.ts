@@ -5,11 +5,9 @@ import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
 import { assignYearFeesToStudentInTx } from "@/lib/year-fees";
+import { accrueAgentCommissionForStudent } from "@/lib/agent-commission-engine";
 import {
   ApplicationStatus,
-  CommissionCalcType,
-  CommissionEntryType,
-  CommissionStatus,
 } from "@prisma/client";
 
 export async function POST(
@@ -125,62 +123,15 @@ export async function POST(
       // Auto-accrue agent commission if application has an agent & matching rule
       let accruedCommission: number | null = null;
       if (app.agentId) {
-        const rule =
-          (await tx.commissionRule.findFirst({
-            where: {
-              collegeId: app.collegeId,
-              agentId: app.agentId,
-              courseId: app.courseId,
-              isActive: true,
-            },
-          })) ??
-          (await tx.commissionRule.findFirst({
-            where: {
-              collegeId: app.collegeId,
-              agentId: null,
-              courseId: app.courseId,
-              isActive: true,
-            },
-          })) ??
-          (await tx.commissionRule.findFirst({
-            where: {
-              collegeId: app.collegeId,
-              agentId: app.agentId,
-              courseId: null,
-              isActive: true,
-            },
-          }));
-
-        if (rule) {
-          let amount = Number(rule.value);
-          if (rule.calcType === CommissionCalcType.PERCENTAGE) {
-            const feePlan = await tx.feeStructure.findUnique({
-              where: {
-                collegeId_courseId_sessionId: {
-                  collegeId: app.collegeId,
-                  courseId: app.courseId,
-                  sessionId: app.sessionId,
-                },
-              },
-            });
-            const baseFee = feePlan ? Number(feePlan.totalAmount) : 0;
-            amount = Math.round((baseFee * Number(rule.value)) / 100);
-          }
-
-          if (amount > 0) {
-            await tx.commissionLedger.create({
-              data: {
-                collegeId: app.collegeId,
-                agentId: app.agentId,
-                applicationId: app.id,
-                entryType: CommissionEntryType.EARNED,
-                amount,
-                status: CommissionStatus.PAYABLE,
-                notes: `Auto-accrued via rule "${rule.label}" for ${enrollmentNo}`,
-              },
-            });
-            accruedCommission = amount;
-          }
+        const commResult = await accrueAgentCommissionForStudent(tx, {
+          studentId: student.id,
+          collegeId: app.collegeId,
+          courseId: app.courseId,
+          sessionId: app.sessionId,
+          agentId: app.agentId,
+        });
+        if (commResult.grossAmount && commResult.grossAmount > 0) {
+          accruedCommission = commResult.grossAmount;
         }
       }
 

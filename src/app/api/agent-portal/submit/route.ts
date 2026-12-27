@@ -1,0 +1,188 @@
+import crypto from "crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { LeadSource, LeadStatus } from "@prisma/client";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { getRequestIp } from "@/lib/auth";
+import { writeAuditLog } from "@/lib/audit";
+import { encryptSecret } from "@/lib/crypto";
+import { handleApiError } from "@/lib/api-response";
+import { requireAgentSession } from "@/lib/agent-portal-auth";
+import {
+  getAgentAllowedCollegeIds,
+  normalizeIndianPhone,
+} from "@/lib/agent-commission-engine";
+
+export const dynamic = "force-dynamic";
+
+const agentSubmitStudentSchema = z.object({
+  collegeId: z.string().trim().min(1, "Please select a college"),
+  sessionId: z.string().trim().optional().or(z.literal("")),
+  courseId: z.string().trim().min(1, "Please select a course"),
+  fullName: z.string().trim().min(2, "Student full name is required").max(120),
+  fatherName: z.string().trim().max(120).optional().or(z.literal("")),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[+]?[0-9\s-]{10,15}$/, "Enter a valid 10-digit mobile / WhatsApp number"),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Enter a valid email address")
+    .optional()
+    .or(z.literal("")),
+  twelfthPercent: z.coerce.number().min(0).max(100).optional().nullable(),
+  aadhaarNumber: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ""))
+    .refine((v) => v === "" || /^\d{12}$/.test(v), "Aadhaar must be exactly 12 digits")
+    .optional()
+    .or(z.literal("")),
+  city: z.string().trim().max(80).optional().or(z.literal("")),
+  state: z.string().trim().max(80).optional().or(z.literal("")),
+  notes: z.string().trim().max(600).optional().or(z.literal("")),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const { ctx, agent } = await requireAgentSession();
+    const body = await req.json();
+    const parsed = agentSubmitStudentSchema.parse(body);
+
+    // Enforce agent's allowed college scope
+    const allowedIds = getAgentAllowedCollegeIds(agent);
+    if (allowedIds && !allowedIds.includes(parsed.collegeId)) {
+      return NextResponse.json(
+        { error: "Forbidden: this college is not assigned to your partner account." },
+        { status: 403 }
+      );
+    }
+
+    const course = await db.course.findFirst({
+      where: { id: parsed.courseId, collegeId: parsed.collegeId, isActive: true },
+      include: { college: { select: { id: true, name: true, code: true } } },
+    });
+    if (!course) {
+      return NextResponse.json(
+        { error: "Selected course does not belong to the selected college." },
+        { status: 400 }
+      );
+    }
+
+    // DUPLICATE DISPUTE GUARD: Check normalized 10-digit phone across leads & students
+    const normPhone = normalizeIndianPhone(parsed.phone);
+    const aadhaarLast4 =
+      parsed.aadhaarNumber && parsed.aadhaarNumber.length === 12
+        ? parsed.aadhaarNumber.slice(-4)
+        : null;
+
+    const [dupLead, dupStudent] = await Promise.all([
+      db.lead.findFirst({
+        where: { phone: { endsWith: normPhone } },
+        select: { id: true, fullName: true, referenceNo: true, agentId: true },
+      }),
+      db.student.findFirst({
+        where: { phone: { endsWith: normPhone } },
+        select: { id: true, fullName: true, enrollmentNo: true, agentId: true },
+      }),
+    ]);
+
+    if (dupStudent || dupLead) {
+      return NextResponse.json(
+        {
+          error:
+            "This student mobile number is already registered in AMKA EduLink.",
+          code: "DUPLICATE_STUDENT",
+        },
+        { status: 409 }
+      );
+    }
+
+    const eligibilityStatus =
+      parsed.twelfthPercent !== null && parsed.twelfthPercent !== undefined
+        ? parsed.twelfthPercent >= 50
+          ? "Eligible"
+          : "Not Eligible"
+        : null;
+
+    const aadhaarEncrypted =
+      parsed.aadhaarNumber && parsed.aadhaarNumber.length === 12
+        ? encryptSecret(parsed.aadhaarNumber)
+        : null;
+
+    const lead = await db.lead.create({
+      data: {
+        collegeId: parsed.collegeId,
+        courseId: parsed.courseId,
+        agentId: agent.id, // STRICTLY from authenticated session!
+        fullName: parsed.fullName,
+        fatherName: parsed.fatherName || null,
+        phone: parsed.phone,
+        email: parsed.email || null,
+        twelfthPercent: parsed.twelfthPercent ?? null,
+        eligibilityStatus,
+        aadhaarEncrypted,
+        aadhaarLast4,
+        city: parsed.city || null,
+        state: parsed.state || null,
+        source: LeadSource.AGENT,
+        status: LeadStatus.NEW,
+        approvalStatus: "PENDING",
+        notes: [
+          `Submitted via Agent Partner Portal by ${agent.agencyName} (${agent.agentCode})`,
+          parsed.sessionId ? `Preferred Session ID: ${parsed.sessionId}` : null,
+          parsed.notes || null,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      },
+      select: { id: true, fullName: true, createdAt: true },
+    });
+
+    const year = new Date().getFullYear();
+    const short = lead.id.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
+    const referenceNo = `AMKA-${year}-${short || crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
+    await db.lead.update({
+      where: { id: lead.id },
+      data: { referenceNo },
+    });
+
+    await writeAuditLog({
+      ctx,
+      collegeId: parsed.collegeId,
+      module: "AGENT_PORTAL",
+      action: "AGENT_SUBMIT_STUDENT",
+      entityType: "Lead",
+      entityId: lead.id,
+      newValue: {
+        referenceNo,
+        agentCode: agent.agentCode,
+        agencyName: agent.agencyName,
+        studentName: parsed.fullName,
+        courseName: course.name,
+        collegeName: course.college.name,
+      },
+      ipAddress: await getRequestIp(),
+    });
+
+    return NextResponse.json(
+      {
+        data: {
+          id: lead.id,
+          referenceNo,
+          fullName: lead.fullName,
+          collegeName: course.college.name,
+          courseName: course.name,
+          eligibilityStatus,
+          message: `Student submitted to AMKA Admissions Queue (${referenceNo}).`,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

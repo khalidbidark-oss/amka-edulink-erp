@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function AgentsPage() {
   const user = await getSessionContext();
   if (!user) redirect("/login");
+  if (user.role === "AGENT") redirect("/agent-portal");
   if (!hasPermission(user.role, "agents:read") && !hasPermission(user.role, "commissions:read")) {
     redirect("/dashboard");
   }

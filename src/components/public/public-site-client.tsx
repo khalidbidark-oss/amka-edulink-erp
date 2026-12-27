@@ -159,7 +159,42 @@ export function PublicSiteClient({
   const [aadhaarAddress, setAadhaarAddress] = React.useState("");
   const [courseId, setCourseId] = React.useState(uniqueCourses[0]?.id ?? "");
   const [notes, setNotes] = React.useState("");
+  const [referralCode, setReferralCode] = React.useState("");
+  const [verifiedReferral, setVerifiedReferral] = React.useState<{
+    agentCode: string;
+    agencyName: string;
+  } | null>(null);
   const [companyWebsite, setCompanyWebsite] = React.useState(""); // honeypot
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("ref")?.trim();
+    if (ref && ref.length >= 3) {
+      setReferralCode(ref.toUpperCase());
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const clean = referralCode.trim();
+    if (clean.length < 3) {
+      setVerifiedReferral(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch(`/api/public/referral?code=${encodeURIComponent(clean)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (j?.valid && j.agentCode) {
+            setVerifiedReferral({ agentCode: j.agentCode, agencyName: j.agencyName });
+          } else {
+            setVerifiedReferral(null);
+          }
+        })
+        .catch(() => setVerifiedReferral(null));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [referralCode]);
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
   const [successInfo, setSuccessInfo] = React.useState<{
@@ -431,6 +466,7 @@ export function PublicSiteClient({
           aadhaarNumber: cleanAadhaar,
           aadhaarAddress,
           courseId,
+          referralCode: referralCode.trim(),
           notes,
           companyWebsite,
         }),
@@ -1761,6 +1797,27 @@ export function PublicSiteClient({
                         placeholder="Hostel, scholarship, or callback timing..."
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                       />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label htmlFor="reg-ref" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Referral / Agent Code <span className="text-slate-400 font-normal">(optional)</span>
+                      </label>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                        <input
+                          id="reg-ref"
+                          type="text"
+                          value={referralCode}
+                          onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                          placeholder="e.g. AGT-0001"
+                          className="sm:w-56 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                        />
+                        {verifiedReferral && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+                            ✓ Referred by: {verifiedReferral.agencyName} ({verifiedReferral.agentCode})
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 

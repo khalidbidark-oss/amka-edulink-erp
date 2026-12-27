@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
+import { reevaluateAgentCommissionsForStudent } from "@/lib/agent-commission-engine";
 import {
   AccountBookType,
   InstallmentStatus,
@@ -197,6 +198,8 @@ export async function recordManualPaymentAtomic(params: {
           }),
         ]);
 
+        await reevaluateAgentCommissionsForStudent(tx, params.studentId);
+
         return { payment, receipt, totalAmount, bookName: book.name };
       }, TX_OPTIONS);
     } catch (err) {
@@ -303,6 +306,8 @@ export async function finalizeCapturedPayment(params: {
         },
       });
     }
+
+    await reevaluateAgentCommissionsForStudent(tx, payment.studentId);
 
     return { payment: updatedPayment, receipt, alreadyProcessed: false };
   }, TX_OPTIONS);

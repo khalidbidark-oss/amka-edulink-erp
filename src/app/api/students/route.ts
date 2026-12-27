@@ -46,6 +46,12 @@ const directEnrollSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("students:read");
+    if (ctx.role === "AGENT") {
+      return NextResponse.json(
+        { error: "Forbidden: agents must use /api/agent-portal/students." },
+        { status: 403 }
+      );
+    }
     const { searchParams } = req.nextUrl;
     const { page, limit, skip, search } = parsePagination(searchParams);
     const requestedCollegeId = searchParams.get("collegeId")?.trim() || null;

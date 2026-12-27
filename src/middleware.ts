@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const PROTECTED_PREFIXES = [
+  "/agent-portal",
   "/dashboard",
   "/approvals",
   "/universities",
@@ -55,6 +56,7 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
+    "/agent-portal/:path*",
     "/dashboard/:path*",
     "/approvals/:path*",
     "/universities/:path*",

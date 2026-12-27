@@ -14,6 +14,7 @@ import {
   getProgramCategoryLabel,
 } from "@/lib/registration-level";
 import { getPublicSiteSettings } from "@/lib/site-settings";
+import { ensureAgents2026Schema } from "@/lib/agents-schema-bootstrap";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ const websiteRegistrationSchema = z.object({
     .min(5, "Please enter full Aadhaar address")
     .max(500),
   courseId: z.string().trim().min(1, "Please select a preferred course"),
+  referralCode: z.string().trim().max(40).optional().or(z.literal("")),
   notes: z.string().trim().max(600).optional().or(z.literal("")),
   // Honeypot anti-spam field — real users leave this empty
   companyWebsite: z.string().max(200).optional().or(z.literal("")),
@@ -168,10 +170,33 @@ export async function POST(req: NextRequest) {
     const aadhaarEncrypted = encryptSecret(parsed.aadhaarNumber);
     const aadhaarLast4 = parsed.aadhaarNumber.slice(-4);
 
+    // Optional agent referral code auto-tagging (?ref=AGT-0001)
+    let referredAgent: { id: string; agentCode: string; agencyName: string } | null = null;
+    if (parsed.referralCode && parsed.referralCode.trim().length >= 3) {
+      await ensureAgents2026Schema().catch(() => undefined);
+      const refCode = parsed.referralCode.trim();
+      referredAgent = await db.agentProfile
+        .findFirst({
+          where: {
+            status: "ACTIVE",
+            isActive: true,
+            OR: [
+              { agentCode: { equals: refCode, mode: "insensitive" } },
+              { referralSlug: { equals: refCode, mode: "insensitive" } },
+            ],
+          },
+          select: { id: true, agentCode: true, agencyName: true },
+        })
+        .catch(() => null);
+    }
+
     const summaryLines = [
       "Source: Website Registration",
       `Institution: AMKA EduLink (${course.college.name})`,
       `Course: ${course.name}`,
+      ...(referredAgent
+        ? [`Referred by Agent: ${referredAgent.agencyName} (${referredAgent.agentCode})`]
+        : []),
       `Father: ${parsed.fatherName} | Mother: ${parsed.motherName}`,
       `10th %: ${parsed.tenthPercent}%`,
       `12th (E/P/C/B): ${parsed.englishMarks}/${parsed.physicsMarks}/${parsed.chemistryMarks}/${parsed.biologyMarks} -> ${twelfthPercent.toFixed(2)}% (${eligibilityStatus})`,
@@ -183,6 +208,7 @@ export async function POST(req: NextRequest) {
       data: {
         collegeId: course.collegeId,
         courseId: course.id || null,
+        agentId: referredAgent?.id ?? null,
         fullName: parsed.fullName,
         fatherName: parsed.fatherName,
         motherName: parsed.motherName,
@@ -200,7 +226,7 @@ export async function POST(req: NextRequest) {
         aadhaarEncrypted,
         aadhaarLast4,
         aadhaarAddress: parsed.aadhaarAddress,
-        source: LeadSource.WEBSITE,
+        source: referredAgent ? LeadSource.AGENT : LeadSource.WEBSITE,
         status: LeadStatus.NEW,
         approvalStatus: "PENDING",
         notes: summaryLines.join("\n"),
@@ -237,6 +263,9 @@ export async function POST(req: NextRequest) {
         programCategory,
         twelfthPercent,
         eligibilityStatus,
+        ...(referredAgent
+          ? { referredByAgent: `${referredAgent.agencyName} (${referredAgent.agentCode})` }
+          : {}),
       },
     });
 
@@ -254,6 +283,9 @@ export async function POST(req: NextRequest) {
         courseName: course.name,
         twelfthPercent,
         eligibilityStatus,
+        ...(referredAgent
+          ? { referredByAgent: `${referredAgent.agencyName} (${referredAgent.agentCode})` }
+          : {}),
       },
       { status: 201 }
     );

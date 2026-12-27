@@ -6,6 +6,7 @@ import { getRequestIp, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
 import { assignYearFeesToStudentInTx } from "@/lib/year-fees";
+import { accrueAgentCommissionForStudent } from "@/lib/agent-commission-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -185,6 +186,20 @@ export async function POST(
         isKarnatakaStudent: null,
       });
 
+      let accruedCommission: number | null = null;
+      if (lead.agentId) {
+        const commRes = await accrueAgentCommissionForStudent(tx, {
+          studentId: student.id,
+          collegeId: college.id,
+          courseId: course.id,
+          sessionId: session.id,
+          agentId: lead.agentId,
+        });
+        if (commRes.grossAmount && commRes.grossAmount > 0) {
+          accruedCommission = commRes.grossAmount;
+        }
+      }
+
       await Promise.all([
         tx.course.update({
           where: { id: course.id },
@@ -238,6 +253,7 @@ export async function POST(
         referenceNo: refNo,
         year1FeeHeadsAssigned: autoFees.assignedCount,
         year1FeeTotal: autoFees.totalNetAmount,
+        accruedCommission,
       };
     }, TX_OPTIONS);
 

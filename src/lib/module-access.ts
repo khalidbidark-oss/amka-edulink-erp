@@ -310,8 +310,12 @@ export function getFirstAccessibleRoute(
   role: UserRole | string,
   effectiveModules: string[]
 ): string {
-  if (String(role ?? "").trim().toUpperCase() === "SUPER_ADMIN") {
+  const normalizedRole = String(role ?? "").trim().toUpperCase();
+  if (normalizedRole === "SUPER_ADMIN") {
     return "/dashboard";
+  }
+  if (normalizedRole === "AGENT") {
+    return "/agent-portal";
   }
   if (effectiveModules.includes("dashboard")) {
     return "/dashboard";

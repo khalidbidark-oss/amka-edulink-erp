@@ -187,13 +187,26 @@ export function AppShell({
   }
 
   const isSuperAdmin = String(liveUser.role).trim().toUpperCase() === "SUPER_ADMIN";
+  const isAgentRole = String(liveUser.role).trim().toUpperCase() === "AGENT";
   const effectiveSet = React.useMemo(
     () => new Set(liveUser.effectiveModules ?? []),
     [liveUser.effectiveModules]
   );
 
+  const AGENT_PORTAL_NAV = React.useMemo(
+    () => [
+      { label: "My Dashboard", href: "/agent-portal", icon: "LayoutDashboard" },
+      { label: "My Students & Fee Accounts", href: "/agent-portal/students", icon: "ContactRound" },
+      { label: "Submit New Student / Lead", href: "/agent-portal/submit", icon: "UserPlus" },
+      { label: "My Commissions & Payouts", href: "/agent-portal/commissions", icon: "IndianRupee" },
+      { label: "My Profile & Referral Kit", href: "/agent-portal/profile", icon: "Handshake" },
+    ],
+    []
+  );
+
   // Strictly show ONLY assigned modules for non-Super Admin users!
   const visibleNav = React.useMemo(() => {
+    if (isAgentRole) return [];
     if (isSuperAdmin) return SIDEBAR_NAV;
     return SIDEBAR_NAV.filter((item) => {
       const modKey = getModuleKeyForPath(item.href);
@@ -201,21 +214,29 @@ export function AppShell({
       if (["settings", "users", "audit_logs"].includes(modKey)) return false;
       return effectiveSet.has(modKey);
     });
-  }, [isSuperAdmin, effectiveSet]);
+  }, [isSuperAdmin, isAgentRole, effectiveSet]);
 
-  const upcomingForRole = UPCOMING_PHASE_MODULES.filter((item) =>
-    item.roles.includes(liveUser.role)
-  );
+  const upcomingForRole = isAgentRole
+    ? []
+    : UPCOMING_PHASE_MODULES.filter((item) => item.roles.includes(liveUser.role));
 
   // Strict Route Guard: show clean "Access Not Assigned" screen when opening unassigned URL
   const currentModuleKey = React.useMemo(() => getModuleKeyForPath(pathname), [pathname]);
   const isRouteBlocked = React.useMemo(() => {
     if (isSuperAdmin) return false;
+    if (isAgentRole) {
+      return !(
+        pathname === "/agent-portal" ||
+        pathname.startsWith("/agent-portal/") ||
+        pathname === "/security" ||
+        pathname.startsWith("/security/")
+      );
+    }
     if (pathname === "/security" || pathname.startsWith("/security/")) return false;
     if (!currentModuleKey) return false;
     if (["settings", "users", "audit_logs"].includes(currentModuleKey)) return true;
     return !effectiveSet.has(currentModuleKey);
-  }, [isSuperAdmin, pathname, currentModuleKey, effectiveSet]);
+  }, [isSuperAdmin, isAgentRole, pathname, currentModuleKey, effectiveSet]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -234,7 +255,7 @@ export function AppShell({
     <div className="flex h-full flex-col bg-white border-r border-slate-200">
       {/* Brand */}
       <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
-        <Link href="/dashboard" className="flex items-center min-w-0">
+        <Link href={isAgentRole ? "/agent-portal" : "/dashboard"} className="flex items-center min-w-0">
           <img
             src={customLogoUrl || "/logo.svg"}
             alt={brandName}
@@ -253,31 +274,68 @@ export function AppShell({
 
       {/* Tenant Context Banner */}
       <div className="px-4 pt-4">
-        <div className="rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-700">
-            Data Scope
+        <div className={cn("rounded-lg border px-3 py-2.5", isAgentRole ? "border-amber-200 bg-amber-50/70" : "border-blue-100 bg-blue-50/70")}>
+          <p className={cn("text-[10px] font-semibold uppercase tracking-wider", isAgentRole ? "text-amber-700" : "text-blue-700")}>
+            {isAgentRole ? "Partner Portal" : "Data Scope"}
           </p>
           <p className="mt-0.5 text-xs font-semibold text-slate-900 truncate">
-            {isSuperAdmin
-              ? "All Affiliated Colleges"
-              : liveUser.assignedCollegeIds?.includes("ALL")
+            {isAgentRole
+              ? "My Referred Students Only"
+              : isSuperAdmin
                 ? "All Affiliated Colleges"
-                : liveUser.assignedCollegeIds && liveUser.assignedCollegeIds.length > 1
-                  ? `${liveUser.assignedCollegeIds.length} Assigned Colleges`
-                  : liveUser.collegeName ?? "Unassigned College"}
+                : liveUser.assignedCollegeIds?.includes("ALL")
+                  ? "All Affiliated Colleges"
+                  : liveUser.assignedCollegeIds && liveUser.assignedCollegeIds.length > 1
+                    ? `${liveUser.assignedCollegeIds.length} Assigned Colleges`
+                    : liveUser.collegeName ?? "Unassigned College"}
           </p>
-          {liveUser.workTitle && !isSuperAdmin && (
-            <p className="text-[11px] font-medium text-blue-700 truncate">{liveUser.workTitle}</p>
-          )}
-          {liveUser.collegeCode && (!liveUser.assignedCollegeIds || liveUser.assignedCollegeIds.length <= 1) && (
-            <p className="text-[11px] text-slate-500">Code: {liveUser.collegeCode}</p>
+          {isAgentRole ? (
+            <p className="text-[11px] text-amber-800/80">Strictly isolated read-only fees</p>
+          ) : (
+            <>
+              {liveUser.workTitle && !isSuperAdmin && (
+                <p className="text-[11px] font-medium text-blue-700 truncate">{liveUser.workTitle}</p>
+              )}
+              {liveUser.collegeCode && (!liveUser.assignedCollegeIds || liveUser.assignedCollegeIds.length <= 1) && (
+                <p className="text-[11px] text-slate-500">Code: {liveUser.collegeCode}</p>
+              )}
+            </>
           )}
         </div>
       </div>
 
       {/* Grouped Standard ERP Navigation */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
-        {SIDEBAR_GROUP_ORDER.map((group) => {
+        {isAgentRole ? (
+          <div className="space-y-1">
+            <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Agent Partner Menu
+            </p>
+            {AGENT_PORTAL_NAV.map((item) => {
+              const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/agent-portal" && pathname.startsWith(`${item.href}/`));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                    isActive
+                      ? "text-white shadow-xs"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  )}
+                  style={isActive ? { backgroundColor: primaryColor || "#1d4ed8" } : undefined}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ) : SIDEBAR_GROUP_ORDER.map((group) => {
           const items = visibleNav.filter((item) => item.group === group.key);
           if (items.length === 0) return null;
           return (
@@ -483,10 +541,10 @@ export function AppShell({
               </p>
               <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
                 <Link
-                  href={liveUser.firstAccessibleRoute || "/security"}
+                  href={isAgentRole ? "/agent-portal" : liveUser.firstAccessibleRoute || "/security"}
                   className="inline-flex items-center justify-center rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 transition-colors"
                 >
-                  Go to My Assigned Workspace
+                  {isAgentRole ? "Go to Agent Partner Portal" : "Go to My Assigned Workspace"}
                 </Link>
               </div>
             </div>

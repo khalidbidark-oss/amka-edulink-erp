@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const user = await getSessionContext();
   if (!user) redirect("/login");
+  if (user.role === "AGENT") redirect("/agent-portal");
   if (
     user.role !== "SUPER_ADMIN" &&
     !user.effectiveModules.includes("dashboard") &&
