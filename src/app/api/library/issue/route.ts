@@ -10,6 +10,7 @@ import { assertCollegeAccess } from "@/lib/tenant";
 export const dynamic = "force-dynamic";
 
 const issueSchema = z.object({
+  collegeId: z.string().optional().nullable(),
   barcode: z.string().trim().min(1, "Accession No. / Barcode is required"),
   borrowerType: z.nativeEnum(BorrowerType),
   borrowerId: z.string().min(1, "Select borrower"),
@@ -20,6 +21,7 @@ export async function POST(req: NextRequest) {
   try {
     const ctx = await requirePermission("library:manage");
     const parsed = issueSchema.parse(await req.json());
+    const preferredCollegeId = parsed.collegeId?.trim() || null;
 
     const copy = await db.bookCopy.findFirst({
       where: {
@@ -27,7 +29,11 @@ export async function POST(req: NextRequest) {
           { barcode: { equals: parsed.barcode, mode: "insensitive" } },
           { accessionNo: { equals: parsed.barcode, mode: "insensitive" } },
         ],
-        ...(String(ctx.role).toUpperCase() !== "SUPER_ADMIN" && ctx.collegeId ? { collegeId: ctx.collegeId } : {}),
+        ...(String(ctx.role).toUpperCase() !== "SUPER_ADMIN" && ctx.collegeId
+          ? { collegeId: ctx.collegeId }
+          : preferredCollegeId
+            ? { collegeId: preferredCollegeId }
+            : {}),
       },
       include: { book: { select: { id: true, title: true } } },
     });

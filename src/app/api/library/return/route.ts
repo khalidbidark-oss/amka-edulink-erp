@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const returnActionSchema = z.object({
   issueId: z.string().optional(),
   barcode: z.string().optional(),
-  action: z.enum(["RETURN", "RENEW", "WAIVE"]).default("RETURN"),
+  action: z.enum(["RETURN", "RENEW", "WAIVE", "MARK_LOST", "MARK_DAMAGED"]).default("RETURN"),
   finePaid: z.boolean().optional(),
   postToFeeLedger: z.boolean().optional(),
   remarks: z.string().trim().max(240).optional(),
@@ -40,18 +40,22 @@ export async function POST(req: NextRequest) {
           include: { copy: { include: { book: true } } },
         });
 
-    if (!activeIssue) {
-      return NextResponse.json({ error: "Active book issue not found." }, { status: 404 });
-    }
+    if (!activeIssue) return NextResponse.json({ error: "Book issue not found." }, { status: 404 });
     assertCollegeAccess(ctx, activeIssue.collegeId);
 
     if (parsed.action === "RENEW") {
-      const nextDue = new Date(activeIssue.dueDate.getTime() + 14 * 86400000);
+      const setting = await db.librarySetting.findUnique({ where: { collegeId: activeIssue.collegeId } });
+      const maxRenew = setting?.maxRenewals ?? 2;
+      if (activeIssue.renewCount >= maxRenew) {
+        return NextResponse.json({ error: `Renewal limit reached (${maxRenew} max). Please return the book.` }, { status: 409 });
+      }
+      const loanDays = activeIssue.borrowerType === "STUDENT" ? (setting?.studentLoanDays ?? 14) : (setting?.facultyLoanDays ?? 30);
+      const nextDue = new Date(activeIssue.dueDate.getTime() + loanDays * 86400000);
       const updated = await db.bookIssue.update({
         where: { id: activeIssue.id },
         data: { dueDate: nextDue, renewCount: { increment: 1 } },
       });
-      return NextResponse.json({ data: updated, message: `Renewed for +14 days (New due: ${nextDue.toISOString().slice(0, 10)}).` });
+      return NextResponse.json({ data: updated, message: `Renewed for +${loanDays} days (New due: ${nextDue.toISOString().slice(0, 10)}).` });
     }
 
     if (parsed.action === "WAIVE") {
@@ -75,17 +79,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ data: updated, message: "Fine waived by Super Admin." });
     }
 
+    if (parsed.action === "MARK_LOST" || parsed.action === "MARK_DAMAGED") {
+      const nextCopyStatus = parsed.action === "MARK_LOST" ? BookCopyStatus.LOST : BookCopyStatus.DAMAGED;
+      await db.$transaction(async (tx) => {
+        await tx.bookCopy.update({ where: { id: activeIssue.copyId }, data: { status: nextCopyStatus } });
+        await tx.bookIssue.update({
+          where: { id: activeIssue.id },
+          data: {
+            returnedAt: new Date(),
+            returnedById: ctx.userId,
+            remarks: parsed.remarks || `Marked ${nextCopyStatus}`,
+          },
+        });
+      });
+      await writeAuditLog({
+        ctx,
+        collegeId: activeIssue.collegeId,
+        module: "LIBRARY",
+        action: parsed.action,
+        entityType: "BookIssue",
+        entityId: activeIssue.id,
+        ipAddress: await getRequestIp(),
+      });
+      return NextResponse.json({ message: `Copy marked ${nextCopyStatus}.` });
+    }
+
     // RETURN
     const now = new Date();
     const rate = Number(activeIssue.finePerDay || 5);
     const fineAmount = computeLibraryFine(activeIssue.dueDate, now, rate);
 
     const updated = await db.$transaction(async (tx) => {
-      await tx.bookCopy.update({
-        where: { id: activeIssue.copyId },
-        data: { status: BookCopyStatus.AVAILABLE },
-      });
-
+      await tx.bookCopy.update({ where: { id: activeIssue.copyId }, data: { status: BookCopyStatus.AVAILABLE } });
       let posted = false;
       if (parsed.postToFeeLedger && fineAmount > 0 && activeIssue.studentId) {
         await createFlexibleLinkedFee(tx, {
@@ -98,14 +123,7 @@ export async function POST(req: NextRequest) {
         });
         posted = true;
       }
-
-      const fineStatus =
-        fineAmount === 0
-          ? "NONE"
-          : parsed.finePaid
-            ? "PAID"
-            : "PENDING";
-
+      const fineStatus = fineAmount === 0 ? "NONE" : parsed.finePaid ? "PAID" : "PENDING";
       return tx.bookIssue.update({
         where: { id: activeIssue.id },
         data: {

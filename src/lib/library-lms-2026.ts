@@ -4,7 +4,29 @@ export const BOOK_CATEGORY_LABELS: Record<string, string> = {
   JOURNAL: "Journal / Periodical",
   E_BOOK: "E-Book",
   PROJECT_THESIS: "Project / Thesis",
+  MAGAZINE: "Magazine",
 };
+
+export function formatCourseYearOption(year: number): string {
+  if (!year || year === 0) return "Common / All Years";
+  if (year === 1) return "1st Year";
+  if (year === 2) return "2nd Year";
+  if (year === 3) return "3rd Year";
+  if (year === 4) return "4th Year";
+  return `${year}th Year / Internship`;
+}
+
+export function deriveCourseDurationYears(course: {
+  customDurationYears?: number | null;
+  durationMonths?: number | null;
+  masterCourse?: { durationYears?: number | null } | null;
+} | null | undefined): number {
+  if (!course) return 4;
+  if (course.customDurationYears && course.customDurationYears > 0) return Math.min(6, course.customDurationYears);
+  if (course.masterCourse?.durationYears && course.masterCourse.durationYears > 0) return Math.min(6, course.masterCourse.durationYears);
+  if (course.durationMonths && course.durationMonths > 0) return Math.min(6, Math.max(1, Math.ceil(course.durationMonths / 12)));
+  return 4;
+}
 
 export const MATERIAL_TYPE_LABELS: Record<string, string> = {
   PDF_NOTES: "PDF Notes",

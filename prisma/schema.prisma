@@ -181,6 +181,7 @@ enum BookCopyStatus {
   ISSUED
   LOST
   DAMAGED
+  WEEDED_OUT
 }
 
 enum BorrowerType {
@@ -434,6 +435,8 @@ model AcademicSession {
   // Hostel & Transport 2026 Upgrade
   hostelAllocations     HostelAllocation[]
   transportAllocations  TransportAllocation[]
+  // Library 2026 Academic Mapping
+  libraryBooks          LibraryBook[]
 
   @@unique([collegeId, label])
   @@index([collegeId])
@@ -1655,6 +1658,7 @@ enum LibraryBookCategory {
   JOURNAL
   E_BOOK
   PROJECT_THESIS
+  MAGAZINE
 }
 
 enum LibraryFineStatus {
@@ -1972,31 +1976,37 @@ model ResultPublication {
 
 
 model LibraryBook {
-  id              String              @id @default(cuid())
-  collegeId       String
-  courseId        String?             @map("course_id")
-  subjectId       String?             @map("subject_id")
-  department      String
-  isbn            String?
-  title           String
-  author          String
-  publisher       String?
-  edition         String?
-  publicationYear Int?                @map("publication_year")
-  category        LibraryBookCategory @default(TEXTBOOK)
-  rackShelfNo     String?             @map("rack_shelf_no")
-  unitPrice       Decimal             @default(0) @map("unit_price") @db.Decimal(10, 2)
-  isActive        Boolean             @default(true) @map("is_active")
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  id                String              @id @default(cuid())
+  collegeId         String
+  academicSessionId String?             @map("academic_session_id")
+  courseId          String?             @map("course_id")
+  academicYear      Int                 @default(0) @map("academic_year")
+  subjectId         String?             @map("subject_id")
+  department        String
+  isbn              String?
+  title             String
+  author            String
+  publisher         String?
+  edition           String?
+  publicationYear   Int?                @map("publication_year")
+  category          LibraryBookCategory @default(TEXTBOOK)
+  language          String              @default("English")
+  rackShelfNo       String?             @map("rack_shelf_no")
+  unitPrice         Decimal             @default(0) @map("unit_price") @db.Decimal(10, 2)
+  isActive          Boolean             @default(true) @map("is_active")
+  createdById       String?             @map("created_by_id")
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
-  college College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  course  Course?    @relation(fields: [courseId], references: [id], onDelete: SetNull)
-  subject Subject?   @relation(fields: [subjectId], references: [id], onDelete: SetNull)
-  copies  BookCopy[]
+  college         College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  academicSession AcademicSession? @relation(fields: [academicSessionId], references: [id], onDelete: SetNull)
+  course          Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  subject         Subject?         @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  copies          BookCopy[]
 
   @@index([collegeId])
   @@index([collegeId, department])
+  @@index([collegeId, courseId, academicYear])
 }
 
 model BookCopy {
@@ -2008,6 +2018,7 @@ model BookCopy {
   purchaseDate  DateTime?      @map("purchase_date") @db.Date
   billInvoiceNo String?        @map("bill_invoice_no")
   vendorName    String?        @map("vendor_name")
+  unitPrice     Decimal        @default(0) @map("unit_price") @db.Decimal(10, 2)
   remarks       String?
   status        BookCopyStatus @default(AVAILABLE)
   createdAt     DateTime       @default(now())
@@ -2055,11 +2066,13 @@ model BookIssue {
 model LibrarySetting {
   id              String   @id @default(cuid())
   collegeId       String   @unique @map("college_id")
+  accessionPrefix String?  @map("accession_prefix")
   studentMaxBooks Int      @default(3) @map("student_max_books")
   studentLoanDays Int      @default(14) @map("student_loan_days")
   facultyMaxBooks Int      @default(6) @map("faculty_max_books")
   facultyLoanDays Int      @default(30) @map("faculty_loan_days")
   finePerDayInr   Decimal  @default(5) @map("fine_per_day_inr") @db.Decimal(8, 2)
+  maxRenewals     Int      @default(2) @map("max_renewals")
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
 
   college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
