@@ -44,6 +44,7 @@ const NAV_LINKS = [
   { label: "About Us", href: "#about" },
   { label: "Colleges", href: "#colleges" },
   { label: "Courses", href: "#courses" },
+  { label: "Faculty", href: "/our-faculty" },
   { label: "Gallery", href: "#gallery" },
   { label: "Register", href: "#register" },
   { label: "Become an Agent", href: "#agent-register" },
@@ -948,6 +949,69 @@ export function PublicSiteClient({
       </section>
 
       {/* Campus & Program Gallery Section */}
+      {/* Our Experienced Faculty Highlight Section */}
+      {initialCatalog.faculty && initialCatalog.faculty.length > 0 && (
+        <section id="faculty" className="border-t border-slate-200 bg-slate-50 py-14">
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-blue-700">
+                  Academic Mentors
+                </p>
+                <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">
+                  Our Experienced Faculty
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Dedicated principals, professors &amp; clinical specialists guiding our students.
+                </p>
+              </div>
+              <Link
+                href="/our-faculty"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-800 self-start sm:self-auto"
+              >
+                View All Faculty →
+              </Link>
+            </div>
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {initialCatalog.faculty.slice(0, 4).map((f) => (
+                <div
+                  key={f.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col items-center text-center"
+                >
+                  {f.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={f.photoUrl}
+                      alt={f.fullName}
+                      className="h-20 w-20 rounded-full object-cover border-2 border-blue-100"
+                    />
+                  ) : (
+                    <div className="h-20 w-20 rounded-full bg-gradient-to-br from-blue-900 to-indigo-700 text-white font-bold text-lg flex items-center justify-center">
+                      {f.fullName.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="mt-3 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-bold text-blue-800">
+                    {f.designation}
+                  </span>
+                  <h3 className="mt-1.5 text-sm font-bold text-slate-900">
+                    {f.salutation ? `${f.salutation} ` : ""}{f.fullName}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{f.department}</p>
+                  {f.qualification && (
+                    <p className="text-[11px] font-semibold text-slate-700 mt-1">{f.qualification}</p>
+                  )}
+                  {f.experienceYears !== null && (
+                    <p className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+                      {f.experienceYears}+ Years Experience
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <section id="gallery" className="border-t border-slate-200 bg-white py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">

@@ -67,18 +67,38 @@ export interface PublicGalleryItem {
   imageUrl: string;
 }
 
+export interface PublicFacultyItem {
+  id: string;
+  salutation: string | null;
+  fullName: string;
+  category: "TEACHING" | "EXTERNAL_VISITING" | "NON_TEACHING";
+  designation: string;
+  department: string;
+  qualification: string | null;
+  specialization: string | null;
+  experienceYears: number | null;
+  bio: string | null;
+  displayOrder: number;
+  collegeId: string | null;
+  collegeName: string;
+  collegeCode: string;
+  photoUrl: string | null;
+}
+
 export interface PublicCatalogData {
   colleges: PublicCollegeItem[];
   courses: PublicCourseItem[];
   /** Deduplicated active courses (NO college names or codes exposed) */
   uniqueCourses: PublicUniqueCourseItem[];
   gallery: PublicGalleryItem[];
+  faculty: PublicFacultyItem[];
   customLogoUrl: string | null;
   stats: {
     collegesCount: number;
     coursesCount: number;
     universitiesCount: number;
     galleryCount: number;
+    facultyCount: number;
   };
 }
 
@@ -162,7 +182,7 @@ export async function getPublicUniqueCourses(): Promise<PublicUniqueCourseItem[]
  */
 export async function getPublicCatalog(): Promise<PublicCatalogData> {
   try {
-    const [collegesRaw, universitiesCount, galleryRaw, logoSetting, masterUniqueCourses] = await Promise.all([
+    const [collegesRaw, universitiesCount, galleryRaw, logoSetting, masterUniqueCourses, facultyRaw] = await Promise.all([
       db.college.findMany({
         where: { isActive: true },
         orderBy: { name: "asc" },
@@ -225,6 +245,32 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
         .findUnique({ where: { key: "custom_logo" }, select: { updatedAt: true } })
         .catch(() => null),
       getPublicUniqueCourses(),
+      db.staffProfile
+        .findMany({
+          where: {
+            status: "ACTIVE",
+            showOnWebsite: true,
+            isActive: true,
+          },
+          orderBy: [{ displayOrder: "asc" }, { fullName: "asc" }],
+          select: {
+            id: true,
+            salutation: true,
+            fullName: true,
+            facultyCategory: true,
+            designation: true,
+            department: true,
+            qualification: true,
+            specialization: true,
+            experienceYears: true,
+            bio: true,
+            displayOrder: true,
+            photoKey: true,
+            updatedAt: true,
+            college: { select: { id: true, name: true, code: true } },
+          },
+        })
+        .catch(() => []),
     ]);
 
     const allCourses: PublicCourseItem[] = [];
@@ -289,11 +335,30 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
       imageUrl: `/api/public/media/${g.id}`,
     }));
 
+    const faculty: PublicFacultyItem[] = facultyRaw.map((f) => ({
+      id: f.id,
+      salutation: f.salutation,
+      fullName: f.fullName,
+      category: f.facultyCategory,
+      designation: f.designation,
+      department: f.department,
+      qualification: f.qualification,
+      specialization: f.specialization,
+      experienceYears: f.experienceYears !== null ? Number(f.experienceYears) : null,
+      bio: f.bio,
+      displayOrder: f.displayOrder,
+      collegeId: f.college?.id ?? null,
+      collegeName: f.college?.name ?? "AMKA EduLink (All Colleges)",
+      collegeCode: f.college?.code ?? "AMKA",
+      photoUrl: f.photoKey ? `/api/faculty/${f.id}/photo?v=${f.updatedAt.getTime()}` : null,
+    }));
+
     return {
       colleges,
       courses: allCourses,
       uniqueCourses,
       gallery,
+      faculty,
       customLogoUrl: logoSetting
         ? `/api/public/media/site-logo?v=${logoSetting.updatedAt.getTime()}`
         : null,
@@ -302,6 +367,7 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
         coursesCount: uniqueCourses.length,
         universitiesCount,
         galleryCount: gallery.length,
+        facultyCount: faculty.length,
       },
     };
   } catch (err) {
@@ -311,12 +377,14 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
       courses: [],
       uniqueCourses: [],
       gallery: [],
+      faculty: [],
       customLogoUrl: null,
       stats: {
         collegesCount: 0,
         coursesCount: 0,
         universitiesCount: 0,
         galleryCount: 0,
+        facultyCount: 0,
       },
     };
   }

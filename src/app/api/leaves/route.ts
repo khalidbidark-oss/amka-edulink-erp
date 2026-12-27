@@ -45,8 +45,16 @@ export async function POST(req: NextRequest) {
     if (!staff) {
       return NextResponse.json({ error: "No linked staff profile found for leave request." }, { status: 400 });
     }
-    if (ctx.role !== "SUPER_ADMIN" && staff.collegeId !== ctx.collegeId) {
+    if (ctx.role !== "SUPER_ADMIN" && staff.collegeId && staff.collegeId !== ctx.collegeId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const resolvedColId =
+      staff.collegeId ??
+      ctx.collegeId ??
+      (await db.college.findFirst({ where: { isActive: true }, select: { id: true } }))?.id;
+    if (!resolvedColId) {
+      return NextResponse.json({ error: "No active college found." }, { status: 400 });
     }
 
     const start = new Date(parsed.startDate);
@@ -58,7 +66,7 @@ export async function POST(req: NextRequest) {
 
     const created = await db.leaveRequest.create({
       data: {
-        collegeId: staff.collegeId,
+        collegeId: resolvedColId,
         staffId: staff.id,
         leaveTypeId: parsed.leaveTypeId,
         startDate: start,

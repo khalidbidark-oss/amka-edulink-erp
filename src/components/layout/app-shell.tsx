@@ -32,6 +32,7 @@ import {
   MessageCircle,
   Settings,
   ShieldCheck,
+  UserCheck,
   UserPlus,
   Users,
   X,
@@ -75,6 +76,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Inbox,
   Settings,
   Users,
+  UserCheck,
   ShieldCheck,
 };
 

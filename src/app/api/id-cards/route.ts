@@ -67,14 +67,19 @@ export async function POST(req: NextRequest) {
           include: { college: { select: { id: true, code: true } } },
         });
         if (!staff) continue;
-        if (ctx.role !== "SUPER_ADMIN" && staff.collegeId !== ctx.collegeId) continue;
+        if (ctx.role !== "SUPER_ADMIN" && staff.collegeId && staff.collegeId !== ctx.collegeId) continue;
 
-        const count = await db.idCard.count({ where: { collegeId: staff.collegeId } });
-        const cardNo = `${staff.college.code}-ID-E-${String(count + 1).padStart(4, "0")}`;
+        const targetCol =
+          staff.college ??
+          (await db.college.findFirst({ where: { isActive: true }, select: { id: true, code: true } }));
+        if (!targetCol) continue;
+
+        const count = await db.idCard.count({ where: { collegeId: targetCol.id } });
+        const cardNo = `${targetCol.code}-ID-E-${String(count + 1).padStart(4, "0")}`;
         const qrToken = crypto.randomBytes(12).toString("hex");
         const card = await db.idCard.create({
           data: {
-            collegeId: staff.collegeId,
+            collegeId: targetCol.id,
             holderType: "STAFF",
             staffId: staff.id,
             cardNo,

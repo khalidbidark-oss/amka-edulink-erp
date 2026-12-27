@@ -32,7 +32,12 @@ export async function POST(req: NextRequest) {
 
     const staff = await db.staffProfile.findUnique({ where: { id: parsed.staffId } });
     if (!staff) return NextResponse.json({ error: "Staff profile not found" }, { status: 404 });
-    assertCollegeAccess(ctx, staff.collegeId);
+    if (staff.collegeId) assertCollegeAccess(ctx, staff.collegeId);
+    const resolvedColId =
+      staff.collegeId ??
+      ctx.collegeId ??
+      (await db.college.findFirst({ where: { isActive: true }, select: { id: true } }))?.id;
+    if (!resolvedColId) return NextResponse.json({ error: "No active college found." }, { status: 400 });
 
     const upserted = await db.salaryStructure.upsert({
       where: { staffId: staff.id },
@@ -47,7 +52,7 @@ export async function POST(req: NextRequest) {
         tdsPercent: parsed.tdsPercent,
       },
       create: {
-        collegeId: staff.collegeId,
+        collegeId: resolvedColId,
         staffId: staff.id,
         basicPay: parsed.basicPay,
         hra: parsed.hra,

@@ -5,16 +5,27 @@ import { handleApiError } from "@/lib/api-response";
 import { buildCollegeWhere, resolveWriteCollegeId } from "@/lib/tenant";
 import { staffProfileSchema } from "@/lib/validators/phase4";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("attendance:read");
-    const where = buildCollegeWhere(ctx, req.nextUrl.searchParams.get("collegeId"));
+    const requestedCollegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
+    const isSuperAdmin = String(ctx.role).toUpperCase() === "SUPER_ADMIN";
+    const where =
+      isSuperAdmin && !requestedCollegeId
+        ? { isActive: true }
+        : requestedCollegeId
+          ? { isActive: true, OR: [{ collegeId: requestedCollegeId }, { collegeId: null }] }
+          : !isSuperAdmin && ctx.collegeId
+            ? { isActive: true, OR: [{ collegeId: ctx.collegeId }, { collegeId: null }] }
+            : { isActive: true };
     const data = await db.staffProfile.findMany({
-      where: { ...where, isActive: true },
-      orderBy: { fullName: "asc" },
-      include: { college: { select: { code: true } } },
+      where,
+      orderBy: [{ displayOrder: "asc" }, { fullName: "asc" }],
+      include: { college: { select: { id: true, code: true, name: true } } },
     });
-    return NextResponse.json({ data });
+    return NextResponse.json({ data }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return handleApiError(err);
   }

@@ -3455,4 +3455,103 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
+-- ============================================================
+-- Faculty & Staff Management System Migration (Extends StaffProfile)
+-- ============================================================
+DO $$ BEGIN
+  CREATE TYPE "FacultyCategory" AS ENUM ('TEACHING', 'EXTERNAL_VISITING', 'NON_TEACHING');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE "FacultyStatus" AS ENUM ('ACTIVE', 'ON_LEAVE', 'RESIGNED', 'INACTIVE');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+ALTER TABLE "public"."StaffProfile" ALTER COLUMN "collegeId" DROP NOT NULL;
+
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "salutation" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "gender" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "dob" DATE;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "bloodGroup" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "facultyCategory" "FacultyCategory" NOT NULL DEFAULT 'TEACHING';
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "address" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "qualification" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "specialization" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "experienceYears" DECIMAL(5,2);
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "employmentType" TEXT NOT NULL DEFAULT 'Full-Time';
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "councilRegNo" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "aadhaarEncrypted" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "aadhaarLast4" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "panNumber" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "bankName" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "bankAccountNo" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "bankIfsc" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "monthlySalary" DECIMAL(12,2);
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "photoDriver" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "bio" TEXT;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "showOnWebsite" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "displayOrder" INTEGER NOT NULL DEFAULT 100;
+ALTER TABLE "public"."StaffProfile" ADD COLUMN IF NOT EXISTS "status" "FacultyStatus" NOT NULL DEFAULT 'ACTIVE';
+
+CREATE INDEX IF NOT EXISTS "StaffProfile_facultyCategory_idx" ON "public"."StaffProfile"("facultyCategory");
+CREATE INDEX IF NOT EXISTS "StaffProfile_showOnWebsite_status_idx" ON "public"."StaffProfile"("showOnWebsite", "status");
+CREATE INDEX IF NOT EXISTS "StaffProfile_displayOrder_idx" ON "public"."StaffProfile"("displayOrder");
+
+CREATE TABLE IF NOT EXISTS "public"."faculty_courses" (
+  "id" TEXT NOT NULL,
+  "staffId" TEXT NOT NULL,
+  "courseId" TEXT,
+  "masterCourseId" TEXT,
+  "subjectsTaught" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "faculty_courses_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "faculty_courses_staffId_idx" ON "public"."faculty_courses"("staffId");
+CREATE INDEX IF NOT EXISTS "faculty_courses_courseId_idx" ON "public"."faculty_courses"("courseId");
+CREATE INDEX IF NOT EXISTS "faculty_courses_masterCourseId_idx" ON "public"."faculty_courses"("masterCourseId");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."faculty_courses"
+    ADD CONSTRAINT "faculty_courses_staffId_fkey"
+    FOREIGN KEY ("staffId") REFERENCES "public"."StaffProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."faculty_courses"
+    ADD CONSTRAINT "faculty_courses_courseId_fkey"
+    FOREIGN KEY ("courseId") REFERENCES "public"."Course"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE "public"."faculty_courses"
+    ADD CONSTRAINT "faculty_courses_masterCourseId_fkey"
+    FOREIGN KEY ("masterCourseId") REFERENCES "public"."master_courses"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS "public"."faculty_documents" (
+  "id" TEXT NOT NULL,
+  "staffId" TEXT NOT NULL,
+  "docType" TEXT NOT NULL,
+  "originalName" TEXT NOT NULL,
+  "storageDriver" TEXT NOT NULL DEFAULT 'blob',
+  "storageKey" TEXT NOT NULL,
+  "mimeType" TEXT NOT NULL,
+  "sizeBytes" INTEGER NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "faculty_documents_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "faculty_documents_staffId_idx" ON "public"."faculty_documents"("staffId");
+
+DO $$ BEGIN
+  ALTER TABLE "public"."faculty_documents"
+    ADD CONSTRAINT "faculty_documents_staffId_fkey"
+    FOREIGN KEY ("staffId") REFERENCES "public"."StaffProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
 

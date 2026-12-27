@@ -490,6 +490,21 @@ export const SIDEBAR_NAV: NavItem[] = [
     ],
   },
   {
+    label: "Faculty & Staff",
+    href: "/faculty",
+    icon: "UserCheck",
+    group: "academics",
+    roles: [
+      "SUPER_ADMIN",
+      "COLLEGE_ADMIN",
+      "ADMISSION_STAFF",
+      "ACCOUNTANT",
+      "TEACHER_STAFF",
+      "LIBRARIAN",
+      "HOSTEL_TRANSPORT_MANAGER",
+    ],
+  },
+  {
     label: "Agents & Commissions",
     href: "/agents",
     icon: "Handshake",
