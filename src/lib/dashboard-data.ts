@@ -505,6 +505,8 @@ export async function loadDashboardSummary(
     recentAuditRaw,
     // Colleges breakdown (for SUPER_ADMIN & network roles)
     collegesBreakdownRaw,
+    pendingDayBookCount,
+    pendingLeavesCount,
   ] = await Promise.all([
     db.student.count({ where: studentBaseWhere }),
     db.student.count({
@@ -853,6 +855,12 @@ export async function loadDashboardSummary(
         },
       },
     }),
+    canSeeFinance
+      ? db.dayBookClosing.count({ where: { status: "SUBMITTED" } }).catch(() => 0)
+      : Promise.resolve(0),
+    canSeeFinance || canSeeAttendance
+      ? db.leaveRequest.count({ where: { status: "PENDING" } }).catch(() => 0)
+      : Promise.resolve(0),
   ]);
 
   // --- Aggregate Finance ---
@@ -1120,6 +1128,8 @@ export async function loadDashboardSummary(
       lowAttendanceCount,
       pendingDocsCount: pendingDocsStudentsCount,
       todayFollowUpsCount,
+      pendingDayBookCount,
+      pendingLeavesCount,
       biometricStatus: {
         configured: false,
         manualToday: stuManualCount + staffManualCount,

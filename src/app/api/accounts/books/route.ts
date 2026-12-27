@@ -26,6 +26,10 @@ export async function GET(req: NextRequest) {
       name: b.name,
       bookType: b.bookType,
       bankName: b.bankName,
+      ifscCode: b.ifscCode,
+      branch: b.branch,
+      accountHolderName: b.accountHolderName,
+      isTrustHq: b.isTrustHq,
       accountNoMask: b.accountNoMask,
       openingBalance: Number(b.openingBalance),
       isDefault: b.isDefault,
@@ -35,6 +39,9 @@ export async function GET(req: NextRequest) {
       ),
       txnCount: b.transactions.length,
       college: b.college,
+      scopeLabel: b.isTrustHq
+        ? "AMKA EduLink HQ (Trust)"
+        : `${b.college.name} (${b.college.code})`,
     }));
 
     return NextResponse.json({ data });
@@ -56,6 +63,10 @@ export async function POST(req: NextRequest) {
         name: parsed.name,
         bookType: parsed.bookType,
         bankName: parsed.bankName || null,
+        ifscCode: typeof body.ifscCode === "string" && body.ifscCode.trim() ? body.ifscCode.trim().toUpperCase() : null,
+        branch: typeof body.branch === "string" && body.branch.trim() ? body.branch.trim() : null,
+        accountHolderName: typeof body.accountHolderName === "string" && body.accountHolderName.trim() ? body.accountHolderName.trim() : null,
+        isTrustHq: Boolean(body.isTrustHq),
         accountNoMask: parsed.accountNoMask || null,
         openingBalance: parsed.openingBalance,
         isDefault: parsed.isDefault ?? false,

@@ -1046,6 +1046,46 @@ export function DashboardClient({ user }: { user: AuthContext }) {
                       </p>
                     </Link>
                   )}
+
+                  {execData.permissions.canSeeFinance && (
+                    <Link
+                      href="/day-book"
+                      className="rounded-xl border border-slate-200 p-3.5 hover:border-amber-300 hover:bg-amber-50/40 transition"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-600">
+                          Pending Day Book Verifications
+                        </span>
+                        <Wallet className="h-4 w-4 text-amber-600" />
+                      </div>
+                      <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
+                        {execData.alerts.pendingDayBookCount}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Petty cash closings awaiting review →
+                      </p>
+                    </Link>
+                  )}
+
+                  {(execData.permissions.canSeeFinance || execData.permissions.canSeeAttendance) && (
+                    <Link
+                      href="/payroll"
+                      className="rounded-xl border border-slate-200 p-3.5 hover:border-indigo-300 hover:bg-indigo-50/40 transition"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-600">
+                          Pending Leave Requests
+                        </span>
+                        <CalendarDays className="h-4 w-4 text-indigo-600" />
+                      </div>
+                      <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
+                        {execData.alerts.pendingLeavesCount}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Staff leaves awaiting approval →
+                      </p>
+                    </Link>
+                  )}
                 </CardContent>
               </Card>
             </div>

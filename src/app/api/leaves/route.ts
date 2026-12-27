@@ -3,30 +3,47 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { buildCollegeWhere } from "@/lib/tenant";
+import { ensureDefaultLeaveTypes } from "@/lib/finance-helpers";
 import { leaveRequestSchema } from "@/lib/validators/phase6";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("payroll:read");
     const where = buildCollegeWhere(ctx, req.nextUrl.searchParams.get("collegeId"));
-    const isAdmin = ctx.role === "SUPER_ADMIN" || ctx.role === "COLLEGE_ADMIN";
+    const canViewAll =
+      ctx.role === "SUPER_ADMIN" ||
+      ctx.role === "COLLEGE_ADMIN" ||
+      ctx.role === "ACCOUNTANT";
 
-    const [leaveTypes, requests] = await Promise.all([
-      db.leaveType.findMany({ where, orderBy: { name: "asc" } }),
-      db.leaveRequest.findMany({
-        where: {
-          ...where,
-          ...(!isAdmin ? { staff: { userId: ctx.userId } } : {}),
-        },
-        orderBy: { createdAt: "desc" },
-        include: {
-          staff: { select: { fullName: true, employeeCode: true, department: true } },
-          leaveType: { select: { name: true, isPaid: true } },
-        },
-      }),
-    ]);
+    let leaveTypes = await db.leaveType.findMany({ where, orderBy: { name: "asc" } });
+    if (leaveTypes.length === 0) {
+      const targetCollege =
+        ctx.collegeId ??
+        (await db.college.findFirst({ where: { isActive: true }, select: { id: true } }))?.id;
+      if (targetCollege) {
+        await ensureDefaultLeaveTypes(targetCollege);
+        leaveTypes = await db.leaveType.findMany({ where, orderBy: { name: "asc" } });
+      }
+    }
 
-    return NextResponse.json({ leaveTypes, requests });
+    const requests = await db.leaveRequest.findMany({
+      where: {
+        ...where,
+        ...(!canViewAll ? { staff: { userId: ctx.userId } } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      include: {
+        staff: { select: { fullName: true, employeeCode: true, department: true } },
+        leaveType: { select: { name: true, isPaid: true } },
+      },
+    });
+
+    return NextResponse.json(
+      { leaveTypes, requests },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }

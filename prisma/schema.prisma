@@ -200,8 +200,51 @@ enum LeaveStatus {
 
 enum PayrollStatus {
   DRAFT
+  APPROVED_LOCKED
   FINALIZED
   PAID
+}
+
+enum DayBookClosingStatus {
+  OPEN
+  SUBMITTED
+  VERIFIED
+  RETURNED
+}
+
+enum PettyCashTxnType {
+  FLOAT_TOPUP
+  EXPENSE
+  REFUND
+}
+
+enum PettyCashMode {
+  PETTY_CASH
+  OFFICE_UPI
+}
+
+enum VoucherType {
+  PAYMENT
+  RECEIPT
+  JOURNAL
+  CONTRA
+  FLOAT_ISSUE
+  PAYROLL_PAYOUT
+  DAY_BOOK_POST
+}
+
+enum AccountGroup {
+  ASSET
+  LIABILITY
+  INCOME
+  EXPENSE
+  TRUST_FUND
+}
+
+enum AdvanceStatus {
+  ACTIVE
+  CLOSED
+  CANCELLED
 }
 
 enum HostelType {
@@ -331,6 +374,13 @@ model College {
   whatsappSetting      WhatsAppSetting?
   whatsappTemplates    WhatsAppTemplate[]
   whatsappLogs         WhatsAppMessageLog[]
+  // Finance & Payroll 2026 Upgrade
+  pettyCashWallets      PettyCashWallet[]
+  dayBookClosings       DayBookClosing[]
+  pettyCashTransactions PettyCashTransaction[]
+  chartOfAccounts       ChartOfAccount[]
+  journalVouchers       JournalVoucher[]
+  staffAdvances         StaffAdvance[]
 
   @@index([universityId])
   @@index([isActive])
@@ -1083,17 +1133,21 @@ model Receipt {
 }
 
 model AccountBook {
-  id             String          @id @default(cuid())
-  collegeId      String
-  name           String
-  bookType       AccountBookType @default(CASH)
-  accountNoMask  String?
-  bankName       String?
-  openingBalance Decimal         @default(0) @db.Decimal(12, 2)
-  isDefault      Boolean         @default(false)
-  isActive       Boolean         @default(true)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id                String          @id @default(cuid())
+  collegeId         String
+  name              String
+  bookType          AccountBookType @default(CASH)
+  accountNoMask     String?
+  bankName          String?
+  ifscCode          String?
+  branch            String?
+  accountHolderName String?
+  isTrustHq         Boolean         @default(false)
+  openingBalance    Decimal         @default(0) @db.Decimal(12, 2)
+  isDefault         Boolean         @default(false)
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   college      College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   transactions LedgerTransaction[]
@@ -1117,18 +1171,28 @@ model ExpenseCategory {
 }
 
 model LedgerTransaction {
-  id            String          @id @default(cuid())
-  collegeId     String
-  accountBookId String
-  categoryId    String?
-  direction     LedgerDirection
-  amount        Decimal         @db.Decimal(12, 2)
-  referenceType String?
-  referenceId   String?
-  description   String
-  txnDate       DateTime        @db.Date
-  createdById   String?
-  createdAt     DateTime        @default(now())
+  id                 String          @id @default(cuid())
+  collegeId          String
+  accountBookId      String
+  categoryId         String?
+  direction          LedgerDirection
+  amount             Decimal         @db.Decimal(12, 2)
+  voucherNo          String?
+  voucherType        String?
+  partyName          String?
+  referenceType      String?
+  referenceId        String?
+  description        String
+  txnDate            DateTime        @db.Date
+  isReconciled       Boolean         @default(false)
+  bankClearedDate    DateTime?       @db.Date
+  billStorageKey     String?
+  billStorageDriver  String?
+  billMimeType       String?
+  isLocked           Boolean         @default(false)
+  pettyCashClosingId String?
+  createdById        String?
+  createdAt          DateTime        @default(now())
 
   college     College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   accountBook AccountBook      @relation(fields: [accountBookId], references: [id], onDelete: Restrict)
@@ -1137,6 +1201,7 @@ model LedgerTransaction {
   @@index([collegeId, txnDate])
   @@index([accountBookId])
   @@index([collegeId, direction])
+  @@index([isReconciled])
 }
 
 // ============================================================
@@ -1211,6 +1276,7 @@ model StaffProfile {
   salaryStructure  SalaryStructure?
   leaveRequests    LeaveRequest[]
   payslips         Payslip[]
+  advances         StaffAdvance[]
 
   @@unique([collegeId, employeeCode])
   @@index([collegeId])
@@ -1641,19 +1707,27 @@ model BookIssue {
 // ============================================================
 
 model SalaryStructure {
-  id         String   @id @default(cuid())
-  collegeId  String
-  staffId    String   @unique
-  basicPay   Decimal  @db.Decimal(12, 2)
-  hra        Decimal  @default(0) @db.Decimal(12, 2)
-  allowances Decimal  @default(0) @db.Decimal(12, 2)
-  pfEnabled  Boolean  @default(true)
-  pfPercent  Decimal  @default(12) @db.Decimal(5, 2)
-  esiEnabled Boolean  @default(false)
-  esiPercent Decimal  @default(0.75) @db.Decimal(5, 2)
-  tdsPercent Decimal  @default(0) @db.Decimal(5, 2)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id               String   @id @default(cuid())
+  collegeId        String
+  staffId          String   @unique
+  basicPay         Decimal  @db.Decimal(12, 2)
+  hra              Decimal  @default(0) @db.Decimal(12, 2)
+  da               Decimal  @default(0) @db.Decimal(12, 2)
+  conveyance       Decimal  @default(0) @db.Decimal(12, 2)
+  specialAllowance Decimal  @default(0) @db.Decimal(12, 2)
+  allowances       Decimal  @default(0) @db.Decimal(12, 2)
+  pfEnabled        Boolean  @default(true)
+  pfPercent        Decimal  @default(12) @db.Decimal(5, 2)
+  esiEnabled       Boolean  @default(false)
+  esiPercent       Decimal  @default(0.75) @db.Decimal(5, 2)
+  ptEnabled        Boolean  @default(false)
+  ptAmount         Decimal  @default(200) @db.Decimal(10, 2)
+  tdsPercent       Decimal  @default(0) @db.Decimal(5, 2)
+  taxRegime        String   @default("NEW")
+  uanNumber        String?
+  esiNumber        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   college College      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   staff   StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
@@ -1664,6 +1738,7 @@ model SalaryStructure {
 model LeaveType {
   id          String   @id @default(cuid())
   collegeId   String
+  code        String?
   name        String
   annualQuota Int      @default(12)
   isPaid      Boolean  @default(true)
@@ -1677,17 +1752,23 @@ model LeaveType {
 }
 
 model LeaveRequest {
-  id           String      @id @default(cuid())
-  collegeId    String
-  staffId      String
-  leaveTypeId  String
-  startDate    DateTime    @db.Date
-  endDate      DateTime    @db.Date
-  totalDays    Int
-  reason       String
-  status       LeaveStatus @default(PENDING)
-  approvedById String?
-  createdAt    DateTime    @default(now())
+  id               String      @id @default(cuid())
+  collegeId        String
+  staffId          String
+  leaveTypeId      String
+  startDate        DateTime    @db.Date
+  endDate          DateTime    @db.Date
+  totalDays        Int
+  isHalfDay        Boolean     @default(false)
+  reason           String
+  attachmentKey    String?
+  attachmentDriver String?
+  attachmentMime   String?
+  status           LeaveStatus @default(PENDING)
+  approvedById     String?
+  decisionRemarks  String?
+  decidedAt        DateTime?
+  createdAt        DateTime    @default(now())
 
   college   College      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   staff     StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
@@ -1698,12 +1779,20 @@ model LeaveRequest {
 }
 
 model PayrollRun {
-  id        String        @id @default(cuid())
-  collegeId String
-  month     Int
-  year      Int
-  status    PayrollStatus @default(FINALIZED)
-  createdAt DateTime      @default(now())
+  id           String        @id @default(cuid())
+  collegeId    String
+  month        Int
+  year         Int
+  status       PayrollStatus @default(FINALIZED)
+  payoutDate   DateTime?     @db.Date
+  payoutBookId String?
+  batchUtr     String?
+  approvedById String?
+  approvedAt   DateTime?
+  lockedAt     DateTime?
+  ledgerTxnId  String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @default(now()) @updatedAt
 
   college  College   @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   payslips Payslip[]
@@ -1713,19 +1802,34 @@ model PayrollRun {
 }
 
 model Payslip {
-  id              String   @id @default(cuid())
-  collegeId       String
-  payrollRunId    String
-  staffId         String
-  workingDays     Int
-  unpaidLeaveDays Int      @default(0)
-  grossSalary     Decimal  @db.Decimal(12, 2)
-  leaveDeduction  Decimal  @default(0) @db.Decimal(12, 2)
-  pfDeduction     Decimal  @default(0) @db.Decimal(12, 2)
-  esiDeduction    Decimal  @default(0) @db.Decimal(12, 2)
-  tdsDeduction    Decimal  @default(0) @db.Decimal(12, 2)
-  netSalary       Decimal  @db.Decimal(12, 2)
-  issuedAt        DateTime @default(now())
+  id               String   @id @default(cuid())
+  collegeId        String
+  payrollRunId     String
+  staffId          String
+  workingDays      Int
+  presentDays      Decimal  @default(0) @db.Decimal(5, 2)
+  paidLeaveDays    Decimal  @default(0) @db.Decimal(5, 2)
+  halfDays         Int      @default(0)
+  unpaidLeaveDays  Int      @default(0)
+  payableDays      Decimal  @default(0) @db.Decimal(5, 2)
+  basicPay         Decimal  @default(0) @db.Decimal(12, 2)
+  hra              Decimal  @default(0) @db.Decimal(12, 2)
+  da               Decimal  @default(0) @db.Decimal(12, 2)
+  conveyance       Decimal  @default(0) @db.Decimal(12, 2)
+  specialAllowance Decimal  @default(0) @db.Decimal(12, 2)
+  bonus            Decimal  @default(0) @db.Decimal(12, 2)
+  grossSalary      Decimal  @db.Decimal(12, 2)
+  leaveDeduction   Decimal  @default(0) @db.Decimal(12, 2)
+  pfDeduction      Decimal  @default(0) @db.Decimal(12, 2)
+  esiDeduction     Decimal  @default(0) @db.Decimal(12, 2)
+  ptDeduction      Decimal  @default(0) @db.Decimal(10, 2)
+  tdsDeduction     Decimal  @default(0) @db.Decimal(12, 2)
+  advanceEmi       Decimal  @default(0) @db.Decimal(10, 2)
+  employerPf       Decimal  @default(0) @db.Decimal(10, 2)
+  employerEsi      Decimal  @default(0) @db.Decimal(10, 2)
+  netSalary        Decimal  @db.Decimal(12, 2)
+  remarks          String?
+  issuedAt         DateTime @default(now())
 
   college    College      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   payrollRun PayrollRun   @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
@@ -2162,4 +2266,184 @@ model StudentPromotion {
   @@index([collegeId, courseId])
   @@index([promotedAt])
   @@map("student_promotions")
+}
+
+// ============================================================
+// 2026 Finance, Day Book & Petty Cash, Double-Entry & Advances
+// ============================================================
+
+model PettyCashWallet {
+  id                 String   @id @default(cuid())
+  collegeId          String?
+  name               String
+  openingFloat       Decimal  @default(0) @db.Decimal(12, 2)
+  currentBalance     Decimal  @default(0) @db.Decimal(12, 2)
+  billMandatoryAbove Decimal  @default(500) @db.Decimal(10, 2)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  college      College?               @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  closings     DayBookClosing[]
+  transactions PettyCashTransaction[]
+
+  @@index([collegeId])
+  @@map("petty_cash_wallets")
+}
+
+model DayBookClosing {
+  id             String               @id @default(cuid())
+  walletId       String
+  collegeId      String?
+  closingDate    DateTime             @db.Date
+  openingCash    Decimal              @default(0) @db.Decimal(12, 2)
+  floatIssued    Decimal              @default(0) @db.Decimal(12, 2)
+  totalSpentCash Decimal              @default(0) @db.Decimal(12, 2)
+  totalSpentUpi  Decimal              @default(0) @db.Decimal(12, 2)
+  expectedCash   Decimal              @default(0) @db.Decimal(12, 2)
+  physicalCash   Decimal              @default(0) @db.Decimal(12, 2)
+  difference     Decimal              @default(0) @db.Decimal(12, 2)
+  denominations  Json?
+  status         DayBookClosingStatus @default(OPEN)
+  submittedById  String?
+  submittedAt    DateTime?
+  verifiedById   String?
+  verifiedAt     DateTime?
+  remarks        String?
+  ledgerPostedAt DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  wallet       PettyCashWallet        @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  college      College?               @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  transactions PettyCashTransaction[]
+
+  @@unique([walletId, closingDate])
+  @@index([collegeId, closingDate])
+  @@index([status])
+  @@map("day_book_closings")
+}
+
+model PettyCashTransaction {
+  id                String               @id @default(cuid())
+  voucherNo         String               @unique
+  walletId          String
+  collegeId         String?
+  closingId         String?
+  txnDate           DateTime             @db.Date
+  txnType           PettyCashTxnType
+  category          String
+  partyName         String
+  amount            Decimal              @db.Decimal(12, 2)
+  mode              PettyCashMode        @default(PETTY_CASH)
+  billNo            String?
+  remarks           String?
+  billStorageKey    String?
+  billStorageDriver String?
+  billMimeType      String?
+  billOriginalName  String?
+  sourceBookId      String?
+  status            DayBookClosingStatus @default(OPEN)
+  createdById       String?
+  verifiedById      String?
+  verifiedAt        DateTime?
+  ledgerTxnId       String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  wallet  PettyCashWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  college College?        @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  closing DayBookClosing? @relation(fields: [closingId], references: [id], onDelete: SetNull)
+
+  @@index([walletId, txnDate])
+  @@index([collegeId, txnDate])
+  @@index([status])
+  @@map("petty_cash_transactions")
+}
+
+model ChartOfAccount {
+  id        String       @id @default(cuid())
+  code      String       @unique
+  name      String
+  group     AccountGroup
+  collegeId String?
+  isSystem  Boolean      @default(false)
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  college College?      @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  lines   JournalLine[]
+
+  @@index([group])
+  @@index([collegeId])
+  @@map("chart_of_accounts")
+}
+
+model JournalVoucher {
+  id            String      @id @default(cuid())
+  voucherNo     String      @unique
+  collegeId     String?
+  voucherType   VoucherType
+  voucherDate   DateTime    @db.Date
+  narration     String
+  referenceType String?
+  referenceId   String?
+  totalDebit    Decimal     @default(0) @db.Decimal(12, 2)
+  totalCredit   Decimal     @default(0) @db.Decimal(12, 2)
+  isVerified    Boolean     @default(true)
+  isLocked      Boolean     @default(false)
+  createdById   String?
+  verifiedById  String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  college College?      @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  lines   JournalLine[]
+
+  @@index([collegeId, voucherDate])
+  @@index([voucherType])
+  @@map("journal_vouchers")
+}
+
+model JournalLine {
+  id        String  @id @default(cuid())
+  voucherId String
+  accountId String
+  debit     Decimal @default(0) @db.Decimal(12, 2)
+  credit    Decimal @default(0) @db.Decimal(12, 2)
+  lineNote  String?
+
+  voucher JournalVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  account ChartOfAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([voucherId])
+  @@index([accountId])
+  @@map("journal_lines")
+}
+
+model StaffAdvance {
+  id               String        @id @default(cuid())
+  collegeId        String?
+  staffId          String
+  issueDate        DateTime      @db.Date
+  amount           Decimal       @db.Decimal(12, 2)
+  monthlyEmi       Decimal       @db.Decimal(12, 2)
+  remainingBalance Decimal       @db.Decimal(12, 2)
+  startMonth       Int
+  startYear        Int
+  reason           String
+  sourceBookId     String?
+  ledgerTxnId      String?
+  status           AdvanceStatus @default(ACTIVE)
+  createdById      String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  college College?     @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  staff   StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, status])
+  @@index([collegeId])
+  @@map("staff_advances")
 }

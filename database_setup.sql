@@ -3582,3 +3582,236 @@ ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "updatedAt" TIME
 
 
 
+-- ============================================================
+-- Idempotent 2026 Finance, Day Book & Petty Cash, Double-Entry
+-- and Payroll/Leave/Advances Migration
+-- ============================================================
+
+DO $$ BEGIN CREATE TYPE "DayBookClosingStatus" AS ENUM ('OPEN', 'SUBMITTED', 'VERIFIED', 'RETURNED'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE "PettyCashTxnType" AS ENUM ('FLOAT_TOPUP', 'EXPENSE', 'REFUND'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE "PettyCashMode" AS ENUM ('PETTY_CASH', 'OFFICE_UPI'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE "VoucherType" AS ENUM ('PAYMENT', 'RECEIPT', 'JOURNAL', 'CONTRA', 'FLOAT_ISSUE', 'PAYROLL_PAYOUT', 'DAY_BOOK_POST'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE "AccountGroup" AS ENUM ('ASSET', 'LIABILITY', 'INCOME', 'EXPENSE', 'TRUST_FUND'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE "AdvanceStatus" AS ENUM ('ACTIVE', 'CLOSED', 'CANCELLED'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE "PayrollStatus" ADD VALUE IF NOT EXISTS 'APPROVED_LOCKED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Additive columns on AccountBook
+ALTER TABLE "AccountBook" ADD COLUMN IF NOT EXISTS "ifscCode" TEXT;
+ALTER TABLE "AccountBook" ADD COLUMN IF NOT EXISTS "branch" TEXT;
+ALTER TABLE "AccountBook" ADD COLUMN IF NOT EXISTS "accountHolderName" TEXT;
+ALTER TABLE "AccountBook" ADD COLUMN IF NOT EXISTS "isTrustHq" BOOLEAN NOT NULL DEFAULT false;
+
+-- Additive columns on LedgerTransaction
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "voucherNo" TEXT;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "voucherType" TEXT;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "partyName" TEXT;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "isReconciled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "bankClearedDate" DATE;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "billStorageKey" TEXT;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "billStorageDriver" TEXT;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "billMimeType" TEXT;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "isLocked" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "LedgerTransaction" ADD COLUMN IF NOT EXISTS "pettyCashClosingId" TEXT;
+CREATE INDEX IF NOT EXISTS "LedgerTransaction_isReconciled_idx" ON "LedgerTransaction"("isReconciled");
+
+-- Additive columns on SalaryStructure
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "da" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "conveyance" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "specialAllowance" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "ptEnabled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "ptAmount" DECIMAL(10,2) NOT NULL DEFAULT 200;
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "taxRegime" TEXT NOT NULL DEFAULT 'NEW';
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "uanNumber" TEXT;
+ALTER TABLE "SalaryStructure" ADD COLUMN IF NOT EXISTS "esiNumber" TEXT;
+
+-- Additive columns on LeaveType & LeaveRequest
+ALTER TABLE "LeaveType" ADD COLUMN IF NOT EXISTS "code" TEXT;
+ALTER TABLE "LeaveRequest" ADD COLUMN IF NOT EXISTS "isHalfDay" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "LeaveRequest" ADD COLUMN IF NOT EXISTS "attachmentKey" TEXT;
+ALTER TABLE "LeaveRequest" ADD COLUMN IF NOT EXISTS "attachmentDriver" TEXT;
+ALTER TABLE "LeaveRequest" ADD COLUMN IF NOT EXISTS "attachmentMime" TEXT;
+ALTER TABLE "LeaveRequest" ADD COLUMN IF NOT EXISTS "decisionRemarks" TEXT;
+ALTER TABLE "LeaveRequest" ADD COLUMN IF NOT EXISTS "decidedAt" TIMESTAMP(3);
+
+-- Additive columns on PayrollRun & Payslip
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "payoutDate" DATE;
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "payoutBookId" TEXT;
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "batchUtr" TEXT;
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "approvedById" TEXT;
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "approvedAt" TIMESTAMP(3);
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "lockedAt" TIMESTAMP(3);
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "ledgerTxnId" TEXT;
+ALTER TABLE "PayrollRun" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "presentDays" DECIMAL(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "paidLeaveDays" DECIMAL(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "halfDays" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "payableDays" DECIMAL(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "basicPay" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "hra" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "da" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "conveyance" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "specialAllowance" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "bonus" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "ptDeduction" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "advanceEmi" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "employerPf" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "employerEsi" DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Payslip" ADD COLUMN IF NOT EXISTS "remarks" TEXT;
+
+-- New Tables
+CREATE TABLE IF NOT EXISTS "petty_cash_wallets" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "collegeId" TEXT REFERENCES "College"("id") ON DELETE SET NULL,
+  "name" TEXT NOT NULL,
+  "openingFloat" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "currentBalance" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "billMandatoryAbove" DECIMAL(10,2) NOT NULL DEFAULT 500,
+  "isActive" BOOLEAN NOT NULL DEFAULT true,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "petty_cash_wallets_collegeId_idx" ON "petty_cash_wallets"("collegeId");
+
+CREATE TABLE IF NOT EXISTS "day_book_closings" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "walletId" TEXT NOT NULL REFERENCES "petty_cash_wallets"("id") ON DELETE CASCADE,
+  "collegeId" TEXT REFERENCES "College"("id") ON DELETE SET NULL,
+  "closingDate" DATE NOT NULL,
+  "openingCash" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "floatIssued" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "totalSpentCash" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "totalSpentUpi" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "expectedCash" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "physicalCash" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "difference" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "denominations" JSONB,
+  "status" "DayBookClosingStatus" NOT NULL DEFAULT 'OPEN',
+  "submittedById" TEXT,
+  "submittedAt" TIMESTAMP(3),
+  "verifiedById" TEXT,
+  "verifiedAt" TIMESTAMP(3),
+  "remarks" TEXT,
+  "ledgerPostedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE("walletId", "closingDate")
+);
+CREATE INDEX IF NOT EXISTS "day_book_closings_collegeId_closingDate_idx" ON "day_book_closings"("collegeId", "closingDate");
+CREATE INDEX IF NOT EXISTS "day_book_closings_status_idx" ON "day_book_closings"("status");
+
+CREATE TABLE IF NOT EXISTS "petty_cash_transactions" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "voucherNo" TEXT NOT NULL UNIQUE,
+  "walletId" TEXT NOT NULL REFERENCES "petty_cash_wallets"("id") ON DELETE CASCADE,
+  "collegeId" TEXT REFERENCES "College"("id") ON DELETE SET NULL,
+  "closingId" TEXT REFERENCES "day_book_closings"("id") ON DELETE SET NULL,
+  "txnDate" DATE NOT NULL,
+  "txnType" "PettyCashTxnType" NOT NULL,
+  "category" TEXT NOT NULL,
+  "partyName" TEXT NOT NULL,
+  "amount" DECIMAL(12,2) NOT NULL,
+  "mode" "PettyCashMode" NOT NULL DEFAULT 'PETTY_CASH',
+  "billNo" TEXT,
+  "remarks" TEXT,
+  "billStorageKey" TEXT,
+  "billStorageDriver" TEXT,
+  "billMimeType" TEXT,
+  "billOriginalName" TEXT,
+  "sourceBookId" TEXT,
+  "status" "DayBookClosingStatus" NOT NULL DEFAULT 'OPEN',
+  "createdById" TEXT,
+  "verifiedById" TEXT,
+  "verifiedAt" TIMESTAMP(3),
+  "ledgerTxnId" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "petty_cash_transactions_walletId_txnDate_idx" ON "petty_cash_transactions"("walletId", "txnDate");
+CREATE INDEX IF NOT EXISTS "petty_cash_transactions_collegeId_txnDate_idx" ON "petty_cash_transactions"("collegeId", "txnDate");
+CREATE INDEX IF NOT EXISTS "petty_cash_transactions_status_idx" ON "petty_cash_transactions"("status");
+
+CREATE TABLE IF NOT EXISTS "chart_of_accounts" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "code" TEXT NOT NULL UNIQUE,
+  "name" TEXT NOT NULL,
+  "group" "AccountGroup" NOT NULL,
+  "collegeId" TEXT REFERENCES "College"("id") ON DELETE SET NULL,
+  "isSystem" BOOLEAN NOT NULL DEFAULT false,
+  "isActive" BOOLEAN NOT NULL DEFAULT true,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "chart_of_accounts_group_idx" ON "chart_of_accounts"("group");
+CREATE INDEX IF NOT EXISTS "chart_of_accounts_collegeId_idx" ON "chart_of_accounts"("collegeId");
+
+CREATE TABLE IF NOT EXISTS "journal_vouchers" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "voucherNo" TEXT NOT NULL UNIQUE,
+  "collegeId" TEXT REFERENCES "College"("id") ON DELETE SET NULL,
+  "voucherType" "VoucherType" NOT NULL,
+  "voucherDate" DATE NOT NULL,
+  "narration" TEXT NOT NULL,
+  "referenceType" TEXT,
+  "referenceId" TEXT,
+  "totalDebit" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "totalCredit" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "isVerified" BOOLEAN NOT NULL DEFAULT true,
+  "isLocked" BOOLEAN NOT NULL DEFAULT false,
+  "createdById" TEXT,
+  "verifiedById" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "journal_vouchers_collegeId_voucherDate_idx" ON "journal_vouchers"("collegeId", "voucherDate");
+CREATE INDEX IF NOT EXISTS "journal_vouchers_voucherType_idx" ON "journal_vouchers"("voucherType");
+
+CREATE TABLE IF NOT EXISTS "journal_lines" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "voucherId" TEXT NOT NULL REFERENCES "journal_vouchers"("id") ON DELETE CASCADE,
+  "accountId" TEXT NOT NULL REFERENCES "chart_of_accounts"("id") ON DELETE RESTRICT,
+  "debit" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "credit" DECIMAL(12,2) NOT NULL DEFAULT 0,
+  "lineNote" TEXT
+);
+CREATE INDEX IF NOT EXISTS "journal_lines_voucherId_idx" ON "journal_lines"("voucherId");
+CREATE INDEX IF NOT EXISTS "journal_lines_accountId_idx" ON "journal_lines"("accountId");
+
+CREATE TABLE IF NOT EXISTS "staff_advances" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "collegeId" TEXT REFERENCES "College"("id") ON DELETE SET NULL,
+  "staffId" TEXT NOT NULL REFERENCES "StaffProfile"("id") ON DELETE CASCADE,
+  "issueDate" DATE NOT NULL,
+  "amount" DECIMAL(12,2) NOT NULL,
+  "monthlyEmi" DECIMAL(12,2) NOT NULL,
+  "remainingBalance" DECIMAL(12,2) NOT NULL,
+  "startMonth" INTEGER NOT NULL,
+  "startYear" INTEGER NOT NULL,
+  "reason" TEXT NOT NULL,
+  "sourceBookId" TEXT,
+  "ledgerTxnId" TEXT,
+  "status" "AdvanceStatus" NOT NULL DEFAULT 'ACTIVE',
+  "createdById" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "staff_advances_staffId_status_idx" ON "staff_advances"("staffId", "status");
+CREATE INDEX IF NOT EXISTS "staff_advances_collegeId_idx" ON "staff_advances"("collegeId");
+
+-- Seed standard Indian Educational Trust Chart of Accounts
+INSERT INTO "chart_of_accounts" ("id","code","name","group","isSystem","isActive") VALUES
+  ('coa-1001','1001','Cash in Hand (Main)','ASSET',true,true),
+  ('coa-1002','1002','Petty Cash Imprest','ASSET',true,true),
+  ('coa-1010','1010','Bank Accounts','ASSET',true,true),
+  ('coa-1020','1020','Staff Advances Receivable','ASSET',true,true),
+  ('coa-2001','2001','Trust Corpus / General Fund','TRUST_FUND',true,true),
+  ('coa-2010','2010','Statutory Dues Payable (PF/ESI/PT/TDS)','LIABILITY',true,true),
+  ('coa-3001','3001','Student Tuition & Academic Fees','INCOME',true,true),
+  ('coa-3002','3002','Other Receipts & Miscellaneous Income','INCOME',true,true),
+  ('coa-4001','4001','Staff Salaries & Allowances','EXPENSE',true,true),
+  ('coa-4002','4002','Agent Commissions & Incentives','EXPENSE',true,true),
+  ('coa-4003','4003','Petty Cash & Office Expenses','EXPENSE',true,true),
+  ('coa-4004','4004','Utilities, Rent & Maintenance','EXPENSE',true,true),
+  ('coa-4005','4005','General Operating Expenses','EXPENSE',true,true)
+ON CONFLICT ("code") DO NOTHING;
+

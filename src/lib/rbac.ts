@@ -44,6 +44,9 @@ export type Permission =
   | "fees:manage"
   | "fees:pay"
   | "receipts:read"
+  | "daybook:read"
+  | "daybook:write"
+  | "daybook:verify"
   | "accounts:read"
   | "accounts:write"
   // Phase 4
@@ -66,6 +69,7 @@ export type Permission =
   // Phase 6
   | "payroll:read"
   | "payroll:manage"
+  | "payroll:approve"
   | "leaves:apply"
   | "leaves:approve"
   | "hostel:read"
@@ -144,6 +148,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "fees:manage",
     "fees:pay",
     "receipts:read",
+    "daybook:read",
+    "daybook:write",
+    "daybook:verify",
     "accounts:read",
     "accounts:write",
     "attendance:read",
@@ -162,6 +169,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "library:manage",
     "payroll:read",
     "payroll:manage",
+    "payroll:approve",
     "leaves:apply",
     "leaves:approve",
     "hostel:read",
@@ -203,6 +211,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "fees:manage",
     "fees:pay",
     "receipts:read",
+    "daybook:read",
+    "daybook:write",
+    "daybook:verify",
     "accounts:read",
     "accounts:write",
     "attendance:read",
@@ -221,6 +232,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "library:manage",
     "payroll:read",
     "payroll:manage",
+    "payroll:approve",
     "leaves:apply",
     "leaves:approve",
     "hostel:read",
@@ -251,6 +263,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "agents:read",
     "idcards:read",
     "idcards:manage",
+    "daybook:read",
+    "daybook:write",
     "whatsapp:read",
     "gallery:read",
     "gallery:manage",
@@ -271,6 +285,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "fees:read",
     "fees:manage",
     "receipts:read",
+    "daybook:read",
+    "daybook:verify",
     "accounts:read",
     "accounts:write",
     "payroll:read",
@@ -541,7 +557,14 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "STUDENT"],
   },
   {
-    label: "Accounts & Ledgers",
+    label: "Day Book & Petty Cash",
+    href: "/day-book",
+    icon: "BookMarked",
+    group: "finance",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "ADMISSION_STAFF"],
+  },
+  {
+    label: "Accounts, Cash & Bank",
     href: "/accounts",
     icon: "BookOpenCheck",
     group: "finance",
