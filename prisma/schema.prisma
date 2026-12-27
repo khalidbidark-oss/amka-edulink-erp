@@ -381,6 +381,9 @@ model College {
   chartOfAccounts       ChartOfAccount[]
   journalVouchers       JournalVoucher[]
   staffAdvances         StaffAdvance[]
+  // Timetable 2026 Upgrade
+  rooms                 CollegeRoom[]
+  periodTemplates       CollegePeriodTemplate[]
 
   @@index([universityId])
   @@index([isActive])
@@ -421,6 +424,8 @@ model AcademicSession {
   promotionsTo          StudentPromotion[]       @relation("PromotionToSession")
   // Phase 5 relations
   exams                 Exam[]
+  // Timetable 2026 Upgrade
+  timetableSlots        TimetableSlot[]
 
   @@unique([collegeId, label])
   @@index([collegeId])
@@ -448,6 +453,7 @@ model MasterCourse {
 
   collegeOfferings Course[]
   facultyCourses   FacultyCourse[]
+  subjects         Subject[]
 
   @@index([level])
   @@index([isActive])
@@ -1284,8 +1290,10 @@ model StaffProfile {
   // Phase 6 relations
   salaryStructure  SalaryStructure?
   leaveRequests    LeaveRequest[]
-  payslips         Payslip[]
-  advances         StaffAdvance[]
+  payslips                 Payslip[]
+  advances                 StaffAdvance[]
+  originalSubstitutions    TimetableSubstitution[] @relation("SubOriginalFaculty")
+  replacementSubstitutions TimetableSubstitution[] @relation("SubReplacementFaculty")
 
   @@unique([collegeId, employeeCode])
   @@index([collegeId])
@@ -1330,19 +1338,24 @@ model FacultyDocument {
 }
 
 model Subject {
-  id        String   @id @default(cuid())
-  collegeId String
-  courseId  String
-  teacherId String?
-  code      String
-  name      String
-  semester  Int      @default(1)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String      @id @default(cuid())
+  collegeId         String
+  courseId          String
+  masterCourseId    String?     @map("master_course_id")
+  teacherId         String?
+  code              String
+  name              String
+  semester          Int         @default(1)
+  academicYear      Int         @default(1) @map("academic_year")
+  subjectType       SubjectType @default(THEORY) @map("subject_type")
+  weeklyHoursTarget Int         @default(4) @map("weekly_hours_target")
+  isActive          Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
   college            College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   course             Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  masterCourse       MasterCourse?       @relation(fields: [masterCourseId], references: [id], onDelete: SetNull)
   teacher            StaffProfile?       @relation(fields: [teacherId], references: [id], onDelete: SetNull)
   attendanceSessions AttendanceSession[]
   timetableSlots     TimetableSlot[]
@@ -1354,6 +1367,7 @@ model Subject {
   @@unique([collegeId, code])
   @@index([collegeId])
   @@index([courseId])
+  @@index([courseId, academicYear])
 }
 
 model AttendanceSession {
@@ -1448,28 +1462,128 @@ model IdCard {
   @@index([staffId])
 }
 
-model TimetableSlot {
-  id        String   @id @default(cuid())
-  collegeId String
-  courseId  String
-  subjectId String
-  teacherId String?
-  /// 1 = Monday ... 6 = Saturday
-  dayOfWeek Int
-  /// 24-hour HH:MM format (e.g. "09:00")
-  startTime String
-  endTime   String
-  roomNo    String
-  createdAt DateTime @default(now())
+enum RoomType {
+  CLASSROOM
+  LAB
+  SEMINAR_HALL
+  CLINICAL_WARD
+  LIBRARY
+}
 
-  college College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  course  Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  subject Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  teacher StaffProfile? @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+enum SubjectType {
+  THEORY
+  PRACTICAL
+  CLINICAL
+  BOTH
+}
+
+enum TimetableClassType {
+  THEORY
+  PRACTICAL_LAB
+  CLINICAL_POSTING
+  TUTORIAL_SEMINAR
+  LIBRARY_SELF_STUDY
+}
+
+enum TimetableSlotStatus {
+  ACTIVE
+  CANCELLED
+}
+
+model CollegeRoom {
+  id        String   @id @default(cuid())
+  collegeId String   @map("college_id")
+  roomCode  String   @map("room_code")
+  roomName  String   @map("room_name")
+  roomType  RoomType @default(CLASSROOM) @map("room_type")
+  capacity  Int      @default(60)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  college        College         @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  timetableSlots TimetableSlot[]
+
+  @@unique([collegeId, roomCode])
+  @@index([collegeId, isActive])
+  @@map("college_rooms")
+}
+
+model CollegePeriodTemplate {
+  id        String   @id @default(cuid())
+  collegeId String   @map("college_id")
+  slotOrder Int      @map("slot_order")
+  label     String
+  startTime String   @map("start_time")
+  endTime   String   @map("end_time")
+  isBreak   Boolean  @default(false) @map("is_break")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@unique([collegeId, slotOrder])
+  @@index([collegeId])
+  @@map("college_period_templates")
+}
+
+model TimetableSlot {
+  id                String              @id @default(cuid())
+  collegeId         String
+  courseId          String
+  academicSessionId String?             @map("academic_session_id")
+  academicYear      Int                 @default(1) @map("academic_year")
+  batchSection      String              @default("ALL") @map("batch_section")
+  subjectId         String
+  teacherId         String?
+  roomId            String?             @map("room_id")
+  customLocation    String?             @map("custom_location")
+  classType         TimetableClassType  @default(THEORY) @map("class_type")
+  /// 1 = Monday ... 6 = Saturday
+  dayOfWeek         Int
+  /// 24-hour HH:MM format (e.g. "09:00")
+  startTime         String
+  endTime           String
+  roomNo            String
+  effectiveFrom     DateTime?           @map("effective_from") @db.Date
+  status            TimetableSlotStatus @default(ACTIVE)
+  remarks           String?
+  createdById       String?             @map("created_by_id")
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  college         College                 @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  course          Course                  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  academicSession AcademicSession?        @relation(fields: [academicSessionId], references: [id], onDelete: SetNull)
+  subject         Subject                 @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher         StaffProfile?           @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+  room            CollegeRoom?            @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  substitutions   TimetableSubstitution[]
 
   @@index([collegeId, dayOfWeek])
+  @@index([collegeId, academicSessionId, dayOfWeek])
   @@index([courseId, dayOfWeek])
   @@index([teacherId, dayOfWeek])
+  @@index([roomId, dayOfWeek])
+}
+
+model TimetableSubstitution {
+  id                  String   @id @default(cuid())
+  slotId              String   @map("slot_id")
+  substitutionDate    DateTime @map("substitution_date") @db.Date
+  originalFacultyId   String?  @map("original_faculty_id")
+  substituteFacultyId String   @map("substitute_faculty_id")
+  reason              String?
+  assignedById        String?  @map("assigned_by_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  slot              TimetableSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  originalFaculty   StaffProfile? @relation("SubOriginalFaculty", fields: [originalFacultyId], references: [id], onDelete: SetNull)
+  substituteFaculty StaffProfile  @relation("SubReplacementFaculty", fields: [substituteFacultyId], references: [id], onDelete: Cascade)
+
+  @@unique([slotId, substitutionDate])
+  @@index([substitutionDate])
+  @@map("timetable_substitutions")
 }
 
 model StudyMaterial {
