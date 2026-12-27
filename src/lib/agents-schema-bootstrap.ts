@@ -142,18 +142,34 @@ type GlobalWithSchema = typeof globalThis & {
 };
 
 /**
- * Safely and idempotently applies the additive 2026 Agents & Partner Portal
- * schema migration once per runtime instance. Never drops or truncates data.
+ * Fast read-only probe first so cold serverless instances skip ALL DDL locks
+ * once the schema is already in place. Runs idempotent additive migration only
+ * if tables/columns are missing.
  */
 export async function ensureAgents2026Schema(): Promise<void> {
   const g = globalThis as GlobalWithSchema;
   if (!g[globalKey]) {
     g[globalKey] = (async () => {
+      try {
+        const probe = await db.$queryRawUnsafe<Array<{ ok: boolean }>>(`
+          SELECT (
+            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'AgentProfile' AND column_name = 'referral_slug')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'CommissionRule' AND column_name = 'unlock_trigger')
+            AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'agent_commissions')
+            AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'agent_payouts')
+          ) AS ok
+        `);
+        if (probe[0]?.ok === true) {
+          return;
+        }
+      } catch {
+        // fall through to DDL migration if probe fails
+      }
+
       for (const stmt of SCHEMA_STATEMENTS) {
         await db.$executeRawUnsafe(stmt);
       }
     })().catch((err) => {
-      // Clear cached rejected promise so a transient DB blip can retry cleanly
       g[globalKey] = null;
       console.error("[Agents2026SchemaBootstrap] Failed:", err);
       throw err;
