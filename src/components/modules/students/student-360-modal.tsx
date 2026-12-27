@@ -105,6 +105,15 @@ interface Student360Data {
       hostel: { name: string; type: string };
     };
   }>;
+  hostelGatePasses?: Array<{
+    id: string;
+    passNo: string;
+    passType: string;
+    destination: string;
+    outDatetime: string;
+    expectedReturnDatetime: string;
+    status: string;
+  }>;
   transportAllocations: Array<{
     id: string;
     isActive: boolean;
@@ -502,9 +511,26 @@ export function Student360Modal({
                   data.hostelAllocations.map((h) => (
                     <div key={h.id} className="rounded-lg bg-slate-50 p-2.5 border border-slate-200">
                       <p className="font-semibold">{h.room.hostel.name} · Room {h.room.roomNo} / Bed {h.bedNo}</p>
-                      <Badge variant={h.isActive ? "success" : "muted"} className="mt-1">{h.isActive ? "Active" : "Vacated"}</Badge>
+                      <div className="mt-1 flex items-center gap-2">
+                        <Badge variant={h.isActive ? "success" : "muted"}>{h.isActive ? "Active" : "Vacated"}</Badge>
+                        <a href={`/api/pdf/hostel-transport?type=allotment&id=${h.id}`} target="_blank" rel="noopener noreferrer" className="text-blue-700 font-semibold hover:underline">Allotment Slip PDF</a>
+                      </div>
                     </div>
                   ))
+                )}
+                {data.hostelGatePasses && data.hostelGatePasses.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                    <p className="font-bold text-slate-700 text-[11px]">Recent Gate Passes ({data.hostelGatePasses.length})</p>
+                    {data.hostelGatePasses.slice(0, 4).map((gp) => (
+                      <div key={gp.id} className="flex items-center justify-between gap-2 text-[11px] rounded bg-slate-50 px-2 py-1 border border-slate-200">
+                        <span className="truncate font-medium">{gp.passNo} → {gp.destination}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Badge variant={gp.status === "RETURNED" ? "success" : gp.status === "OUT" ? "warning" : "muted"}>{gp.status}</Badge>
+                          <a href={`/api/pdf/hostel-transport?type=gatepass&id=${gp.id}`} target="_blank" rel="noopener noreferrer" className="text-blue-700 font-semibold hover:underline">PDF</a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
               <div className="rounded-xl border border-slate-200 p-4 space-y-2">

@@ -115,6 +115,19 @@ export async function GET(
             },
           },
         },
+        hostelGatePasses: {
+          orderBy: { createdAt: "desc" },
+          take: 8,
+          select: {
+            id: true,
+            passNo: true,
+            passType: true,
+            destination: true,
+            outDatetime: true,
+            expectedReturnDatetime: true,
+            status: true,
+          },
+        },
         transportAllocations: {
           orderBy: { createdAt: "desc" },
           take: 5,

@@ -53,18 +53,34 @@ export async function PATCH(
       }
     }
 
-    const updated = await db.hostelRoom.update({
-      where: { id },
-      data: {
-        ...(parsed.roomNo !== undefined ? { roomNo: parsed.roomNo } : {}),
-        ...(parsed.floor !== undefined ? { floor: parsed.floor || null } : {}),
-        ...(parsed.roomType !== undefined ? { roomType: parsed.roomType } : {}),
-        ...(parsed.acType !== undefined ? { acType: parsed.acType } : {}),
-        ...(parsed.capacity !== undefined ? { capacity: parsed.capacity } : {}),
-        ...(parsed.monthlyFee !== undefined ? { monthlyFee: parsed.monthlyFee } : {}),
-        ...(parsed.billingCycle !== undefined ? { billingCycle: parsed.billingCycle } : {}),
-        ...(parsed.isActive !== undefined ? { isActive: parsed.isActive } : {}),
-      },
+    const updated = await db.$transaction(async (tx) => {
+      const rm = await tx.hostelRoom.update({
+        where: { id },
+        data: {
+          ...(parsed.roomNo !== undefined ? { roomNo: parsed.roomNo } : {}),
+          ...(parsed.floor !== undefined ? { floor: parsed.floor || null } : {}),
+          ...(parsed.roomType !== undefined ? { roomType: parsed.roomType } : {}),
+          ...(parsed.acType !== undefined ? { acType: parsed.acType } : {}),
+          ...(parsed.capacity !== undefined ? { capacity: parsed.capacity } : {}),
+          ...(parsed.monthlyFee !== undefined ? { monthlyFee: parsed.monthlyFee } : {}),
+          ...(parsed.monthlyMessFee !== undefined ? { monthlyMessFee: parsed.monthlyMessFee } : {}),
+          ...(parsed.billingCycle !== undefined ? { billingCycle: parsed.billingCycle } : {}),
+          ...(parsed.status !== undefined ? { status: parsed.status } : {}),
+          ...(parsed.isActive !== undefined ? { isActive: parsed.isActive } : {}),
+        },
+      });
+      if (parsed.capacity !== undefined) {
+        await tx.hostelBed.createMany({
+          data: Array.from({ length: parsed.capacity }, (_, i) => ({
+            roomId: id,
+            bedNumber: i + 1,
+            bedLabel: `Bed ${i + 1}`,
+            status: "VACANT",
+          })),
+          skipDuplicates: true,
+        });
+      }
+      return rm;
     });
 
     await writeAuditLog({
@@ -91,6 +107,12 @@ export async function DELETE(
 ) {
   try {
     const ctx = await requirePermission("hostel:manage");
+    if (String(ctx.role).toUpperCase() !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: Only Super Admin can permanently delete rooms." },
+        { status: 403 }
+      );
+    }
     const { id } = await context.params;
     const existing = await db.hostelRoom.findUnique({
       where: { id },

@@ -44,9 +44,11 @@ export async function GET(req: NextRequest) {
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
       include: {
         college: { select: { id: true, name: true, code: true } },
+        wardenFaculty: { select: { id: true, fullName: true, phone: true, designation: true } },
         rooms: {
-          orderBy: { roomNo: "asc" },
+          orderBy: [{ floor: "asc" }, { roomNo: "asc" }],
           include: {
+            beds: { orderBy: { bedNumber: "asc" } },
             allocations: {
               where: {
                 ...allocCollegeFilter,
@@ -144,19 +146,33 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const room = await db.hostelRoom.create({
-        data: {
-          collegeId: hostel.collegeId,
-          hostelId: hostel.id,
-          roomNo: parsed.roomNo,
-          floor: parsed.floor || null,
-          roomType: parsed.roomType,
-          acType: parsed.acType,
-          capacity: parsed.capacity,
-          monthlyFee: parsed.monthlyFee,
-          billingCycle: parsed.billingCycle,
-          isActive: parsed.isActive,
-        },
+      const room = await db.$transaction(async (tx) => {
+        const createdRoom = await tx.hostelRoom.create({
+          data: {
+            collegeId: hostel.collegeId,
+            hostelId: hostel.id,
+            roomNo: parsed.roomNo,
+            floor: parsed.floor || "Ground Floor",
+            roomType: parsed.roomType,
+            acType: parsed.acType,
+            capacity: parsed.capacity,
+            monthlyFee: parsed.monthlyFee,
+            monthlyMessFee: parsed.monthlyMessFee ?? 0,
+            billingCycle: parsed.billingCycle,
+            status: parsed.status ?? "ACTIVE",
+            isActive: parsed.isActive,
+          },
+        });
+        await tx.hostelBed.createMany({
+          data: Array.from({ length: parsed.capacity }, (_, i) => ({
+            roomId: createdRoom.id,
+            bedNumber: i + 1,
+            bedLabel: `Bed ${i + 1}`,
+            status: parsed.status === "MAINTENANCE" ? "MAINTENANCE" : "VACANT",
+          })),
+          skipDuplicates: true,
+        });
+        return createdRoom;
       });
 
       await writeAuditLog({
@@ -211,14 +227,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let hostelCode = parsed.hostelCode?.trim().toUpperCase() || "";
+    if (!hostelCode) {
+      const cnt = await db.hostel.count();
+      hostelCode = `HST-${String(cnt + 1).padStart(3, "0")}`;
+      const existsCode = await db.hostel.findUnique({ where: { hostelCode }, select: { id: true } });
+      if (existsCode) hostelCode = `HST-${Date.now().toString().slice(-4)}`;
+    }
+
     const hostel = await db.hostel.create({
       data: {
         collegeId,
+        hostelCode,
         name: parsed.name,
         type: parsed.type,
         address: parsed.address || null,
+        wardenFacultyId: parsed.wardenFacultyId || null,
         wardenName: parsed.wardenName || null,
         wardenPhone: parsed.wardenPhone || null,
+        totalFloors: parsed.totalFloors ?? 1,
         messFacility: parsed.messFacility,
         defaultHostelFee: parsed.defaultHostelFee,
         defaultMessFee: parsed.defaultMessFee,

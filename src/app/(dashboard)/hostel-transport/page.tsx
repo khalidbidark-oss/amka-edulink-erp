@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
 import { getSessionContext } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
+import { checkModuleActionAllowed } from "@/lib/module-access";
 import { HostelTransportClient } from "@/components/modules/hostel-transport-client";
 
 export const dynamic = "force-dynamic";
@@ -9,23 +9,33 @@ export const dynamic = "force-dynamic";
 export default async function HostelTransportPage() {
   const user = await getSessionContext();
   if (!user) redirect("/login");
-  if (!hasPermission(user.role, "hostel:read")) redirect("/dashboard");
 
-  const isSuperAdmin = user.role === "SUPER_ADMIN";
-  const colleges = isSuperAdmin
-    ? await db.college.findMany({
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-        select: { id: true, name: true, code: true },
-      })
-    : [];
+  const isSuperAdmin = String(user.role).toUpperCase() === "SUPER_ADMIN";
+  const isStudent = user.role === "STUDENT";
+  const canRead =
+    isSuperAdmin ||
+    isStudent ||
+    user.effectiveModules.includes("hostel_transport") ||
+    hasPermission(user.role, "hostel:read");
+
+  if (!canRead) redirect(user.firstAccessibleRoute || "/dashboard");
+
+  const moduleCreateOk =
+    isSuperAdmin ||
+    checkModuleActionAllowed({
+      role: user.role,
+      effectiveModules: user.effectiveModules,
+      moduleActions: user.moduleActions ?? null,
+      moduleKey: "hostel_transport",
+      action: "create",
+    });
 
   return (
     <HostelTransportClient
-      canManage={hasPermission(user.role, "hostel:manage")}
+      userRole={user.role}
       isSuperAdmin={isSuperAdmin}
-      userCollegeId={user.collegeId}
-      colleges={colleges}
+      canManage={isSuperAdmin || (hasPermission(user.role, "hostel:manage") && moduleCreateOk)}
+      studentProfileId={user.studentProfileId ?? null}
     />
   );
 }

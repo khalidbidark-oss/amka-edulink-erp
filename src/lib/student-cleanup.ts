@@ -89,6 +89,13 @@ export async function cleanupOrDeleteStudentInTx(
   }
 
   const counts = await getStudentLinkedCounts(tx, student.id);
+  const activeHostelRows = await tx.hostelAllocation.findMany({
+    where: { studentId: student.id, isActive: true, bedId: { not: null } },
+    select: { bedId: true },
+  });
+  const bedIdsToFree = activeHostelRows
+    .map((h) => h.bedId)
+    .filter((x): x is string => Boolean(x));
 
   if (params.mode === "deactivate") {
     await Promise.all([
@@ -104,6 +111,14 @@ export async function cleanupOrDeleteStudentInTx(
           vacateReason: params.reason || "Student marked Withdrawn",
         },
       }),
+      ...(bedIdsToFree.length > 0
+        ? [
+            tx.hostelBed.updateMany({
+              where: { id: { in: bedIdsToFree } },
+              data: { status: "VACANT" },
+            }),
+          ]
+        : []),
       tx.transportAllocation.updateMany({
         where: { studentId: student.id, isActive: true },
         data: {
@@ -186,6 +201,14 @@ export async function cleanupOrDeleteStudentInTx(
   };
 
   await Promise.all([
+    ...(bedIdsToFree.length > 0
+      ? [
+          tx.hostelBed.updateMany({
+            where: { id: { in: bedIdsToFree } },
+            data: { status: "VACANT" },
+          }),
+        ]
+      : []),
     tx.hostelAllocation.deleteMany({ where: { studentId: student.id } }),
     tx.transportAllocation.deleteMany({ where: { studentId: student.id } }),
     tx.payment.deleteMany({ where: { studentId: student.id } }),

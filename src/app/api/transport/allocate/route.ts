@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
@@ -68,7 +67,21 @@ export async function POST(req: NextRequest) {
         ? Math.round(parsed.customFeeAmount)
         : Math.round(Number(stop.monthlyFee) * parsed.linkFeeUnits);
     const cycleShort = formatBillingCycleShort(route.billingCycle);
-    const passNo = `BUS-${new Date().getFullYear()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+    const year = new Date().getFullYear();
+    const bpRegex = new RegExp(`^BP-${year}-(\\d+)$`);
+    const existingPasses = await db.transportAllocation.findMany({
+      where: { passNo: { startsWith: `BP-${year}-` } },
+      select: { passNo: true },
+    });
+    let maxSeq = 0;
+    for (const r of existingPasses) {
+      const m = r.passNo?.match(bpRegex);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+      }
+    }
+    const passNo = `BP-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
 
     const result = await db.$transaction(async (tx) => {
       let feeAssignmentId: string | null = null;
@@ -88,6 +101,8 @@ export async function POST(req: NextRequest) {
           collegeId: student.collegeId,
           routeId: route.id,
           stopId: stop.id,
+          vehicleId: route.vehicleId ?? null,
+          academicSessionId: parsed.academicSessionId || null,
           studentId: student.id,
           startDate: new Date(parsed.startDate),
           feeAssignmentId,

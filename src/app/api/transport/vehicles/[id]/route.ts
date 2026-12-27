@@ -47,6 +47,14 @@ export async function PATCH(
           ...(parsed.fitnessExpiry !== undefined
             ? { fitnessExpiry: parsed.fitnessExpiry ? new Date(parsed.fitnessExpiry) : null }
             : {}),
+          ...(parsed.permitExpiry !== undefined
+            ? { permitExpiry: parsed.permitExpiry ? new Date(parsed.permitExpiry) : null }
+            : {}),
+          ...(parsed.pucExpiry !== undefined
+            ? { pucExpiry: parsed.pucExpiry ? new Date(parsed.pucExpiry) : null }
+            : {}),
+          ...(parsed.gpsTrackerUrl !== undefined ? { gpsTrackerUrl: parsed.gpsTrackerUrl || null } : {}),
+          ...(parsed.status !== undefined ? { status: parsed.status } : {}),
           ...(parsed.isActive !== undefined ? { isActive: parsed.isActive } : {}),
         },
       });
@@ -85,6 +93,12 @@ export async function DELETE(
 ) {
   try {
     const ctx = await requirePermission("hostel:manage");
+    if (String(ctx.role).toUpperCase() !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: Only Super Admin can permanently delete vehicles." },
+        { status: 403 }
+      );
+    }
     const { id } = await context.params;
     const existing = await db.transportVehicle.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ error: "Vehicle not found." }, { status: 404 });

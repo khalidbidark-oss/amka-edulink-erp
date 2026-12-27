@@ -42,11 +42,14 @@ export const runPayrollSchema = z.object({
 
 export const hostelSchema = z.object({
   collegeId: z.string().trim().optional().nullable(),
+  hostelCode: z.string().trim().toUpperCase().max(24).optional().or(z.literal("")),
   name: z.string().trim().min(2, "Hostel name must be at least 2 characters").max(120),
   type: z.nativeEnum(HostelType).default(HostelType.BOYS),
   address: z.string().trim().max(240).optional().or(z.literal("")),
+  wardenFacultyId: z.string().trim().optional().nullable().or(z.literal("")),
   wardenName: z.string().trim().max(120).optional().or(z.literal("")),
   wardenPhone: z.string().trim().max(20).optional().or(z.literal("")),
+  totalFloors: z.coerce.number().int().min(1).max(30).default(1),
   messFacility: z.nativeEnum(MessFacility).default(MessFacility.OPTIONAL),
   defaultHostelFee: z.coerce.number().min(0).default(0),
   defaultMessFee: z.coerce.number().min(0).default(0),
@@ -65,7 +68,9 @@ export const hostelRoomSchema = z.object({
   acType: z.enum(["AC", "Non-AC"]).default("Non-AC"),
   capacity: z.coerce.number().int().min(1, "Capacity must be at least 1").max(30).default(2),
   monthlyFee: z.coerce.number().min(0, "Room fee cannot be negative"),
+  monthlyMessFee: z.coerce.number().min(0).default(0),
   billingCycle: z.nativeEnum(BillingCycle).default(BillingCycle.YEAR),
+  status: z.enum(["ACTIVE", "MAINTENANCE"]).default("ACTIVE"),
   isActive: z.boolean().default(true),
 });
 
@@ -73,12 +78,17 @@ export const hostelRoomUpdateSchema = hostelRoomSchema.omit({ hostelId: true }).
 
 export const hostelAllocateSchema = z.object({
   roomId: z.string().min(1, "Room is required"),
+  bedId: z.string().trim().optional().nullable(),
+  academicSessionId: z.string().trim().optional().nullable().or(z.literal("")),
   studentId: z.string().min(1, "Student is required"),
   bedNo: z.coerce.number().int().min(1).optional(),
   startDate: z.string().min(1, "Check-in date is required"),
   linkFeeUnits: z.coerce.number().int().min(1).max(12).default(1),
   customFeeAmount: z.coerce.number().min(0).optional().nullable(),
   messFee: z.coerce.number().min(0).default(0),
+  cautionDepositAmount: z.coerce.number().min(0).default(0),
+  depositStatus: z.enum(["PENDING", "COLLECTED", "REFUNDED", "ADJUSTED"]).default("PENDING"),
+  emergencyGuardianName: z.string().trim().max(120).optional().or(z.literal("")),
   guardianPhone: z.string().trim().max(20).optional().or(z.literal("")),
   remarks: z.string().trim().max(400).optional().or(z.literal("")),
   confirmGenderMismatch: z.boolean().optional(),
@@ -91,11 +101,15 @@ export const hostelAllocUpdateSchema = z.object({
   startDate: z.string().optional(),
   feeAmount: z.coerce.number().min(0).optional(),
   messFee: z.coerce.number().min(0).optional(),
+  cautionDepositAmount: z.coerce.number().min(0).optional(),
+  depositStatus: z.enum(["PENDING", "COLLECTED", "REFUNDED", "ADJUSTED"]).optional(),
+  emergencyGuardianName: z.string().trim().max(120).optional().or(z.literal("")),
   guardianPhone: z.string().trim().max(20).optional().or(z.literal("")),
   remarks: z.string().trim().max(400).optional().or(z.literal("")),
   // Shift fields
   targetRoomId: z.string().optional(),
   targetBedNo: z.coerce.number().int().min(1).optional(),
+  targetBedId: z.string().optional(),
   confirmGenderMismatch: z.boolean().optional(),
 });
 
@@ -113,6 +127,10 @@ export const transportVehicleSchema = z.object({
   conductorPhone: z.string().trim().max(20).optional().or(z.literal("")),
   insuranceExpiry: z.string().optional().nullable(),
   fitnessExpiry: z.string().optional().nullable(),
+  permitExpiry: z.string().optional().nullable(),
+  pucExpiry: z.string().optional().nullable(),
+  gpsTrackerUrl: z.string().trim().max(300).optional().or(z.literal("")),
+  status: z.enum(["ACTIVE", "MAINTENANCE", "INACTIVE"]).default("ACTIVE"),
   isActive: z.boolean().default(true),
 });
 
@@ -151,6 +169,7 @@ export const transportStopSchema = z.object({
   dropTime: z.string().trim().max(30).optional().or(z.literal("")),
   distanceKm: z.coerce.number().min(0).max(500).optional().nullable(),
   monthlyFee: z.coerce.number().min(0, "Stop fee cannot be negative"),
+  annualFee: z.coerce.number().min(0).optional().nullable(),
 });
 
 export const transportStopUpdateSchema = transportStopSchema.omit({ routeId: true }).partial().extend({
@@ -160,6 +179,7 @@ export const transportStopUpdateSchema = transportStopSchema.omit({ routeId: tru
 export const transportAllocateSchema = z.object({
   routeId: z.string().min(1, "Route is required"),
   stopId: z.string().min(1, "Pickup stop is required"),
+  academicSessionId: z.string().trim().optional().nullable().or(z.literal("")),
   studentId: z.string().min(1, "Student is required"),
   startDate: z.string().min(1, "Start date is required"),
   linkFeeUnits: z.coerce.number().int().min(1).max(12).default(1),

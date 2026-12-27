@@ -80,6 +80,27 @@ export async function PATCH(
       const shiftNote = `Shifted from ${existing.room.hostel.name} Room ${existing.room.roomNo} (Bed ${existing.bedNo})`;
 
       const newAlloc = await db.$transaction(async (tx) => {
+        if (existing.bedId) {
+          await tx.hostelBed.update({
+            where: { id: existing.bedId },
+            data: { status: "VACANT" },
+          });
+        } else {
+          await tx.hostelBed.updateMany({
+            where: { roomId: existing.roomId, bedNumber: existing.bedNo },
+            data: { status: "VACANT" },
+          });
+        }
+        const nextBed = await tx.hostelBed.upsert({
+          where: { roomId_bedNumber: { roomId: targetRoom.id, bedNumber: newBedNo } },
+          create: {
+            roomId: targetRoom.id,
+            bedNumber: newBedNo,
+            bedLabel: `Bed ${newBedNo}`,
+            status: "OCCUPIED",
+          },
+          update: { status: "OCCUPIED" },
+        });
         await tx.hostelAllocation.update({
           where: { id: existing.id },
           data: {
@@ -92,12 +113,17 @@ export async function PATCH(
           data: {
             collegeId: existing.collegeId,
             roomId: targetRoom.id,
+            bedId: nextBed.id,
+            academicSessionId: existing.academicSessionId,
             studentId: existing.studentId,
             bedNo: newBedNo,
             startDate: new Date(),
             feeAssignmentId: existing.feeAssignmentId,
             feeAmount: existing.feeAmount,
             messFee: existing.messFee,
+            cautionDepositAmount: existing.cautionDepositAmount,
+            depositStatus: existing.depositStatus,
+            emergencyGuardianName: existing.emergencyGuardianName,
             guardianPhone: existing.guardianPhone,
             remarks: parsed.remarks ? `${shiftNote} — ${parsed.remarks}` : shiftNote,
           },
@@ -143,6 +169,9 @@ export async function PATCH(
           ...(parsed.startDate ? { startDate: new Date(parsed.startDate) } : {}),
           ...(parsed.feeAmount !== undefined ? { feeAmount: parsed.feeAmount } : {}),
           ...(parsed.messFee !== undefined ? { messFee: parsed.messFee } : {}),
+          ...(parsed.cautionDepositAmount !== undefined ? { cautionDepositAmount: parsed.cautionDepositAmount } : {}),
+          ...(parsed.depositStatus !== undefined ? { depositStatus: parsed.depositStatus } : {}),
+          ...(parsed.emergencyGuardianName !== undefined ? { emergencyGuardianName: parsed.emergencyGuardianName || null } : {}),
           ...(parsed.guardianPhone !== undefined ? { guardianPhone: parsed.guardianPhone || null } : {}),
           ...(parsed.remarks !== undefined ? { remarks: parsed.remarks || null } : {}),
         },
@@ -225,6 +254,17 @@ export async function DELETE(
         const res = await tryCancelUnpaidLinkedFee(tx, existing.feeAssignmentId);
         feeNote = res.note;
       }
+      if (existing.bedId) {
+        await tx.hostelBed.update({
+          where: { id: existing.bedId },
+          data: { status: "VACANT" },
+        });
+      } else {
+        await tx.hostelBed.updateMany({
+          where: { roomId: existing.roomId, bedNumber: existing.bedNo },
+          data: { status: "VACANT" },
+        });
+      }
       if (permanent) {
         await tx.hostelAllocation.delete({ where: { id } });
       } else {
@@ -234,6 +274,9 @@ export async function DELETE(
             isActive: false,
             vacatedAt: body.vacatedAt ? new Date(body.vacatedAt) : new Date(),
             vacateReason: vacateReason.slice(0, 300),
+            ...(body.depositStatus && ["PENDING", "COLLECTED", "REFUNDED", "ADJUSTED"].includes(String(body.depositStatus))
+              ? { depositStatus: body.depositStatus }
+              : {}),
           },
         });
       }

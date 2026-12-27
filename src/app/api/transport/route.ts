@@ -137,6 +137,7 @@ export async function POST(req: NextRequest) {
           dropTime: parsed.dropTime || null,
           distanceKm: parsed.distanceKm ?? null,
           monthlyFee: parsed.monthlyFee,
+          annualFee: parsed.annualFee ?? null,
           sequence: nextSeq,
         },
       });

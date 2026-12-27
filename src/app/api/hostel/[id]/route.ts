@@ -60,11 +60,14 @@ export async function PATCH(
         where: { id },
         data: {
           collegeId: nextCollegeId,
+          ...(parsed.hostelCode !== undefined ? { hostelCode: parsed.hostelCode || null } : {}),
           ...(parsed.name !== undefined ? { name: parsed.name } : {}),
           ...(parsed.type !== undefined ? { type: parsed.type } : {}),
           ...(parsed.address !== undefined ? { address: parsed.address || null } : {}),
+          ...(parsed.wardenFacultyId !== undefined ? { wardenFacultyId: parsed.wardenFacultyId || null } : {}),
           ...(parsed.wardenName !== undefined ? { wardenName: parsed.wardenName || null } : {}),
           ...(parsed.wardenPhone !== undefined ? { wardenPhone: parsed.wardenPhone || null } : {}),
+          ...(parsed.totalFloors !== undefined ? { totalFloors: parsed.totalFloors } : {}),
           ...(parsed.messFacility !== undefined ? { messFacility: parsed.messFacility } : {}),
           ...(parsed.defaultHostelFee !== undefined ? { defaultHostelFee: parsed.defaultHostelFee } : {}),
           ...(parsed.defaultMessFee !== undefined ? { defaultMessFee: parsed.defaultMessFee } : {}),
@@ -107,6 +110,12 @@ export async function DELETE(
 ) {
   try {
     const ctx = await requirePermission("hostel:manage");
+    if (String(ctx.role).toUpperCase() !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: Only Super Admin can permanently delete hostels." },
+        { status: 403 }
+      );
+    }
     const { id } = await context.params;
     const existing = await db.hostel.findUnique({
       where: { id },

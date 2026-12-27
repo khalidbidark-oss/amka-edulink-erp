@@ -102,16 +102,32 @@ export async function POST(req: NextRequest) {
         feeAssignmentId = fee.id;
       }
 
+      const bedRecord = await tx.hostelBed.upsert({
+        where: { roomId_bedNumber: { roomId: room.id, bedNumber: bedNo } },
+        create: {
+          roomId: room.id,
+          bedNumber: bedNo,
+          bedLabel: `Bed ${bedNo}`,
+          status: "OCCUPIED",
+        },
+        update: { status: "OCCUPIED" },
+      });
+
       const alloc = await tx.hostelAllocation.create({
         data: {
           collegeId: student.collegeId,
           roomId: room.id,
+          bedId: bedRecord.id,
+          academicSessionId: parsed.academicSessionId || null,
           studentId: student.id,
           bedNo,
           startDate: new Date(parsed.startDate),
           feeAssignmentId,
           feeAmount: baseFee,
           messFee,
+          cautionDepositAmount: parsed.cautionDepositAmount ?? 0,
+          depositStatus: parsed.depositStatus ?? "PENDING",
+          emergencyGuardianName: parsed.emergencyGuardianName || null,
           guardianPhone: parsed.guardianPhone || null,
           remarks: parsed.remarks || null,
         },

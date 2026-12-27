@@ -104,6 +104,12 @@ export async function DELETE(
 ) {
   try {
     const ctx = await requirePermission("hostel:manage");
+    if (String(ctx.role).toUpperCase() !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: Only Super Admin can permanently delete routes." },
+        { status: 403 }
+      );
+    }
     const { id } = await context.params;
     const existing = await db.transportRoute.findUnique({
       where: { id },
