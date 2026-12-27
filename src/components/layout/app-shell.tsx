@@ -88,11 +88,15 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
 export function AppShell({
   user,
   customLogoUrl,
+  brandName = "AMKA EduLink",
+  primaryColor,
   initialPendingApprovals = 0,
   children,
 }: {
   user: AuthContext;
   customLogoUrl?: string | null;
+  brandName?: string;
+  primaryColor?: string;
   initialPendingApprovals?: number;
   children: React.ReactNode;
 }) {
@@ -188,7 +192,7 @@ export function AppShell({
         <Link href="/dashboard" className="flex items-center min-w-0">
           <img
             src={customLogoUrl || "/logo.svg"}
-            alt="AMKA EduLink"
+            alt={brandName}
             className="h-9 w-auto max-w-[175px] object-contain"
           />
         </Link>
@@ -243,9 +247,10 @@ export function AppShell({
                     className={cn(
                       "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                       isActive
-                        ? "bg-blue-700 text-white shadow-xs"
+                        ? "text-white shadow-xs"
                         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     )}
+                    style={isActive ? { backgroundColor: primaryColor || "#1d4ed8" } : undefined}
                   >
                     <span className="flex items-center gap-3 min-w-0">
                       <Icon className="h-4 w-4 shrink-0" />
@@ -373,8 +378,8 @@ export function AppShell({
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">
                 {user.role === "SUPER_ADMIN"
-                  ? "AMKA EduLink — Executive Command Center"
-                  : user.collegeName ?? "AMKA EduLink"}
+                  ? `${brandName} — Executive Command Center`
+                  : user.collegeName ?? brandName}
               </p>
               <p className="hidden sm:block text-xs text-slate-500">
                 Multi-College Management &amp; Admissions ERP

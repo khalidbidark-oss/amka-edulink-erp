@@ -6,6 +6,7 @@ import { verifyRegistrationReceiptToken } from "@/lib/registration-receipt-token
 import { detectProgramCategory } from "@/lib/registration-level";
 import { loadCustomLogoBufferForPdf } from "@/lib/pdf/receipt-data";
 import { generateRegistrationReceiptPdf } from "@/lib/pdf/registration-receipt";
+import { getSiteSettings } from "@/lib/site-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const [lead, logoSetting] = await Promise.all([
+    const [lead, logoSetting, siteSettings] = await Promise.all([
       db.lead.findFirst({
         where: {
           OR: [
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
         },
       }),
       db.siteSetting.findUnique({ where: { key: "custom_logo" } }),
+      getSiteSettings(),
     ]);
 
     if (!lead) {
@@ -93,14 +95,24 @@ export async function GET(req: NextRequest) {
           ? "REGISTRATION CLOSED / NOT APPROVED"
           : "PROVISIONAL REGISTRATION  —  PENDING DOCUMENT VERIFICATION";
 
+    const settingsOfficeAddress = [
+      siteSettings.officeAddress?.trim(),
+      siteSettings.cityState?.trim(),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
     const pdfBuf = await generateRegistrationReceiptPdf({
       referenceId: effectiveRef,
       submittedAt: lead.createdAt,
       programCategory,
       statusLabel,
-      officeAddress: officeAddress || "AMKA EduLink Head Office",
-      officePhone: lead.college.contactPhone,
-      officeEmail: lead.college.contactEmail,
+      officeAddress: settingsOfficeAddress || officeAddress || `${siteSettings.brandName} Head Office`,
+      officePhone: siteSettings.primaryPhone || siteSettings.whatsappNumber || lead.college.contactPhone,
+      officeEmail: siteSettings.officialEmail || lead.college.contactEmail,
+      receiptOfficeNote: siteSettings.receiptOfficeNote,
+      receiptVisitTimings: siteSettings.receiptVisitTimings,
+      brandName: siteSettings.brandName,
       studentName: lead.fullName,
       fatherName: lead.fatherName,
       motherName: lead.motherName,

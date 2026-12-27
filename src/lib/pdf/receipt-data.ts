@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { parseDbDataUri } from "@/lib/site-settings";
 import { readLocalPrivateObject, readPrivateBlobObject } from "@/lib/storage";
 
 export function formatReceiptPaymentMethod(method: string): string {
@@ -237,6 +238,10 @@ export async function loadCustomLogoBufferForPdf(
     return null;
   }
   try {
+    if (setting.driver === "db") {
+      const decoded = parseDbDataUri(setting.storageKey);
+      return decoded ? decoded.buffer : null;
+    }
     if (setting.driver === "blob") {
       const result = await readPrivateBlobObject(setting.storageKey);
       if (!result || result.statusCode !== 200) return null;

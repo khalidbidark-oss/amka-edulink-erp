@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getPublicSiteSettings, type PublicSiteSettings } from "@/lib/site-settings";
 
 export interface PublicCourseItem {
   id: string;
@@ -93,12 +94,14 @@ export interface PublicCatalogData {
   gallery: PublicGalleryItem[];
   faculty: PublicFacultyItem[];
   customLogoUrl: string | null;
+  siteSettings: PublicSiteSettings;
   stats: {
     collegesCount: number;
     coursesCount: number;
     universitiesCount: number;
     galleryCount: number;
     facultyCount: number;
+    studentsCount: number;
   };
 }
 
@@ -182,7 +185,7 @@ export async function getPublicUniqueCourses(): Promise<PublicUniqueCourseItem[]
  */
 export async function getPublicCatalog(): Promise<PublicCatalogData> {
   try {
-    const [collegesRaw, universitiesCount, galleryRaw, logoSetting, masterUniqueCourses, facultyRaw] = await Promise.all([
+    const [collegesRaw, universitiesCount, galleryRaw, siteSettings, masterUniqueCourses, facultyRaw, studentsCount] = await Promise.all([
       db.college.findMany({
         where: { isActive: true },
         orderBy: { name: "asc" },
@@ -241,9 +244,7 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
           },
         })
         .catch(() => []),
-      db.siteSetting
-        .findUnique({ where: { key: "custom_logo" }, select: { updatedAt: true } })
-        .catch(() => null),
+      getPublicSiteSettings(),
       getPublicUniqueCourses(),
       db.staffProfile
         .findMany({
@@ -271,6 +272,7 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
           },
         })
         .catch(() => []),
+      db.student.count({ where: { status: "ACTIVE" } }).catch(() => 0),
     ]);
 
     const allCourses: PublicCourseItem[] = [];
@@ -359,32 +361,35 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
       uniqueCourses,
       gallery,
       faculty,
-      customLogoUrl: logoSetting
-        ? `/api/public/media/site-logo?v=${logoSetting.updatedAt.getTime()}`
-        : null,
+      customLogoUrl: siteSettings.logoLightUrl,
+      siteSettings,
       stats: {
         collegesCount: colleges.length,
         coursesCount: uniqueCourses.length,
         universitiesCount,
         galleryCount: gallery.length,
         facultyCount: faculty.length,
+        studentsCount,
       },
     };
   } catch (err) {
     console.error("[Public Catalog Error]", err);
+    const fallbackSettings = await getPublicSiteSettings();
     return {
       colleges: [],
       courses: [],
       uniqueCourses: [],
       gallery: [],
       faculty: [],
-      customLogoUrl: null,
+      customLogoUrl: fallbackSettings.logoLightUrl,
+      siteSettings: fallbackSettings,
       stats: {
         collegesCount: 0,
         coursesCount: 0,
         universitiesCount: 0,
         galleryCount: 0,
         facultyCount: 0,
+        studentsCount: 0,
       },
     };
   }

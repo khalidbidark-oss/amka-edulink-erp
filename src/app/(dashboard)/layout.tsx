@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { AgentEnquiryStatus, LeadSource } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getSessionContext } from "@/lib/auth";
+import { getPublicSiteSettings } from "@/lib/site-settings";
 import { AppShell } from "@/components/layout/app-shell";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +19,8 @@ export default async function DashboardLayout({
   const canReviewApprovals = ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"].includes(
     user.role
   );
-  const [logoSetting, pendingStudents, pendingAgents] = await Promise.all([
-    db.siteSetting
-      .findUnique({ where: { key: "custom_logo" }, select: { updatedAt: true } })
-      .catch(() => null),
+  const [siteSettings, pendingStudents, pendingAgents] = await Promise.all([
+    getPublicSiteSettings(),
     canReviewApprovals
       ? db.lead
           .count({
@@ -41,13 +40,12 @@ export default async function DashboardLayout({
           .catch(() => 0)
       : Promise.resolve(0),
   ]);
-  const customLogoUrl = logoSetting
-    ? `/api/public/media/site-logo?v=${logoSetting.updatedAt.getTime()}`
-    : null;
   return (
     <AppShell
       user={user}
-      customLogoUrl={customLogoUrl}
+      customLogoUrl={siteSettings.logoLightUrl}
+      brandName={siteSettings.brandName}
+      primaryColor={siteSettings.primaryColor}
       initialPendingApprovals={pendingStudents + pendingAgents}
     >
       {children}

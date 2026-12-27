@@ -50,10 +50,16 @@ export function PublicFacultyClient({
   faculty,
   colleges,
   customLogoUrl,
+  brandName = "AMKA EduLink",
+  primaryColor = "#1e3a8a",
+  footerCopyrightText,
 }: {
   faculty: PublicFacultyItem[];
   colleges: Array<{ id: string; name: string; code: string }>;
   customLogoUrl: string | null;
+  brandName?: string;
+  primaryColor?: string;
+  footerCopyrightText?: string;
 }) {
   const [search, setSearch] = React.useState("");
   const [collegeId, setCollegeId] = React.useState("");
@@ -91,7 +97,7 @@ export function PublicFacultyClient({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={customLogoUrl || "/logo.svg"}
-              alt="AMKA EduLink"
+              alt={brandName}
               className="h-9 w-auto object-contain"
             />
           </Link>
@@ -104,7 +110,8 @@ export function PublicFacultyClient({
             </Link>
             <Link
               href="/#register"
-              className="hidden sm:inline-flex items-center rounded-xl bg-blue-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800"
+              className="hidden sm:inline-flex items-center rounded-xl px-4 py-2 text-xs font-bold text-white hover:opacity-90"
+              style={{ backgroundColor: primaryColor }}
             >
               Apply / Register
             </Link>
@@ -113,7 +120,10 @@ export function PublicFacultyClient({
       </header>
 
       {/* Hero */}
-      <section className="bg-gradient-to-br from-blue-950 via-blue-900 to-indigo-900 text-white py-14">
+      <section
+        className="text-white py-14"
+        style={{ background: `linear-gradient(135deg, ${primaryColor}, #0f172a)` }}
+      >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-3 py-1 text-xs font-semibold text-blue-100">
             <Users className="h-3.5 w-3.5" /> Experienced Academicians &amp; Clinicians
@@ -249,7 +259,7 @@ export function PublicFacultyClient({
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
-        © {new Date().getFullYear()} AMKA EduLink · Only verified academic profiles approved by Administration are displayed publicly.
+        {footerCopyrightText || `© ${new Date().getFullYear()} ${brandName}`} · Only verified academic profiles approved by Administration are displayed publicly.
       </footer>
     </div>
   );

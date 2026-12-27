@@ -14,6 +14,9 @@ export interface RegistrationReceiptPdfData {
   officeAddress: string;
   officePhone: string;
   officeEmail: string;
+  receiptOfficeNote?: string | null;
+  receiptVisitTimings?: string | null;
+  brandName?: string | null;
   studentName: string;
   fatherName: string | null;
   motherName: string | null;
@@ -118,7 +121,7 @@ export async function generateRegistrationReceiptPdf(
       .fillColor("#ffffff")
       .font("Helvetica-Bold")
       .fontSize(17)
-      .text("AMKA EDULINK", tx, 31, { width: tw, lineBreak: false });
+      .text((data.brandName || "AMKA EDULINK").toUpperCase(), tx, 31, { width: tw, lineBreak: false });
     doc
       .fillColor("#dbeafe")
       .font("Helvetica-Bold")
@@ -381,22 +384,25 @@ export async function generateRegistrationReceiptPdf(
     doc
       .fillColor("#78350f")
       .font("Helvetica-Bold")
-      .fontSize(8.2)
+      .fontSize(8.0)
       .text(
-        "To confirm your admission, you MUST visit the college / AMKA EduLink admission office in person and submit your ORIGINAL documents listed below along with this receipt.",
+        data.receiptOfficeNote?.trim() ||
+          "To confirm your admission, you MUST visit the college / AMKA EduLink admission office in person and submit your ORIGINAL documents listed below along with this receipt.",
         tblX + 16,
-        y + 42,
-        { width: tblW - 28, lineGap: 1.5 }
+        y + 41,
+        { width: tblW - 28, lineGap: 1.3 }
       );
 
     doc
       .fillColor("#991b1b")
       .font("Helvetica-Bold")
-      .fontSize(8.1)
+      .fontSize(7.6)
       .text(
-        "Without submitting your original documents for physical verification at the college, your admission will NOT be confirmed.",
+        data.receiptVisitTimings?.trim()
+          ? `Visiting Hours: ${data.receiptVisitTimings.trim()}  ·  Without original verification, admission will NOT be confirmed.`
+          : "Without submitting your original documents for physical verification at the college, your admission will NOT be confirmed.",
         tblX + 16,
-        y + 68,
+        y + 69,
         { width: tblW - 28, lineBreak: false, ellipsis: true }
       );
 
@@ -507,7 +513,7 @@ export async function generateRegistrationReceiptPdf(
       .font("Helvetica-Oblique")
       .fontSize(6.8)
       .text(
-        `This is a computer-generated provisional registration confirmation receipt.  ·  Ref: ${data.referenceId}  ·  AMKA EduLink`,
+        `This is a computer-generated provisional registration confirmation receipt.  ·  Ref: ${data.referenceId}  ·  ${data.brandName || "AMKA EduLink"}`,
         left + 16,
         805,
         { width: width - 32, align: "center", lineBreak: false }

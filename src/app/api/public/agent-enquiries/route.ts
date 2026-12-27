@@ -6,6 +6,7 @@ import { getRequestIp } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
+import { getPublicSiteSettings } from "@/lib/site-settings";
 
 const agentEnquirySchema = z.object({
   fullName: z.string().trim().min(2, "Please enter agent full name").max(120),
@@ -54,6 +55,14 @@ async function generateNextEnquiryRef(tx: Prisma.TransactionClient): Promise<str
 
 export async function POST(req: NextRequest) {
   try {
+    const siteSettings = await getPublicSiteSettings();
+    if (!siteSettings.enableAgentRegistration) {
+      return NextResponse.json(
+        { error: "Online agent registration is currently closed. Please contact our office directly." },
+        { status: 403 }
+      );
+    }
+
     const ip = await getRequestIp();
     const rate = await checkRateLimit(`public-agent-enquiry:${ip}`, 10, 300);
     if (!rate.allowed) {

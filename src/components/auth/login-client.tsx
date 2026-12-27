@@ -49,7 +49,17 @@ function sanitizeNextPath(raw: string | null): string {
   return raw;
 }
 
-function LoginForm({ customLogoUrl }: { customLogoUrl?: string | null }) {
+function LoginForm({
+  customLogoUrl,
+  darkLogoUrl,
+  brandName = "AMKA EduLink",
+  primaryColor,
+}: {
+  customLogoUrl?: string | null;
+  darkLogoUrl?: string | null;
+  brandName?: string;
+  primaryColor?: string;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get("next"));
@@ -103,15 +113,18 @@ function LoginForm({ customLogoUrl }: { customLogoUrl?: string | null }) {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       {/* Left Brand Panel */}
-      <div className="hidden lg:flex lg:w-[44%] flex-col justify-between bg-blue-900 p-12 text-white relative overflow-hidden">
-        <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-blue-700/40 blur-3xl" />
-        <div className="absolute -left-16 bottom-10 h-64 w-64 rounded-full bg-indigo-500/30 blur-3xl" />
+      <div
+        className="hidden lg:flex lg:w-[44%] flex-col justify-between bg-blue-900 p-12 text-white relative overflow-hidden"
+        style={primaryColor ? { backgroundColor: primaryColor } : undefined}
+      >
+        <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
+        <div className="absolute -left-16 bottom-10 h-64 w-64 rounded-full bg-indigo-400/20 blur-3xl" />
 
         <div className="relative z-10 flex items-center justify-between">
           <Link href="/" className="flex items-center">
             <img
-              src={customLogoUrl || "/logo-white.svg"}
-              alt="AMKA EduLink"
+              src={darkLogoUrl || customLogoUrl || "/logo-white.svg"}
+              alt={brandName}
               className="h-12 w-auto max-w-[230px] object-contain"
             />
           </Link>
@@ -144,8 +157,8 @@ function LoginForm({ customLogoUrl }: { customLogoUrl?: string | null }) {
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-blue-300">
-          © {new Date().getFullYear()} AMKA EduLink. Secure PostgreSQL &amp; Prisma architecture.
+        <p className="relative z-10 text-xs text-blue-200/80">
+          © {new Date().getFullYear()} {brandName}. Secure PostgreSQL &amp; Prisma architecture.
         </p>
       </div>
 
@@ -163,7 +176,7 @@ function LoginForm({ customLogoUrl }: { customLogoUrl?: string | null }) {
             <Link href="/" className="lg:hidden">
               <img
                 src={customLogoUrl || "/logo.svg"}
-                alt="AMKA EduLink"
+                alt={brandName}
                 className="h-8 w-auto max-w-[150px] object-contain"
               />
             </Link>
@@ -323,7 +336,17 @@ function LoginForm({ customLogoUrl }: { customLogoUrl?: string | null }) {
   );
 }
 
-export function LoginClient({ customLogoUrl }: { customLogoUrl?: string | null }) {
+export function LoginClient({
+  customLogoUrl,
+  darkLogoUrl,
+  brandName,
+  primaryColor,
+}: {
+  customLogoUrl?: string | null;
+  darkLogoUrl?: string | null;
+  brandName?: string;
+  primaryColor?: string;
+}) {
   return (
     <React.Suspense
       fallback={
@@ -332,7 +355,12 @@ export function LoginClient({ customLogoUrl }: { customLogoUrl?: string | null }
         </div>
       }
     >
-      <LoginForm customLogoUrl={customLogoUrl} />
+      <LoginForm
+        customLogoUrl={customLogoUrl}
+        darkLogoUrl={darkLogoUrl}
+        brandName={brandName}
+        primaryColor={primaryColor}
+      />
     </React.Suspense>
   );
 }

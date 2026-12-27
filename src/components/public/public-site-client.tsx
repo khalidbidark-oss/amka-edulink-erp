@@ -38,6 +38,7 @@ import type {
   PublicGalleryItem,
 } from "@/lib/public-catalog";
 import { PORTAL_ROLES } from "@/lib/auth-portal";
+import { shiftHexColor } from "@/lib/site-settings-shared";
 
 const NAV_LINKS = [
   { label: "Home", href: "#home" },
@@ -89,9 +90,33 @@ export function PublicSiteClient({
   initialCatalog: PublicCatalogData;
   isAuthenticated: boolean;
 }) {
-  const { colleges, uniqueCourses, gallery, customLogoUrl, stats } = initialCatalog;
-  const headerLogoSrc = customLogoUrl || "/logo.svg";
-  const footerLogoSrc = customLogoUrl || "/logo-white.svg";
+  const { colleges, uniqueCourses, gallery, customLogoUrl, stats, siteSettings: s } = initialCatalog;
+  const headerLogoSrc = s.logoLightUrl || customLogoUrl || "/logo.svg";
+  const footerLogoSrc = s.logoDarkUrl || s.logoLightUrl || customLogoUrl || "/logo-white.svg";
+  const primaryColor = s.primaryColor || "#1e3a8a";
+  const accentColor = s.accentColor || "#059669";
+  const primaryDark = shiftHexColor(primaryColor, -0.35);
+
+  const visibleNavLinks = React.useMemo(
+    () =>
+      NAV_LINKS.filter((link) => {
+        if (link.href === "#colleges") return s.showCollegesSection;
+        if (link.href === "#courses") return s.showCoursesSection;
+        if (link.href === "/our-faculty") return s.showFacultySection;
+        if (link.href === "#gallery") return s.showGallerySection;
+        if (link.href === "#register") return s.enableStudentRegistration;
+        if (link.href === "#agent-register") return s.enableAgentRegistration;
+        return true;
+      }),
+    [
+      s.showCollegesSection,
+      s.showCoursesSection,
+      s.showFacultySection,
+      s.showGallerySection,
+      s.enableStudentRegistration,
+      s.enableAgentRegistration,
+    ]
+  );
 
   // Navbar dropdown & mobile drawer
   const [loginOpen, setLoginOpen] = React.useState(false);
@@ -99,7 +124,9 @@ export function PublicSiteClient({
   const loginRef = React.useRef<HTMLDivElement>(null);
 
   // Registration area tab ("student" | "agent")
-  const [regTab, setRegTab] = React.useState<"student" | "agent">("student");
+  const [regTab, setRegTab] = React.useState<"student" | "agent">(
+    s.enableStudentRegistration ? "student" : "agent"
+  );
 
   // Modals
   const [selectedCollege, setSelectedCollege] = React.useState<PublicCollegeItem | null>(
@@ -167,6 +194,15 @@ export function PublicSiteClient({
   } | null>(null);
 
   const primaryContactCollege = colleges[0] ?? null;
+  const effectivePhone = s.primaryPhone || primaryContactCollege?.contactPhone || "";
+  const effectiveEmail = s.officialEmail || primaryContactCollege?.contactEmail || "";
+  const effectiveWhatsapp = s.whatsappNumber || effectivePhone;
+  const effectiveLocation =
+    [s.officeAddress, s.cityState].filter(Boolean).join(", ") ||
+    (primaryContactCollege ? `${primaryContactCollege.city}, ${primaryContactCollege.state}` : "");
+  const effectiveWaMessage =
+    s.whatsappDefaultMessage || `Hello ${s.brandName}, I would like admission guidance.`;
+  const showRegSection = s.enableStudentRegistration || s.enableAgentRegistration;
 
   // Live 12th Percentage strictly from ONLY English + Physics + Chemistry + Biology (/ 400 * 100)
   const twelfthCalc = React.useMemo(() => {
@@ -212,9 +248,9 @@ export function PublicSiteClient({
       }
     }
     function syncHashTab() {
-      if (window.location.hash === "#agent-register") {
+      if (window.location.hash === "#agent-register" && s.enableAgentRegistration) {
         setRegTab("agent");
-      } else if (window.location.hash === "#register") {
+      } else if (window.location.hash === "#register" && s.enableStudentRegistration) {
         setRegTab("student");
       }
     }
@@ -442,6 +478,24 @@ export function PublicSiteClient({
 
   return (
     <div id="home" className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      {/* Announcement Banner Ticker */}
+      {s.announcementEnabled && s.announcementText && (
+        <div
+          className="px-4 py-2 text-xs font-medium text-white flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center"
+          style={{ backgroundColor: accentColor }}
+        >
+          <span>{s.announcementText}</span>
+          {s.announcementCtaLabel && (
+            <a
+              href={s.announcementCtaUrl || "#register"}
+              className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 font-bold hover:bg-white/30 transition-colors whitespace-nowrap"
+            >
+              {s.announcementCtaLabel} <ArrowRight className="h-3 w-3" />
+            </a>
+          )}
+        </div>
+      )}
+
       {/* Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
@@ -449,14 +503,14 @@ export function PublicSiteClient({
           <a href="#home" className="flex items-center shrink-0">
             <img
               src={headerLogoSrc}
-              alt="AMKA EduLink"
+              alt={s.brandName}
               className="h-10 w-auto max-w-[200px] object-contain"
             />
           </a>
 
           {/* Desktop Quick Links */}
           <nav className="hidden lg:flex items-center gap-0.5" aria-label="Main navigation">
-            {NAV_LINKS.map((link) => (
+            {visibleNavLinks.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
@@ -492,7 +546,8 @@ export function PublicSiteClient({
                 onClick={() => setLoginOpen((prev) => !prev)}
                 aria-expanded={loginOpen}
                 aria-haspopup="menu"
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-blue-800 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-xs hover:opacity-90 transition-opacity cursor-pointer"
+                style={{ backgroundColor: primaryColor }}
               >
                 <span>Login</span>
                 <ChevronDown
@@ -551,7 +606,7 @@ export function PublicSiteClient({
         {mobileMenuOpen && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 lg:hidden">
             <nav className="flex flex-col space-y-1">
-              {NAV_LINKS.map((link) => (
+              {visibleNavLinks.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
@@ -588,43 +643,60 @@ export function PublicSiteClient({
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-blue-950 via-blue-900 to-indigo-900 text-white">
-        <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-blue-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -left-24 bottom-0 h-80 w-80 rounded-full bg-indigo-400/20 blur-3xl" />
+      <section
+        className="relative overflow-hidden text-white"
+        style={{
+          background: `linear-gradient(135deg, ${primaryDark} 0%, ${primaryColor} 65%, ${shiftHexColor(primaryColor, 0.12)} 100%)`,
+        }}
+      >
+        {s.heroBannerUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={s.heroBannerUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 mix-blend-luminosity"
+          />
+        )}
+        <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
+        <div className="pointer-events-none absolute -left-24 bottom-0 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
 
         <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 py-16 sm:px-6 sm:py-22 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-blue-100">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              Admissions Open — University-Affiliated Colleges &amp; Programs
-            </div>
+            {s.heroBadge && (
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-blue-100">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                {s.heroBadge}
+              </div>
+            )}
 
             <h1 className="text-3xl font-bold tracking-tight sm:text-5xl sm:leading-[1.12]">
-              Build Your Future with Trusted Colleges &amp; Guided Admissions
+              {s.heroTitle}
             </h1>
 
             <p className="max-w-2xl text-sm leading-relaxed text-blue-100 sm:text-base">
-              AMKA EduLink connects students and parents with recognized colleges across
-              healthcare, B.Sc Nursing, M.Sc Nursing, Paramedical, BPT, MPT, B-Pharmacy,
-              D-Pharmacy, GNM Nursing, PBBSC-Nursing, BAMS, management, and degree programs
-              — offering transparent counseling, document verification, and end-to-end
-              admission support.
+              {s.heroSubtitle}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <a
-                href="#register"
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-blue-950 shadow-lg shadow-blue-950/25 hover:bg-blue-50 transition-colors"
-              >
-                Apply / Register Now
-                <ArrowRight className="h-4 w-4" />
-              </a>
-              <a
-                href="#colleges"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white hover:bg-white/20 transition-colors"
-              >
-                Explore Colleges &amp; Courses
-              </a>
+              {s.heroPrimaryCtaLabel && (
+                <a
+                  href={s.heroPrimaryCtaUrl || "#register"}
+                  className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold shadow-lg shadow-slate-950/20 hover:bg-blue-50 transition-colors"
+                  style={{ color: primaryDark }}
+                >
+                  {s.heroPrimaryCtaLabel}
+                  <ArrowRight className="h-4 w-4" />
+                </a>
+              )}
+              {s.heroSecondaryCtaLabel && (
+                <a
+                  href={s.heroSecondaryCtaUrl || "#colleges"}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white hover:bg-white/20 transition-colors"
+                >
+                  {s.heroSecondaryCtaLabel}
+                </a>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-blue-200">
@@ -646,26 +718,46 @@ export function PublicSiteClient({
                 Live Academic Network
               </p>
               <div className="mt-4 grid grid-cols-2 gap-3.5">
-                <div className="rounded-xl bg-white/10 p-4 border border-white/10">
-                  <Building2 className="h-5 w-5 text-sky-300" />
-                  <p className="mt-2 text-2xl font-bold">{stats.collegesCount}</p>
-                  <p className="text-xs text-blue-200">Partner Colleges</p>
-                </div>
-                <div className="rounded-xl bg-white/10 p-4 border border-white/10">
-                  <GraduationCap className="h-5 w-5 text-emerald-300" />
-                  <p className="mt-2 text-2xl font-bold">{stats.coursesCount}</p>
-                  <p className="text-xs text-blue-200">Active Courses</p>
-                </div>
-                <div className="rounded-xl bg-white/10 p-4 border border-white/10">
-                  <Landmark className="h-5 w-5 text-amber-300" />
-                  <p className="mt-2 text-2xl font-bold">{stats.universitiesCount}</p>
-                  <p className="text-xs text-blue-200">Affiliated Universities</p>
-                </div>
-                <div className="rounded-xl bg-white/10 p-4 border border-white/10">
-                  <HeartPulse className="h-5 w-5 text-rose-300" />
-                  <p className="mt-2 text-2xl font-bold">100%</p>
-                  <p className="text-xs text-blue-200">Guided Support</p>
-                </div>
+                {s.statsMode === "CUSTOM" && s.customStats.length > 0 ? (
+                  s.customStats.slice(0, 4).map((st, idx) => {
+                    const StatIcons = [Building2, GraduationCap, Users, HeartPulse];
+                    const Icon = StatIcons[idx % StatIcons.length];
+                    return (
+                      <div key={`${st.label}-${idx}`} className="rounded-xl bg-white/10 p-4 border border-white/10">
+                        <Icon className="h-5 w-5 text-sky-300" />
+                        <p className="mt-2 text-2xl font-bold">{st.value}</p>
+                        <p className="text-xs text-blue-200">{st.label}</p>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <>
+                    <div className="rounded-xl bg-white/10 p-4 border border-white/10">
+                      <Building2 className="h-5 w-5 text-sky-300" />
+                      <p className="mt-2 text-2xl font-bold">{stats.collegesCount}</p>
+                      <p className="text-xs text-blue-200">Partner Colleges</p>
+                    </div>
+                    <div className="rounded-xl bg-white/10 p-4 border border-white/10">
+                      <GraduationCap className="h-5 w-5 text-emerald-300" />
+                      <p className="mt-2 text-2xl font-bold">{stats.coursesCount}</p>
+                      <p className="text-xs text-blue-200">Active Courses</p>
+                    </div>
+                    <div className="rounded-xl bg-white/10 p-4 border border-white/10">
+                      <Landmark className="h-5 w-5 text-amber-300" />
+                      <p className="mt-2 text-2xl font-bold">{stats.universitiesCount}</p>
+                      <p className="text-xs text-blue-200">Affiliated Universities</p>
+                    </div>
+                    <div className="rounded-xl bg-white/10 p-4 border border-white/10">
+                      <HeartPulse className="h-5 w-5 text-rose-300" />
+                      <p className="mt-2 text-2xl font-bold">
+                        {stats.studentsCount > 0 ? stats.studentsCount : "100%"}
+                      </p>
+                      <p className="text-xs text-blue-200">
+                        {stats.studentsCount > 0 ? "Enrolled Students" : "Guided Support"}
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
               <div className="mt-5 rounded-xl bg-blue-950/60 p-4 border border-white/10 text-xs text-blue-100 leading-relaxed">
                 Every registration submitted on this page goes directly to our official
@@ -679,18 +771,37 @@ export function PublicSiteClient({
       {/* About Us */}
       <section id="about" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
-          <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-            About AMKA EduLink
+          <p className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+            About {s.brandName}
           </p>
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Transparent, Student-First College Guidance &amp; Campus Support
+            {s.aboutHeading}
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-            We help students and families make confident academic decisions by bringing
-            affiliated colleges, verified course eligibility, clear fee structures, and
-            dedicated admission counseling under one trusted platform.
+            {s.aboutDescription}
           </p>
         </div>
+
+        {(s.visionText || s.missionText) && (
+          <div className="mt-7 grid grid-cols-1 md:grid-cols-2 gap-4">
+            {s.visionText && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  Our Vision
+                </p>
+                <p className="mt-2 text-sm text-slate-600 leading-relaxed">{s.visionText}</p>
+              </div>
+            )}
+            {s.missionText && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accentColor }}>
+                  Our Mission
+                </p>
+                <p className="mt-2 text-sm text-slate-600 leading-relaxed">{s.missionText}</p>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -737,6 +848,7 @@ export function PublicSiteClient({
       </section>
 
       {/* Live Affiliated Colleges Section (NO LIMITS, NO HARDCODING) */}
+      {s.showCollegesSection && (
       <section id="colleges" className="border-y border-slate-200 bg-white py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -829,8 +941,10 @@ export function PublicSiteClient({
           )}
         </div>
       </section>
+      )}
 
       {/* Live Explore Courses Section — ONLY UNIQUE COURSES (NO COLLEGE NAMES) */}
+      {s.showCoursesSection && (
       <section id="courses" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
@@ -947,10 +1061,11 @@ export function PublicSiteClient({
           </div>
         )}
       </section>
+      )}
 
       {/* Campus & Program Gallery Section */}
       {/* Our Experienced Faculty Highlight Section */}
-      {initialCatalog.faculty && initialCatalog.faculty.length > 0 && (
+      {s.showFacultySection && initialCatalog.faculty && initialCatalog.faculty.length > 0 && (
         <section id="faculty" className="border-t border-slate-200 bg-slate-50 py-14">
           <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -1012,6 +1127,7 @@ export function PublicSiteClient({
         </section>
       )}
 
+      {s.showGallerySection && (
       <section id="gallery" className="border-t border-slate-200 bg-white py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
@@ -1124,14 +1240,17 @@ export function PublicSiteClient({
           )}
         </div>
       </section>
+      )}
 
       {/* Public Registration Section (Student Registration + Become an Agent Tabs) */}
+      {showRegSection ? (
       <section
         id="register"
         className="border-t border-slate-200 bg-gradient-to-b from-blue-50/70 to-white py-16"
       >
         <div id="agent-register" className="scroll-mt-20 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           {/* Tab Switcher */}
+          {s.enableStudentRegistration && s.enableAgentRegistration && (
           <div className="mb-8 flex justify-center">
             <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs">
               <button
@@ -1160,8 +1279,9 @@ export function PublicSiteClient({
               </button>
             </div>
           </div>
+          )}
 
-          {regTab === "student" ? (
+          {regTab === "student" && s.enableStudentRegistration ? (
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           <div className="lg:col-span-4 space-y-5">
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -1290,8 +1410,8 @@ export function PublicSiteClient({
                     )}
                     <a
                       href={buildWhatsAppUrl(
-                        successInfo.collegePhone,
-                        `Hello AMKA EduLink, I submitted my student registration. Reference ID: ${successInfo.referenceId}.`
+                        effectiveWhatsapp || successInfo.collegePhone,
+                        `Hello ${s.brandName}, I submitted my student registration. Reference ID: ${successInfo.referenceId}.`
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -1983,6 +2103,27 @@ export function PublicSiteClient({
           )}
         </div>
       </section>
+      ) : (
+        <section id="register" className="border-t border-slate-200 bg-white py-14">
+          <div className="mx-auto max-w-3xl px-4 text-center space-y-3">
+            <h2 className="text-xl font-bold text-slate-900">Online Registration Temporarily Paused</h2>
+            <p className="text-sm text-slate-600">
+              Online applications are currently closed. Please reach out to our admission desk for direct assistance.
+            </p>
+            {effectiveWhatsapp && (
+              <a
+                href={buildWhatsAppUrl(effectiveWhatsapp, effectiveWaMessage)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Chat on WhatsApp
+              </a>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Contact & Footer */}
       <footer id="contact" className="mt-auto bg-slate-950 text-slate-300">
@@ -1991,13 +2132,36 @@ export function PublicSiteClient({
             <div className="space-y-3">
               <img
                 src={footerLogoSrc}
-                alt="AMKA EduLink"
+                alt={s.brandName}
                 className="h-10 w-auto max-w-[200px] object-contain"
               />
               <p className="text-xs leading-relaxed text-slate-400">
-                Trusted guidance for university-affiliated college admissions, student
-                records, transparent fees, and campus support.
+                {s.brandTagline || "Trusted guidance for university-affiliated college admissions, student records, transparent fees, and campus support."}
               </p>
+              {(s.instagramUrl || s.facebookUrl || s.youtubeUrl || s.linkedinUrl) && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {s.instagramUrl && (
+                    <a href={s.instagramUrl} target="_blank" rel="noopener noreferrer" className="rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+                      Instagram
+                    </a>
+                  )}
+                  {s.facebookUrl && (
+                    <a href={s.facebookUrl} target="_blank" rel="noopener noreferrer" className="rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+                      Facebook
+                    </a>
+                  )}
+                  {s.youtubeUrl && (
+                    <a href={s.youtubeUrl} target="_blank" rel="noopener noreferrer" className="rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+                      YouTube
+                    </a>
+                  )}
+                  {s.linkedinUrl && (
+                    <a href={s.linkedinUrl} target="_blank" rel="noopener noreferrer" className="rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+                      LinkedIn
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -2005,7 +2169,7 @@ export function PublicSiteClient({
                 Quick Links
               </h3>
               <ul className="mt-3 space-y-2 text-xs">
-                {NAV_LINKS.map((link) => (
+                {visibleNavLinks.map((link) => (
                   <li key={link.href}>
                     <a href={link.href} className="hover:text-white transition-colors">
                       {link.label}
@@ -2037,50 +2201,86 @@ export function PublicSiteClient({
               <h3 className="text-xs font-bold uppercase tracking-wider text-white">
                 Admission Contact
               </h3>
-              {primaryContactCollege ? (
+              {effectivePhone || effectiveEmail || effectiveLocation ? (
                 <div className="space-y-2 text-xs">
-                  <p className="flex items-center gap-2">
-                    <Phone className="h-3.5 w-3.5 text-blue-400" />
-                    <span>{primaryContactCollege.contactPhone}</span>
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <Mail className="h-3.5 w-3.5 text-blue-400" />
-                    <span>{primaryContactCollege.contactEmail}</span>
-                  </p>
-                  <p className="flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-400" />
-                    <span>
-                      {primaryContactCollege.city}, {primaryContactCollege.state}
-                    </span>
-                  </p>
-                  <a
-                    href={buildWhatsAppUrl(
-                      primaryContactCollege.contactPhone,
-                      "Hello AMKA EduLink, I would like admission guidance."
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    WhatsApp Admission Desk
-                  </a>
+                  {effectivePhone && (
+                    <p className="flex items-center gap-2">
+                      <Phone className="h-3.5 w-3.5 text-blue-400" />
+                      <span>
+                        {effectivePhone}
+                        {s.secondaryPhone ? ` / ${s.secondaryPhone}` : ""}
+                      </span>
+                    </p>
+                  )}
+                  {effectiveEmail && (
+                    <p className="flex items-center gap-2">
+                      <Mail className="h-3.5 w-3.5 text-blue-400" />
+                      <span>{effectiveEmail}</span>
+                    </p>
+                  )}
+                  {effectiveLocation && (
+                    <p className="flex items-start gap-2">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-400" />
+                      <span>{effectiveLocation}</span>
+                    </p>
+                  )}
+                  {s.officeTimings && (
+                    <p className="flex items-center gap-2 text-slate-400">
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-blue-400" />
+                      <span>{s.officeTimings}</span>
+                    </p>
+                  )}
+                  {s.googleMapsUrl && (
+                    <a
+                      href={s.googleMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block text-blue-400 hover:underline text-[11px]"
+                    >
+                      View on Google Maps ↗
+                    </a>
+                  )}
+                  {effectiveWhatsapp && (
+                    <a
+                      href={buildWhatsAppUrl(effectiveWhatsapp, effectiveWaMessage)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp Admission Desk
+                    </a>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-slate-400">
                   Official college contact and WhatsApp details appear here automatically
-                  once a college is added inside the Admin ERP portal.
+                  once configured in Website Settings or added inside Colleges.
                 </p>
               )}
             </div>
           </div>
 
           <div className="mt-10 border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-            <p>© {new Date().getFullYear()} AMKA EduLink. All rights reserved.</p>
+            <p>{s.footerCopyrightText || `© ${new Date().getFullYear()} ${s.brandName}. All rights reserved.`}</p>
             <p>Secure Multi-College Admission &amp; ERP Platform</p>
           </div>
         </div>
       </footer>
+
+      {/* Floating WhatsApp Help Widget */}
+      {s.showWhatsappWidget && effectiveWhatsapp && (
+        <a
+          href={buildWhatsAppUrl(effectiveWhatsapp, effectiveWaMessage)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Chat on WhatsApp"
+          className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl shadow-emerald-950/25 hover:bg-emerald-700 hover:scale-105 transition-all"
+        >
+          <MessageCircle className="h-5 w-5" />
+          <span className="hidden sm:inline">WhatsApp Help</span>
+        </a>
+      )}
 
       {/* College Detail Modal */}
       {selectedCollege && (

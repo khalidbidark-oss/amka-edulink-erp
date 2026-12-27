@@ -13,6 +13,7 @@ import {
   detectProgramCategory,
   getProgramCategoryLabel,
 } from "@/lib/registration-level";
+import { getPublicSiteSettings } from "@/lib/site-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,14 @@ function buildReferenceCode(leadId: string): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const siteSettings = await getPublicSiteSettings();
+    if (!siteSettings.enableStudentRegistration) {
+      return NextResponse.json(
+        { error: "Online student registration is currently closed. Please contact our admission desk via WhatsApp or phone." },
+        { status: 403 }
+      );
+    }
+
     const ip = await getRequestIp();
     const rate = await checkRateLimit(`public-register:${ip}`, 10, 300);
     if (!rate.allowed) {
