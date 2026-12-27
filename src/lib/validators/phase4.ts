@@ -29,11 +29,13 @@ export const studentAttendanceSchema = z.object({
   subjectId: z.string().optional().nullable(),
   date: z.string().min(1, "Date is required"),
   remarks: z.string().trim().max(240).optional().or(z.literal("")),
+  reason: z.string().trim().max(240).optional().or(z.literal("")),
   entries: z
     .array(
       z.object({
         studentId: z.string().min(1),
         status: z.nativeEnum(AttendanceStatus),
+        remarks: z.string().trim().max(200).optional().or(z.literal("")),
       })
     )
     .min(1, "At least one student attendance entry is required"),
@@ -42,11 +44,14 @@ export const studentAttendanceSchema = z.object({
 export const staffAttendanceSchema = z.object({
   collegeId: z.string().optional(),
   date: z.string().min(1, "Date is required"),
+  reason: z.string().trim().max(240).optional().or(z.literal("")),
   entries: z
     .array(
       z.object({
         staffId: z.string().min(1),
         status: z.nativeEnum(AttendanceStatus),
+        checkInTime: z.string().trim().max(16).optional().nullable().or(z.literal("")),
+        checkOutTime: z.string().trim().max(16).optional().nullable().or(z.literal("")),
         remarks: z.string().trim().max(200).optional().or(z.literal("")),
       })
     )
@@ -141,15 +146,21 @@ export function detectTimetableClash(
   return null;
 }
 
-/** Counts PRESENT and LATE as attended; returns percentage rounded to 1 decimal. */
+/**
+ * Counts PRESENT and LATE as 1.0, HALF_DAY as 0.5, excludes HOLIDAY from total.
+ * Returns percentage rounded to 1 decimal.
+ */
 export function computeAttendancePercentage(
   statuses: AttendanceStatus[]
 ): { total: number; attended: number; percent: number; isLow: boolean } {
-  const total = statuses.length;
+  const effective = statuses.filter((s) => s !== AttendanceStatus.HOLIDAY);
+  const total = effective.length;
   if (total === 0) return { total: 0, attended: 0, percent: 100, isLow: false };
-  const attended = statuses.filter(
-    (s) => s === AttendanceStatus.PRESENT || s === AttendanceStatus.LATE
-  ).length;
+  const attended = effective.reduce((acc, s) => {
+    if (s === AttendanceStatus.PRESENT || s === AttendanceStatus.LATE) return acc + 1;
+    if (s === AttendanceStatus.HALF_DAY) return acc + 0.5;
+    return acc;
+  }, 0);
   const percent = Math.round((attended / total) * 1000) / 10;
   return { total, attended, percent, isLow: percent < 75 };
 }

@@ -158,6 +158,8 @@ enum AttendanceStatus {
   ABSENT
   LATE
   LEAVE
+  HALF_DAY
+  HOLIDAY
 }
 
 enum IdCardHolderType {
@@ -1280,14 +1282,17 @@ model Subject {
 }
 
 model AttendanceSession {
-  id         String   @id @default(cuid())
-  collegeId  String
-  courseId   String
-  subjectId  String?
-  date       DateTime @db.Date
-  markedById String?
-  remarks    String?
-  createdAt  DateTime @default(now())
+  id          String   @id @default(cuid())
+  collegeId   String
+  courseId    String
+  subjectId   String?
+  date        DateTime @db.Date
+  markedById  String?
+  updatedById String?
+  remarks     String?
+  isLocked    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   college College            @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   course  Course             @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -1299,12 +1304,18 @@ model AttendanceSession {
 }
 
 model AttendanceRecord {
-  id        String           @id @default(cuid())
-  collegeId String
-  sessionId String
-  studentId String
-  status    AttendanceStatus @default(PRESENT)
-  createdAt DateTime         @default(now())
+  id               String           @id @default(cuid())
+  collegeId        String
+  sessionId        String
+  studentId        String
+  status           AttendanceStatus @default(PRESENT)
+  remarks          String?
+  source           String           @default("MANUAL")
+  isManualOverride Boolean          @default(false)
+  updatedById      String?
+  updateReason     String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @default(now()) @updatedAt
 
   college College           @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -1317,14 +1328,22 @@ model AttendanceRecord {
 
 
 model StaffAttendance {
-  id         String           @id @default(cuid())
-  collegeId  String
-  staffId    String
-  date       DateTime         @db.Date
-  status     AttendanceStatus @default(PRESENT)
-  remarks    String?
-  markedById String?
-  createdAt  DateTime         @default(now())
+  id               String           @id @default(cuid())
+  collegeId        String
+  staffId          String
+  date             DateTime         @db.Date
+  status           AttendanceStatus @default(PRESENT)
+  checkInTime      String?
+  checkOutTime     String?
+  source           String           @default("MANUAL")
+  isManualOverride Boolean          @default(false)
+  isLocked         Boolean          @default(true)
+  remarks          String?
+  markedById       String?
+  updatedById      String?
+  updateReason     String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @default(now()) @updatedAt
 
   college College      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   staff   StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)

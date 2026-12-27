@@ -3553,5 +3553,32 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
+-- ============================================================
+-- Attendance Super Admin Lock, Override & Audit Trail Migration
+-- ============================================================
+ALTER TYPE "AttendanceStatus" ADD VALUE IF NOT EXISTS 'HALF_DAY';
+ALTER TYPE "AttendanceStatus" ADD VALUE IF NOT EXISTS 'HOLIDAY';
+
+ALTER TABLE "public"."AttendanceSession" ADD COLUMN IF NOT EXISTS "updatedById" TEXT;
+ALTER TABLE "public"."AttendanceSession" ADD COLUMN IF NOT EXISTS "isLocked" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "public"."AttendanceSession" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE "public"."AttendanceRecord" ADD COLUMN IF NOT EXISTS "remarks" TEXT;
+ALTER TABLE "public"."AttendanceRecord" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'MANUAL';
+ALTER TABLE "public"."AttendanceRecord" ADD COLUMN IF NOT EXISTS "isManualOverride" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "public"."AttendanceRecord" ADD COLUMN IF NOT EXISTS "updatedById" TEXT;
+ALTER TABLE "public"."AttendanceRecord" ADD COLUMN IF NOT EXISTS "updateReason" TEXT;
+ALTER TABLE "public"."AttendanceRecord" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "checkInTime" TEXT;
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "checkOutTime" TEXT;
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'MANUAL';
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "isManualOverride" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "isLocked" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "updatedById" TEXT;
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "updateReason" TEXT;
+ALTER TABLE "public"."StaffAttendance" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+
 
 
