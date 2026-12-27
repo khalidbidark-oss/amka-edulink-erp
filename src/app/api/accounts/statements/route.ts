@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { buildCollegeWhere } from "@/lib/tenant";
 import { ensureStandardCoa } from "@/lib/finance-helpers";
+import { parseFinancialYear } from "@/lib/accounts-2026";
 
 export const dynamic = "force-dynamic";
 
@@ -14,25 +15,48 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const requestedCollegeId = sp.get("collegeId")?.trim() || null;
     const accountCode = sp.get("accountCode")?.trim() || null;
-    const where = buildCollegeWhere(ctx, requestedCollegeId && requestedCollegeId !== "ALL" ? requestedCollegeId : null);
+    const fy = sp.get("fy") ? parseFinancialYear(sp.get("fy")) : null;
+    const fromStr = sp.get("from")?.trim() || fy?.startDate || null;
+    const toStr = sp.get("to")?.trim() || fy?.endDate || null;
+
+    const where =
+      requestedCollegeId === "HQ"
+        ? { accountBook: { isTrustHq: true } }
+        : buildCollegeWhere(ctx, requestedCollegeId && requestedCollegeId !== "ALL" ? requestedCollegeId : null);
+    const bookWhere =
+      requestedCollegeId === "HQ"
+        ? { isTrustHq: true, isActive: true }
+        : { ...buildCollegeWhere(ctx, requestedCollegeId && requestedCollegeId !== "ALL" ? requestedCollegeId : null), isActive: true };
+
+    const dateFilter =
+      fromStr && toStr
+        ? { gte: new Date(`${fromStr}T00:00:00.000Z`), lte: new Date(`${toStr}T23:59:59.999Z`) }
+        : undefined;
 
     await ensureStandardCoa();
 
     const [coa, journalLines, books, txns] = await Promise.all([
       db.chartOfAccount.findMany({ orderBy: { code: "asc" } }),
       db.journalLine.findMany({
-        where: requestedCollegeId && requestedCollegeId !== "ALL" ? { voucher: { collegeId: requestedCollegeId } } : {},
+        where: {
+          ...(requestedCollegeId && requestedCollegeId !== "ALL" && requestedCollegeId !== "HQ"
+            ? { voucher: { collegeId: requestedCollegeId } }
+            : {}),
+          ...(dateFilter ? { voucher: { voucherDate: dateFilter } } : {}),
+        },
         include: {
           account: true,
           voucher: { select: { voucherNo: true, voucherDate: true, narration: true, voucherType: true } },
         },
         orderBy: { voucher: { voucherDate: "asc" } },
       }),
-      db.accountBook.findMany({ where, select: { bookType: true, openingBalance: true } }),
-      db.ledgerTransaction.findMany({ where, select: { direction: true, amount: true, referenceType: true } }),
+      db.accountBook.findMany({ where: bookWhere, select: { bookType: true, openingBalance: true } }),
+      db.ledgerTransaction.findMany({
+        where: { ...where, ...(dateFilter ? { txnDate: dateFilter } : {}) },
+        select: { direction: true, amount: true, referenceType: true, category: { select: { name: true } } },
+      }),
     ]);
 
-    // Aggregate Ledger Balances from Double-Entry Journal + Real Cash/Bank Sub-Ledgers
     const accAgg = new Map<string, { debit: number; credit: number }>();
     for (const l of journalLines) {
       const prev = accAgg.get(l.account.code) ?? { debit: 0, credit: 0 };
@@ -58,22 +82,33 @@ export async function GET(req: NextRequest) {
     const tbDebit = r2(trialBalance.reduce((s, t) => s + t.debit, 0));
     const tbCredit = r2(trialBalance.reduce((s, t) => s + t.credit, 0));
 
-    // Operational Income & Expenditure (includes all Fee Receipts, Commissions, Payroll & Manual entries!)
     let totalIncome = 0;
     let totalExpense = 0;
     let totalPayout = 0;
+    const receiptHeads = new Map<string, number>();
+    const paymentHeads = new Map<string, number>();
+
     for (const t of txns) {
       const a = Number(t.amount);
-      if (t.direction === LedgerDirection.INCOME && t.referenceType !== "CONTRA_IN") totalIncome += a;
-      else if (t.direction === LedgerDirection.EXPENSE) totalExpense += a;
-      else if (t.direction === LedgerDirection.PAYOUT && t.referenceType !== "CONTRA_OUT" && t.referenceType !== "PETTY_CASH_FLOAT") totalPayout += a;
+      if (t.direction === LedgerDirection.INCOME && t.referenceType !== "CONTRA_IN" && t.referenceType !== "CASH_ISSUE_RETURN") {
+        totalIncome += a;
+        const lbl = t.category?.name || t.referenceType || "Other Receipts";
+        receiptHeads.set(lbl, (receiptHeads.get(lbl) ?? 0) + a);
+      } else if (t.direction === LedgerDirection.EXPENSE) {
+        totalExpense += a;
+        const lbl = t.category?.name || t.referenceType || "General Expense";
+        paymentHeads.set(lbl, (paymentHeads.get(lbl) ?? 0) + a);
+      } else if (t.direction === LedgerDirection.PAYOUT && t.referenceType !== "CONTRA_OUT" && t.referenceType !== "COLLEGE_CASH_ISSUE" && t.referenceType !== "PETTY_CASH_FLOAT") {
+        totalPayout += a;
+        const lbl = t.category?.name || t.referenceType || "Payouts";
+        paymentHeads.set(lbl, (paymentHeads.get(lbl) ?? 0) + a);
+      }
     }
 
     const openingCash = books.filter((b) => b.bookType === "CASH").reduce((s, b) => s + Number(b.openingBalance), 0);
-    const openingBank = books.filter((b) => b.bookType === "BANK").reduce((s, b) => s + Number(b.openingBalance), 0);
+    const openingBank = books.filter((b) => b.bookType !== "CASH").reduce((s, b) => s + Number(b.openingBalance), 0);
     const netSurplus = r2(totalIncome - totalExpense - totalPayout);
 
-    // Optional detailed ledger statement for a specific Chart of Accounts code
     let ledgerStatement: Array<{
       date: string;
       voucherNo: string;
@@ -103,6 +138,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       {
+        period: { from: fromStr, to: toStr },
         chartOfAccounts: trialBalance,
         trialBalanceTotals: { debit: tbDebit, credit: tbCredit, balanced: Math.abs(tbDebit - tbCredit) < 0.01 },
         incomeExpenditure: {
@@ -110,6 +146,12 @@ export async function GET(req: NextRequest) {
           totalExpense: r2(totalExpense),
           totalPayout: r2(totalPayout),
           netSurplus,
+        },
+        receiptPayment: {
+          openingCashBank: r2(openingCash + openingBank),
+          receipts: Array.from(receiptHeads.entries()).map(([label, amount]) => ({ label, amount: r2(amount) })),
+          payments: Array.from(paymentHeads.entries()).map(([label, amount]) => ({ label, amount: r2(amount) })),
+          closingCashBank: r2(openingCash + openingBank + netSurplus),
         },
         balanceSheet: {
           openingCashBank: r2(openingCash + openingBank),

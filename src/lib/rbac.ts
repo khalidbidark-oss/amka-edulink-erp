@@ -571,7 +571,7 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "ADMISSION_STAFF"],
   },
   {
-    label: "Accounts, Cash & Bank",
+    label: "Accounts",
     href: "/accounts",
     icon: "BookOpenCheck",
     group: "finance",

@@ -6,6 +6,7 @@ import { handleApiError, parsePagination } from "@/lib/api-response";
 import { buildSelfCollegeWhere } from "@/lib/tenant";
 import { collegeSchema } from "@/lib/validators/phase1";
 import { slugify } from "@/lib/utils";
+import { ensureSingleCollegeAccounts } from "@/lib/accounts-bootstrap";
 
 export async function GET(req: NextRequest) {
   try {
@@ -99,6 +100,8 @@ export async function POST(req: NextRequest) {
       },
       include: { university: { select: { id: true, name: true, code: true } } },
     });
+
+    await ensureSingleCollegeAccounts(created.id, created.name);
 
     await writeAuditLog({
       ctx,

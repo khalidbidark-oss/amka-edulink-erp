@@ -141,6 +141,21 @@ enum PaymentStatus {
 enum AccountBookType {
   CASH
   BANK
+  UPI_MERCHANT
+}
+
+enum CashIssueType {
+  PETTY_CASH_FLOAT
+  COLLEGE_CASH_ADVANCE
+  EVENT_INSPECTION_CASH
+  STAFF_IMPREST
+}
+
+enum CashIssueStatus {
+  ISSUED
+  ACKNOWLEDGED
+  SETTLED
+  CANCELLED
 }
 
 enum LedgerDirection {
@@ -387,6 +402,7 @@ model College {
   chartOfAccounts       ChartOfAccount[]
   journalVouchers       JournalVoucher[]
   staffAdvances         StaffAdvance[]
+  cashIssues            CollegeCashIssue[]
   // Timetable 2026 Upgrade
   rooms                 CollegeRoom[]
   periodTemplates       CollegePeriodTemplate[]
@@ -1166,20 +1182,24 @@ model AccountBook {
   collegeId         String
   name              String
   bookType          AccountBookType @default(CASH)
-  accountNoMask     String?
-  bankName          String?
-  ifscCode          String?
-  branch            String?
-  accountHolderName String?
-  isTrustHq         Boolean         @default(false)
-  openingBalance    Decimal         @default(0) @db.Decimal(12, 2)
-  isDefault         Boolean         @default(false)
-  isActive          Boolean         @default(true)
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  accountNoMask       String?
+  accountNumber       String?         @map("account_number")
+  bankName            String?
+  ifscCode            String?
+  branch              String?
+  upiId               String?         @map("upi_id")
+  accountHolderName   String?
+  isTrustHq           Boolean         @default(false)
+  openingBalance      Decimal         @default(0) @db.Decimal(12, 2)
+  isDefault           Boolean         @default(false)
+  isDefaultFeeAccount Boolean         @default(false) @map("is_default_fee_account")
+  isActive            Boolean         @default(true)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
 
-  college      College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  transactions LedgerTransaction[]
+  college       College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  transactions  LedgerTransaction[]
+  cashIssuesOut CollegeCashIssue[]
 
   @@unique([collegeId, name])
   @@index([collegeId])
@@ -1231,6 +1251,40 @@ model LedgerTransaction {
   @@index([accountBookId])
   @@index([collegeId, direction])
   @@index([isReconciled])
+}
+
+model CollegeCashIssue {
+  id                 String          @id @default(cuid())
+  issueVoucherNo     String          @unique @map("issue_voucher_no")
+  issueDate          DateTime        @db.Date @map("issue_date")
+  sourceCollegeId    String?         @map("source_college_id")
+  sourceAccountId    String          @map("source_account_id")
+  targetCollegeId    String          @map("target_college_id")
+  issueType          CashIssueType   @default(PETTY_CASH_FLOAT) @map("issue_type")
+  issuedToUserId     String?         @map("issued_to_user_id")
+  issuedToName       String          @map("issued_to_name")
+  amount             Decimal         @db.Decimal(12, 2)
+  paymentMode        String          @default("CASH") @map("payment_mode")
+  referenceNo        String?         @map("reference_no")
+  purpose            String
+  status             CashIssueStatus @default(ISSUED)
+  settledAmount      Decimal         @default(0) @db.Decimal(12, 2) @map("settled_amount")
+  returnedCashAmount Decimal         @default(0) @db.Decimal(12, 2) @map("returned_cash_amount")
+  remarks            String?
+  ledgerTxnId        String?         @map("ledger_txn_id")
+  pettyCashTxnId     String?         @map("petty_cash_txn_id")
+  journalVoucherId   String?         @map("journal_voucher_id")
+  issuedById         String          @map("issued_by_id")
+  issuedByName       String          @map("issued_by_name")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  sourceAccount AccountBook @relation(fields: [sourceAccountId], references: [id], onDelete: Restrict)
+  targetCollege College     @relation(fields: [targetCollegeId], references: [id], onDelete: Cascade)
+
+  @@index([targetCollegeId, issueDate])
+  @@index([sourceAccountId])
+  @@map("college_cash_issues")
 }
 
 // ============================================================

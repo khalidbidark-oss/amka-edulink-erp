@@ -58,7 +58,7 @@ export const ALL_MODULE_DEFINITIONS: ModuleDefinition[] = [
     aliases: ["/fees", "/receipts"],
   },
   { key: "day_book", label: "Day Book & Petty Cash", href: "/day-book", group: "finance" },
-  { key: "accounts", label: "Accounts, Cash & Bank", href: "/accounts", group: "finance" },
+  { key: "accounts", label: "Accounts", href: "/accounts", group: "finance" },
   { key: "payroll", label: "Payroll & Leave", href: "/payroll", group: "finance" },
   // Campus & Operations
   { key: "attendance", label: "Attendance", href: "/attendance", group: "operations" },
