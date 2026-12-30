@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionContext } from "@/lib/auth";
+import { getActiveCollegeSubscription } from "@/lib/college-subscriptions";
+import { mapCollegeModulesToErpKeys } from "@/lib/college-modules";
 
 export const dynamic = "force-dynamic";
 
@@ -21,11 +23,26 @@ export async function GET() {
     }
   }
 
+  let subscriptionInfo = null;
+  let effectiveModules = ctx.effectiveModules;
+  const roleUpper = String(ctx.role).toUpperCase();
+  if (roleUpper !== "SUPER_ADMIN" && roleUpper !== "AGENT" && ctx.collegeId) {
+    subscriptionInfo = await getActiveCollegeSubscription(ctx.collegeId);
+    if (subscriptionInfo?.hasSubscription && subscriptionInfo.enabledCollegeModules.length > 0) {
+      const allowedBySub = new Set(
+        mapCollegeModulesToErpKeys(subscriptionInfo.enabledCollegeModules)
+      );
+      effectiveModules = ctx.effectiveModules.filter((m) => allowedBySub.has(m));
+    }
+  }
+
   return NextResponse.json(
     {
       user: {
         ...ctx,
+        effectiveModules,
         ...(agentInfo ?? {}),
+        subscription: subscriptionInfo,
       },
     },
     { headers: { "Cache-Control": "no-store, max-age=0" } }

@@ -403,27 +403,36 @@ export interface NavItem {
   href: string;
   icon: string;
   roles: UserRole[];
-  group: "core" | "academic" | "admissions" | "finance" | "operations" | "admin";
+  group:
+    | "overview"
+    | "admissions"
+    | "agent_system"
+    | "subscriptions"
+    | "finance"
+    | "academics"
+    | "admin";
 }
 
 export const SIDEBAR_GROUP_ORDER: Array<{
   key: NavItem["group"];
   label: string;
 }> = [
-  { key: "core", label: "Overview" },
-  { key: "academic", label: "Academic Setup" },
-  { key: "admissions", label: "Admissions & People" },
-  { key: "finance", label: "Finance & Accounts" },
-  { key: "operations", label: "Campus & Operations" },
-  { key: "admin", label: "System & Admin" },
+  { key: "overview", label: "OVERVIEW" },
+  { key: "admissions", label: "ADMISSIONS & STUDENTS" },
+  { key: "agent_system", label: "AGENT SYSTEM" },
+  { key: "subscriptions", label: "COLLEGE SUBSCRIPTIONS" },
+  { key: "finance", label: "FINANCE & ACCOUNTS" },
+  { key: "academics", label: "ACADEMICS & CAMPUS" },
+  { key: "admin", label: "MASTER SETUP & ADMIN" },
 ];
 
 export const SIDEBAR_NAV: NavItem[] = [
+  // 1. OVERVIEW
   {
     label: "Dashboard",
     href: "/dashboard",
     icon: "LayoutDashboard",
-    group: "core",
+    group: "overview",
     roles: [
       "SUPER_ADMIN",
       "COLLEGE_ADMIN",
@@ -436,44 +445,7 @@ export const SIDEBAR_NAV: NavItem[] = [
       "STUDENT",
     ],
   },
-  // Academic Setup
-  {
-    label: "Universities",
-    href: "/universities",
-    icon: "Landmark",
-    group: "academic",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
-  },
-  {
-    label: "Colleges",
-    href: "/colleges",
-    icon: "Building2",
-    group: "academic",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
-  },
-  {
-    label: "Academic Sessions",
-    href: "/sessions",
-    icon: "CalendarRange",
-    group: "academic",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
-  },
-  {
-    label: "Courses",
-    href: "/courses",
-    icon: "GraduationCap",
-    group: "academic",
-    roles: [
-      "SUPER_ADMIN",
-      "COLLEGE_ADMIN",
-      "ADMISSION_STAFF",
-      "ACCOUNTANT",
-      "AGENT",
-      "TEACHER_STAFF",
-      "STUDENT",
-    ],
-  },
-  // Admissions & People
+  // 2. ADMISSIONS & STUDENTS
   {
     label: "Registrations & Approvals",
     href: "/approvals",
@@ -519,70 +491,99 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"],
   },
   {
-    label: "Faculty & Staff",
-    href: "/faculty",
-    icon: "UserCheck",
+    label: "ID Cards",
+    href: "/id-cards",
+    icon: "IdCard",
     group: "admissions",
-    roles: [
-      "SUPER_ADMIN",
-      "COLLEGE_ADMIN",
-      "ADMISSION_STAFF",
-      "ACCOUNTANT",
-      "TEACHER_STAFF",
-      "LIBRARIAN",
-      "HOSTEL_TRANSPORT_MANAGER",
-    ],
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "TEACHER_STAFF", "STUDENT"],
   },
+  // 3. AGENT SYSTEM (Strictly AMKA EduLink HQ Only)
   {
     label: "Agents & Approvals",
     href: "/agents",
     icon: "Handshake",
-    group: "admissions",
+    group: "agent_system",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "AGENT"],
   },
   {
     label: "Agent Requests",
     href: "/agents/requests",
     icon: "UserCheck",
-    group: "admissions",
+    group: "agent_system",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"],
   },
   {
     label: "Fixed Rates & MoU",
     href: "/agents/fixed-rates",
     icon: "FileCheck2",
-    group: "admissions",
+    group: "agent_system",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
   },
   {
     label: "Agent Paid to AMKA",
     href: "/agents/payments",
     icon: "IndianRupee",
-    group: "admissions",
+    group: "agent_system",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
   },
   {
     label: "College Payments",
     href: "/agents/college-payments",
     icon: "Building2",
-    group: "admissions",
+    group: "agent_system",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
   },
   {
     label: "Consolidated 3-Ledger",
     href: "/agents/consolidated",
     icon: "Layers",
-    group: "admissions",
+    group: "agent_system",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
   },
   {
     label: "Agent Reports",
     href: "/agents/reports",
     icon: "BarChart3",
-    group: "admissions",
+    group: "agent_system",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
   },
-  // Finance & Accounts
+  // 4. COLLEGE SUBSCRIPTIONS (Strictly SUPER_ADMIN Only)
+  {
+    label: "Client Colleges",
+    href: "/subscriptions",
+    icon: "Building2",
+    group: "subscriptions",
+    roles: ["SUPER_ADMIN"],
+  },
+  {
+    label: "Plans & Modules",
+    href: "/subscriptions/plans",
+    icon: "Layers",
+    group: "subscriptions",
+    roles: ["SUPER_ADMIN"],
+  },
+  {
+    label: "College Logins",
+    href: "/subscriptions/logins",
+    icon: "Users",
+    group: "subscriptions",
+    roles: ["SUPER_ADMIN"],
+  },
+  {
+    label: "Rent & Invoices",
+    href: "/subscriptions/invoices",
+    icon: "BadgeIndianRupee",
+    group: "subscriptions",
+    roles: ["SUPER_ADMIN"],
+  },
+  {
+    label: "College Branding",
+    href: "/subscriptions/branding",
+    icon: "Images",
+    group: "subscriptions",
+    roles: ["SUPER_ADMIN"],
+  },
+  // 5. FINANCE & ACCOUNTS
   {
     label: "Fee Structure",
     href: "/fee-structure",
@@ -605,88 +606,126 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "ADMISSION_STAFF"],
   },
   {
-    label: "Accounts",
+    label: "Accounts & Ledgers",
     href: "/accounts",
     icon: "BookOpenCheck",
     group: "finance",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
   },
   {
-    label: "Payroll & Leave",
+    label: "Payroll",
     href: "/payroll",
     icon: "BadgeIndianRupee",
     group: "finance",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT", "TEACHER_STAFF", "LIBRARIAN", "HOSTEL_TRANSPORT_MANAGER"],
   },
-  // Campus & Operations
+  // 6. ACADEMICS & CAMPUS
   {
-    label: "Attendance",
-    href: "/attendance",
-    icon: "ClipboardCheck",
-    group: "operations",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
-  },
-  {
-    label: "ID Cards",
-    href: "/id-cards",
-    icon: "IdCard",
-    group: "operations",
-    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "TEACHER_STAFF", "STUDENT"],
+    label: "Faculty & Staff",
+    href: "/faculty",
+    icon: "UserCheck",
+    group: "academics",
+    roles: [
+      "SUPER_ADMIN",
+      "COLLEGE_ADMIN",
+      "ADMISSION_STAFF",
+      "ACCOUNTANT",
+      "TEACHER_STAFF",
+      "LIBRARIAN",
+      "HOSTEL_TRANSPORT_MANAGER",
+    ],
   },
   {
     label: "Timetable",
     href: "/timetable",
     icon: "CalendarClock",
-    group: "operations",
+    group: "academics",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
-    label: "LMS & Assignments",
-    href: "/lms",
-    icon: "BookOpen",
-    group: "operations",
+    label: "Attendance",
+    href: "/attendance",
+    icon: "ClipboardCheck",
+    group: "academics",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "Exams & Results",
     href: "/exams",
     icon: "Award",
-    group: "operations",
+    group: "academics",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "Library",
     href: "/library",
     icon: "Library",
-    group: "operations",
+    group: "academics",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "LIBRARIAN", "TEACHER_STAFF", "STUDENT"],
+  },
+  {
+    label: "LMS",
+    href: "/lms",
+    icon: "BookOpen",
+    group: "academics",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "TEACHER_STAFF", "STUDENT"],
   },
   {
     label: "Hostel & Transport",
     href: "/hostel-transport",
     icon: "Bus",
-    group: "operations",
+    group: "academics",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "HOSTEL_TRANSPORT_MANAGER", "ACCOUNTANT", "STUDENT"],
   },
+  // 7. MASTER SETUP & ADMIN
   {
-    label: "WhatsApp Alerts",
-    href: "/whatsapp",
-    icon: "MessageCircle",
-    group: "operations",
+    label: "Universities",
+    href: "/universities",
+    icon: "Landmark",
+    group: "admin",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
+  },
+  {
+    label: "Colleges",
+    href: "/colleges",
+    icon: "Building2",
+    group: "admin",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
+  },
+  {
+    label: "Academic Sessions",
+    href: "/sessions",
+    icon: "CalendarRange",
+    group: "admin",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
+  },
+  {
+    label: "Courses",
+    href: "/courses",
+    icon: "GraduationCap",
+    group: "admin",
+    roles: [
+      "SUPER_ADMIN",
+      "COLLEGE_ADMIN",
+      "ADMISSION_STAFF",
+      "ACCOUNTANT",
+      "AGENT",
+      "TEACHER_STAFF",
+      "STUDENT",
+    ],
   },
   {
     label: "Reports & Exports",
     href: "/reports",
     icon: "BarChart3",
-    group: "operations",
+    group: "admin",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "LIBRARIAN"],
   },
   {
     label: "Gallery / Photos",
     href: "/gallery",
     icon: "Images",
-    group: "operations",
+    group: "admin",
     roles: [
       "SUPER_ADMIN",
       "COLLEGE_ADMIN",
@@ -696,7 +735,13 @@ export const SIDEBAR_NAV: NavItem[] = [
       "HOSTEL_TRANSPORT_MANAGER",
     ],
   },
-  // System & Admin
+  {
+    label: "WhatsApp Alerts",
+    href: "/whatsapp",
+    icon: "MessageCircle",
+    group: "admin",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
+  },
   {
     label: "Website Settings",
     href: "/settings",

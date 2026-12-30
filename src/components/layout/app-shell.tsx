@@ -14,6 +14,7 @@ import {
   Bus,
   CalendarClock,
   CalendarRange,
+  ChevronDown,
   ClipboardCheck,
   ContactRound,
   FileCheck2,
@@ -53,6 +54,11 @@ import {
 } from "@/lib/rbac";
 import { getModuleKeyForPath, MODULE_MAP } from "@/lib/module-access";
 import type { AuthContext } from "@/lib/tenant";
+import type { TenantSubscriptionContext } from "@/lib/college-subscriptions";
+
+type LiveUserContext = AuthContext & {
+  subscription?: TenantSubscriptionContext | null;
+};
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
@@ -103,10 +109,13 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [liveUser, setLiveUser] = React.useState<AuthContext>(user);
+  const [liveUser, setLiveUser] = React.useState<LiveUserContext>(user);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [pendingApprovals, setPendingApprovals] = React.useState(initialPendingApprovals);
   const [pendingAgentRequests, setPendingAgentRequests] = React.useState(0);
+  const [expandedGroups, setExpandedGroups] = React.useState<Record<string, boolean>>({
+    overview: true,
+  });
 
   // Always refresh assigned modules & current user live from /api/auth/me (zero stale cache)
   React.useEffect(() => {
@@ -120,7 +129,7 @@ export function AppShell({
         return r.ok ? r.json() : null;
       })
       .then((j) => {
-        if (active && j?.user) setLiveUser(j.user as AuthContext);
+        if (active && j?.user) setLiveUser(j.user as LiveUserContext);
       })
       .catch(() => undefined);
     return () => {
@@ -236,16 +245,44 @@ export function AppShell({
   );
 
   // Strictly show ONLY assigned modules for non-Super Admin users!
+  const subscription = liveUser.subscription ?? null;
+  const isRentedCollege = Boolean(!isSuperAdmin && !isAgentRole && subscription?.hasSubscription);
+  const effectiveBrandName =
+    isRentedCollege && subscription?.branding?.customBrandName
+      ? subscription.branding.customBrandName
+      : brandName;
+  const effectiveLogoUrl =
+    isRentedCollege && subscription?.branding?.customLogoUrl
+      ? subscription.branding.customLogoUrl
+      : customLogoUrl;
+
   const visibleNav = React.useMemo(() => {
     if (isAgentRole) return [];
     if (isSuperAdmin) return SIDEBAR_NAV;
     return SIDEBAR_NAV.filter((item) => {
       const modKey = getModuleKeyForPath(item.href);
       if (!modKey) return false;
-      if (["settings", "users", "audit_logs"].includes(modKey)) return false;
+      if (["settings", "users", "audit_logs", "subscriptions"].includes(modKey)) return false;
+      if (isRentedCollege && modKey === "agents") return false;
       return effectiveSet.has(modKey);
     });
-  }, [isSuperAdmin, isAgentRole, effectiveSet]);
+  }, [isSuperAdmin, isAgentRole, isRentedCollege, effectiveSet]);
+
+  const activeGroupKey = React.useMemo(() => {
+    const match = visibleNav.find(
+      (item) =>
+        pathname === item.href ||
+        (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`))
+    );
+    return match?.group ?? "overview";
+  }, [visibleNav, pathname]);
+
+  React.useEffect(() => {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [activeGroupKey]: true,
+    }));
+  }, [activeGroupKey]);
 
   const upcomingForRole = isAgentRole
     ? []
@@ -269,9 +306,10 @@ export function AppShell({
     }
     if (pathname === "/security" || pathname.startsWith("/security/")) return false;
     if (!currentModuleKey) return false;
-    if (["settings", "users", "audit_logs"].includes(currentModuleKey)) return true;
+    if (["settings", "users", "audit_logs", "subscriptions"].includes(currentModuleKey)) return true;
+    if (isRentedCollege && currentModuleKey === "agents") return true;
     return !effectiveSet.has(currentModuleKey);
-  }, [isSuperAdmin, isAgentRole, pathname, currentModuleKey, effectiveSet]);
+  }, [isSuperAdmin, isAgentRole, isRentedCollege, isAgentDashboardRedirect, pathname, currentModuleKey, effectiveSet]);
 
   // Immediately redirect AGENT away from /dashboard to /agent-portal
   React.useEffect(() => {
@@ -309,8 +347,8 @@ export function AppShell({
       <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
         <Link href={isAgentRole ? "/agent-portal" : "/dashboard"} className="flex items-center min-w-0">
           <img
-            src={customLogoUrl || "/logo.svg"}
-            alt={brandName}
+            src={effectiveLogoUrl || "/logo.svg"}
+            alt={effectiveBrandName}
             className="h-9 w-auto max-w-[175px] object-contain"
           />
         </Link>
@@ -333,9 +371,9 @@ export function AppShell({
           <p className="mt-0.5 text-xs font-semibold text-slate-900 truncate">
             {isAgentRole
               ? "My Referred Students Only"
-              : isSuperAdmin
-                ? "All Affiliated Colleges"
-                : liveUser.assignedCollegeIds?.includes("ALL")
+              : isRentedCollege
+                ? liveUser.collegeName ?? "Subscribed Campus"
+                : liveUser.assignedCollegeIds?.includes("ALL") || isSuperAdmin
                   ? "All Affiliated Colleges"
                   : liveUser.assignedCollegeIds && liveUser.assignedCollegeIds.length > 1
                     ? `${liveUser.assignedCollegeIds.length} Assigned Colleges`
@@ -348,7 +386,7 @@ export function AppShell({
               {liveUser.workTitle && !isSuperAdmin && (
                 <p className="text-[11px] font-medium text-blue-700 truncate">{liveUser.workTitle}</p>
               )}
-              {liveUser.collegeCode && (!liveUser.assignedCollegeIds || liveUser.assignedCollegeIds.length <= 1) && (
+              {liveUser.collegeCode && (isRentedCollege || !liveUser.assignedCollegeIds || liveUser.assignedCollegeIds.length <= 1) && (
                 <p className="text-[11px] text-slate-500">Code: {liveUser.collegeCode}</p>
               )}
             </>
@@ -390,12 +428,37 @@ export function AppShell({
         ) : SIDEBAR_GROUP_ORDER.map((group) => {
           const items = visibleNav.filter((item) => item.group === group.key);
           if (items.length === 0) return null;
+          const isExpanded = Boolean(expandedGroups[group.key] ?? (group.key === activeGroupKey));
+          const groupBadgeCount =
+            group.key === "agent_system" ? pendingAgentRequests : 0;
           return (
             <div key={group.key} className="space-y-1">
-              <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                {group.label}
-              </p>
-              {items.map((item) => {
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedGroups((prev) => ({
+                    ...prev,
+                    [group.key]: !isExpanded,
+                  }))
+                }
+                className="flex w-full items-center justify-between rounded-md px-3 py-1 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5 min-w-0 truncate">
+                  <span className="truncate">{group.label}</span>
+                  {groupBadgeCount > 0 && (
+                    <span className="shrink-0 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white leading-none">
+                      {groupBadgeCount}
+                    </span>
+                  )}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0 transition-transform duration-150",
+                    isExpanded ? "rotate-0" : "-rotate-90"
+                  )}
+                />
+              </button>
+              {isExpanded && items.map((item) => {
                 const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
                 const isActive =
                   pathname === item.href ||
@@ -581,15 +644,19 @@ export function AppShell({
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">
                 {isAgentRole
-                  ? `${brandName} — Agent Partner Portal`
+                  ? `${effectiveBrandName} — Agent Partner Portal`
                   : liveUser.role === "SUPER_ADMIN"
-                    ? `${brandName} — Executive Command Center`
-                    : liveUser.collegeName ?? brandName}
+                    ? `${effectiveBrandName} — Executive Command Center`
+                    : isRentedCollege
+                      ? effectiveBrandName
+                      : liveUser.collegeName ?? effectiveBrandName}
               </p>
               <p className="hidden sm:block text-xs text-slate-500">
                 {isAgentRole
                   ? "Central AMKA EduLink Partner Portal & Student Status"
-                  : "Multi-College Management & Admissions ERP"}
+                  : isRentedCollege && subscription?.branding?.customHeaderSubtitle
+                    ? subscription.branding.customHeaderSubtitle
+                    : "Multi-College Management & Admissions ERP"}
               </p>
             </div>
           </div>
@@ -607,7 +674,31 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {isAgentDashboardRedirect ? (
+          {isRentedCollege && subscription?.isLocked ? (
+            <div className="mx-auto my-12 max-w-lg rounded-2xl border border-red-200 bg-white p-8 text-center shadow-xs space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-100 text-red-700">
+                <Lock className="h-6 w-6" />
+              </div>
+              <h1 className="text-xl font-bold text-slate-900">
+                College ERP Subscription {subscription.subscriptionStatus}
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {subscription.lockReason ||
+                  "Access to this College ERP workspace is temporarily locked. Please contact AMKA EduLink HQ to renew or reactivate your subscription."}
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  {loggingOut ? "Signing out..." : "Sign Out"}
+                </button>
+              </div>
+            </div>
+          ) : isAgentDashboardRedirect ? (
             <div className="mx-auto my-12 max-w-md rounded-2xl border border-blue-200 bg-white p-8 text-center shadow-xs space-y-2">
               <p className="text-sm font-semibold text-slate-900">Redirecting to Agent Partner Portal...</p>
               <p className="text-xs text-slate-500">Taking you to your dedicated AMKA EduLink workspace.</p>

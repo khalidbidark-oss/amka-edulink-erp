@@ -1,5 +1,6 @@
 import { getPublicSiteSettings } from "@/lib/site-settings";
 import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+import { db } from "@/lib/db";
 
 export { drawAmkaPdfEmblem };
 
@@ -14,8 +15,37 @@ export interface OfficialPdfBranding {
   logoLightUrl: string | null;
 }
 
-export async function getOfficialPdfBranding(): Promise<OfficialPdfBranding> {
+export async function getOfficialPdfBranding(collegeId?: string | null): Promise<OfficialPdfBranding> {
   const s = await getPublicSiteSettings();
+  if (collegeId) {
+    try {
+      const sub = await db.collegeSubscription.findUnique({
+        where: { collegeId },
+        select: {
+          customBrandName: true,
+          customLogoUrl: true,
+          customHeaderSubtitle: true,
+          customAddress: true,
+          customPhone: true,
+          customEmail: true,
+        },
+      });
+      if (sub && sub.customBrandName) {
+        return {
+          brandName: sub.customBrandName,
+          tagline: sub.customHeaderSubtitle || s.heroBadge || "Campus ERP",
+          officeAddress: sub.customAddress || s.officeAddress || "",
+          cityState: "",
+          phone: sub.customPhone || s.primaryPhone || "",
+          email: sub.customEmail || s.officialEmail || "",
+          primaryColor: s.primaryColor || "#1d4ed8",
+          logoLightUrl: sub.customLogoUrl ?? s.logoLightUrl ?? null,
+        };
+      }
+    } catch {
+      // Fallback cleanly to site_settings
+    }
+  }
   return {
     brandName: s.brandName || "AMKA EduLink",
     tagline: s.heroBadge || "Multi-College Admission & Campus ERP",

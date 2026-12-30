@@ -79,6 +79,7 @@ export const ALL_MODULE_DEFINITIONS: ModuleDefinition[] = [
   { key: "gallery", label: "Gallery / Photos", href: "/gallery", group: "operations" },
   // System & Admin (SUPER_ADMIN only — never assignable to regular workers)
   { key: "settings", label: "Website Settings", href: "/settings", group: "admin", superAdminOnly: true },
+  { key: "subscriptions", label: "College Subscriptions", href: "/subscriptions", group: "admin", superAdminOnly: true },
   { key: "users", label: "Users & Roles", href: "/users", group: "admin", superAdminOnly: true },
   { key: "audit_logs", label: "Audit Logs", href: "/audit-logs", group: "admin", superAdminOnly: true },
 ];
@@ -126,6 +127,7 @@ export const HREF_TO_MODULE_KEY: Record<string, string> = {
   "/reports": "reports",
   "/gallery": "gallery",
   "/settings": "settings",
+  "/subscriptions": "subscriptions",
   "/users": "users",
   "/audit-logs": "audit_logs",
 };
