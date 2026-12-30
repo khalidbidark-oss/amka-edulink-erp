@@ -84,6 +84,14 @@ function LoginForm({
         setOptions(list);
         // Pre-select matching query ?role= if passed from public website Login dropdown
         const qRole = (searchParams.get("role") || "").trim().toLowerCase();
+        if (qRole === "agent" || qRole === "agent_partner") {
+          window.location.replace("/agent-login");
+          return;
+        }
+        if (qRole === "student") {
+          window.location.replace("/student-login");
+          return;
+        }
         if (qRole) {
           const targetRole =
             qRole === "super_admin"
@@ -94,8 +102,8 @@ function LoginForm({
                   ? "ACCOUNTANT"
                   : qRole === "admission_handler" || qRole === "admission_staff"
                     ? "ADMISSION_STAFF"
-                    : qRole === "agent" || qRole === "agent_partner"
-                      ? "AGENT"
+                    : qRole === "teacher_staff" || qRole === "faculty"
+                      ? "TEACHER_STAFF"
                       : "";
           if (targetRole) {
             const match = list.find((o) => o.role === targetRole);
@@ -147,6 +155,7 @@ function LoginForm({
       const payload: Record<string, unknown> = {
         email: email.trim(),
         password,
+        portalScope: "EDULINK",
       };
       if (selectedOption) {
         if (selectedOption.selectedUserId) {
@@ -448,9 +457,9 @@ function LoginForm({
             ) : (
               <>
                 <div className="mb-5">
-                  <h2 className="text-xl font-bold text-slate-900">Sign in to your workspace</h2>
+                  <h2 className="text-xl font-bold text-slate-900">AMKA EduLink ERP Login</h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Choose your assigned {optionsMode === "ROLES" ? "portal role" : "account"} below and enter your registered credentials.
+                    Management, Administration, Accounts &amp; Campus Staff Portal
                   </p>
                 </div>
 

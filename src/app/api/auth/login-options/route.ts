@@ -34,33 +34,19 @@ export async function GET() {
         where: {
           isActive: true,
           showInLoginDropdown: true,
+          role: { notIn: ["AGENT", "STUDENT"] },
         },
         select: {
           id: true,
           fullName: true,
           workTitle: true,
           role: true,
-          agentProfile: {
-            select: {
-              agentCode: true,
-              agencyName: true,
-              status: true,
-              isActive: true,
-            },
-          },
         },
         orderBy: [{ fullName: "asc" }],
       }),
     ]);
 
-    // Filter out suspended/inactive Agent profiles
-    const users = rawUsers.filter((u) => {
-      if (u.role === "AGENT") {
-        if (!u.agentProfile) return false;
-        return u.agentProfile.isActive && u.agentProfile.status === "ACTIVE";
-      }
-      return true;
-    });
+    const users = rawUsers;
 
     const mode = modeSetting?.value === "ROLES" ? "ROLES" : "WORKERS";
 
@@ -71,10 +57,12 @@ export async function GET() {
       return a.fullName.localeCompare(b.fullName);
     });
 
-    // Build dynamic active_roles for Public Website Login dropdown & role-picker UI
+    // Build dynamic active_roles for Public Website AMKA EduLink Login dropdown (strictly internal staff only)
     const presentDbRoles = new Set<UserRole>(sorted.map((u) => u.role));
     const activeRoles = PORTAL_ROLES.filter(
-      (pr) => pr.key === "super_admin" || pr.allowedDbRoles.some((r) => presentDbRoles.has(r))
+      (pr) =>
+        pr.key !== "agent" &&
+        (pr.key === "super_admin" || pr.allowedDbRoles.some((r) => presentDbRoles.has(r)))
     ).map((pr) => ({
       key: pr.key,
       role: pr.dbRole,
@@ -110,15 +98,6 @@ export async function GET() {
     }
 
     const options = sorted.map((u) => {
-      if (u.role === "AGENT" && u.agentProfile) {
-        return {
-          value: `user:${u.id}`,
-          selectedUserId: u.id,
-          role: u.role,
-          label: `${u.agentProfile.agencyName} (${u.fullName}) — Agent · ${u.agentProfile.agentCode}`,
-          groupLabel: "Partner Agents (AMKA EduLink HQ)",
-        };
-      }
       const roleLabel =
         u.role === "SUPER_ADMIN"
           ? "Super Admin HQ"

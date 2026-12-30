@@ -41,27 +41,58 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const parsed = loginSchema.parse(body);
+    const rawIdentifier = (parsed.identifier || parsed.email || "").trim();
+    const normalizedEmail = rawIdentifier.toLowerCase();
+    const portalScope = parsed.portalScope || "EDULINK";
 
-    const user = await db.user.findUnique({
-      where: { email: parsed.email },
-      include: {
-        college: { select: { id: true, name: true, code: true, isActive: true } },
-        agentProfile: {
-          select: { id: true, agentCode: true, agencyName: true, status: true, isActive: true },
-        },
-        twoFaSetting: {
-          select: {
-            twoFaEnabled: true,
-            twoFaMethod: true,
-          },
+    const userInclude = {
+      college: { select: { id: true, name: true, code: true, isActive: true } },
+      agentProfile: {
+        select: { id: true, agentCode: true, agencyName: true, status: true, isActive: true },
+      },
+      twoFaSetting: {
+        select: {
+          twoFaEnabled: true,
+          twoFaMethod: true,
         },
       },
+    } as const;
+
+    let user = await db.user.findUnique({
+      where: { email: normalizedEmail },
+      include: userInclude,
     });
+
+    if (!user && portalScope === "AGENT") {
+      const agent = await db.agentProfile.findFirst({
+        where: { agentCode: { equals: rawIdentifier, mode: "insensitive" } },
+        select: { userId: true },
+      });
+      if (agent) {
+        user = await db.user.findUnique({
+          where: { id: agent.userId },
+          include: userInclude,
+        });
+      }
+    }
+
+    if (!user && portalScope === "STUDENT") {
+      const student = await db.student.findFirst({
+        where: { enrollmentNo: { equals: rawIdentifier, mode: "insensitive" } },
+        select: { userId: true },
+      });
+      if (student?.userId) {
+        user = await db.user.findUnique({
+          where: { id: student.userId },
+          include: userInclude,
+        });
+      }
+    }
 
     if (!user || !(await verifyPassword(parsed.password, user.passwordHash))) {
       await writeAuditLog({
         collegeId: user?.collegeId ?? null,
-        actorEmail: parsed.email,
+        actorEmail: normalizedEmail,
         module: "AUTH",
         action: "LOGIN_FAILED",
         entityType: "User",
@@ -69,8 +100,27 @@ export async function POST(req: NextRequest) {
         ipAddress: ip,
       });
       return NextResponse.json(
-        { error: "Invalid email or password." },
+        { error: "Invalid credentials. Please check your email / ID and password." },
         { status: 401 }
+      );
+    }
+
+    if (portalScope === "AGENT" && user.role !== "AGENT") {
+      return NextResponse.json(
+        { error: "This login is strictly for registered Agents. Please use AMKA EduLink Login or Student Login." },
+        { status: 403 }
+      );
+    }
+    if (portalScope === "STUDENT" && user.role !== "STUDENT") {
+      return NextResponse.json(
+        { error: "This login is strictly for enrolled Students. Please use Agent Login or AMKA EduLink Login." },
+        { status: 403 }
+      );
+    }
+    if (portalScope === "EDULINK" && (user.role === "AGENT" || user.role === "STUDENT")) {
+      return NextResponse.json(
+        { error: "Please use Agent Login or Student Login from the homepage." },
+        { status: 403 }
       );
     }
 

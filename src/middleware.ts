@@ -46,7 +46,11 @@ export function middleware(req: NextRequest) {
   );
 
   if (isProtected && !hasSessionCookie) {
-    const loginUrl = new URL("/login", req.url);
+    const loginPath =
+      pathname === "/agent-portal" || pathname.startsWith("/agent-portal/")
+        ? "/agent-login"
+        : "/login";
+    const loginUrl = new URL(loginPath, req.url);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
   }

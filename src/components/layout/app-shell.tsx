@@ -259,13 +259,20 @@ export function AppShell({
 
   async function handleLogout() {
     setLoggingOut(true);
+    const currentRole = String(liveUser.role || "").trim().toUpperCase();
+    const logoutTarget =
+      currentRole === "AGENT"
+        ? "/agent-login"
+        : currentRole === "STUDENT"
+          ? "/student-login"
+          : "/login";
     try {
       await fetch("/api/auth/logout", { method: "POST" });
       toast.success("Signed out safely");
       if (typeof window !== "undefined") {
-        window.location.assign("/login");
+        window.location.assign(logoutTarget);
       } else {
-        router.push("/login");
+        router.push(logoutTarget);
       }
     } catch {
       toast.error("Failed to sign out");

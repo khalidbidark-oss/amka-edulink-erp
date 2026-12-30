@@ -126,7 +126,14 @@ export function PublicSiteClient({
   const loginRef = React.useRef<HTMLDivElement>(null);
   const [portalRoles, setPortalRoles] = React.useState<
     Array<{ key: string; role?: string; label: string; description: string }>
-  >(PORTAL_ROLES.map((r) => ({ key: r.key, role: r.dbRole, label: r.label, description: r.description })));
+  >(
+    PORTAL_ROLES.filter((r) => r.key !== "agent").map((r) => ({
+      key: r.key,
+      role: r.dbRole,
+      label: r.label,
+      description: r.description,
+    }))
+  );
 
   React.useEffect(() => {
     let mounted = true;
@@ -134,7 +141,12 @@ export function PublicSiteClient({
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!mounted || !j?.active_roles?.length) return;
-        setPortalRoles(j.active_roles);
+        const internalOnly = (j.active_roles as Array<{ key: string; role?: string; label: string; description: string }>).filter(
+          (r) => r.key !== "agent" && r.role !== "AGENT" && r.role !== "STUDENT"
+        );
+        if (internalOnly.length > 0) {
+          setPortalRoles(internalOnly);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -584,16 +596,20 @@ export function PublicSiteClient({
             ))}
           </nav>
 
-          {/* Right Actions: Single Clean Login Dropdown + Mobile Toggle */}
-          <div className="flex items-center gap-2">
-            {isAuthenticated && (
-              <Link
-                href="/dashboard"
-                className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                Dashboard
-              </Link>
-            )}
+          {/* Right Actions: Agent Login, Student Login, AMKA EduLink Login + Mobile Toggle */}
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/agent-login"
+              className="hidden sm:inline-flex items-center whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-600 hover:text-blue-700 transition-colors"
+            >
+              Agent Login
+            </Link>
+            <Link
+              href="/student-login"
+              className="hidden sm:inline-flex items-center whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-600 hover:text-blue-700 transition-colors"
+            >
+              Student Login
+            </Link>
 
             <div className="relative" ref={loginRef}>
               <button
@@ -601,12 +617,12 @@ export function PublicSiteClient({
                 onClick={() => setLoginOpen((prev) => !prev)}
                 aria-expanded={loginOpen}
                 aria-haspopup="menu"
-                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-xs hover:opacity-90 transition-opacity cursor-pointer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:opacity-90 transition-opacity cursor-pointer"
                 style={{ backgroundColor: primaryColor }}
               >
                 <span>Login</span>
                 <ChevronDown
-                  className={`h-4 w-4 transition-transform ${loginOpen ? "rotate-180" : ""}`}
+                  className={`h-3.5 w-3.5 transition-transform ${loginOpen ? "rotate-180" : ""}`}
                 />
               </button>
 
@@ -616,7 +632,7 @@ export function PublicSiteClient({
                   className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/10"
                 >
                   <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Select Portal Role
+                    AMKA EduLink Staff Portal
                   </p>
                   {portalRoles.map((portal) => {
                     const Icon = ROLE_ICONS[portal.key] ?? ShieldCheck;
@@ -677,21 +693,39 @@ export function PublicSiteClient({
                 </a>
               ))}
             </nav>
-            <div className="mt-4 border-t border-slate-100 pt-3">
-              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Staff Portal Login
-              </p>
+            <div className="mt-4 border-t border-slate-100 pt-3 space-y-3">
               <div className="grid grid-cols-2 gap-2">
-                {portalRoles.map((portal) => (
-                  <Link
-                    key={portal.key}
-                    href={`/login?role=${portal.role || portal.key}`}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-300 hover:bg-blue-50"
-                  >
-                    {portal.label}
-                  </Link>
-                ))}
+                <Link
+                  href="/agent-login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-400 hover:text-blue-700"
+                >
+                  Agent Login
+                </Link>
+                <Link
+                  href="/student-login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-400 hover:text-blue-700"
+                >
+                  Student Login
+                </Link>
+              </div>
+              <div>
+                <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  AMKA EduLink Staff Login
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {portalRoles.map((portal) => (
+                    <Link
+                      key={portal.key}
+                      href={`/login?role=${portal.role || portal.key}`}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-300 hover:bg-blue-50"
+                    >
+                      {portal.label}
+                    </Link>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

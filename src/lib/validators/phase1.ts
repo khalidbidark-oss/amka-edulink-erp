@@ -2,13 +2,18 @@ import { z } from "zod";
 import { CourseLevel, UserRole } from "@prisma/client";
 
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Please enter a valid email address"),
+  email: z.string().trim().min(2, "Please enter your email or ID").optional(),
+  identifier: z.string().trim().min(2, "Please enter your email or ID").optional(),
   password: z.string().min(6, "Password must be at least 6 characters"),
+  portalScope: z.enum(["EDULINK", "AGENT", "STUDENT"]).optional().default("EDULINK"),
   portalRole: z
     .enum(["super_admin", "admin", "accountant", "admission_handler"])
     .optional(),
   selectedUserId: z.string().trim().optional().nullable(),
   selectedRole: z.nativeEnum(UserRole).optional().nullable(),
+}).refine((d) => Boolean(d.identifier || d.email), {
+  message: "Please enter your registered email or ID",
+  path: ["email"],
 });
 
 export const forgotPasswordSchema = z.object({
