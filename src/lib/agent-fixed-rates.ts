@@ -6,6 +6,8 @@ export interface MouFeeInclusionItem {
   key: string;
   label: string;
   status: "INCLUDED" | "EXCLUDED";
+  included?: boolean;
+  isCustom?: boolean;
   note?: string;
 }
 
@@ -583,12 +585,15 @@ export function normalizeFeeInclusions(raw: unknown): MouFeeInclusionItem[] {
   return raw
     .map((item, idx) => {
       const obj = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
-      const label = String(obj.label ?? "").trim();
+      const label = String(obj.label ?? obj.item ?? "").trim();
       if (!label) return null;
-      const status = String(obj.status ?? "").toUpperCase() === "INCLUDED" ? "INCLUDED" : "EXCLUDED";
+      const isInc =
+        obj.included === true || String(obj.status ?? "").toUpperCase() === "INCLUDED";
+      const status = isInc ? "INCLUDED" : "EXCLUDED";
       const key = String(obj.key ?? `custom_${idx + 1}`).trim() || `custom_${idx + 1}`;
       const note = String(obj.note ?? "").trim();
-      return { key, label, status, note } as MouFeeInclusionItem;
+      const isCustom = Boolean(obj.isCustom) || key.startsWith("custom_");
+      return { key, label, status, included: isInc, isCustom, note } as MouFeeInclusionItem;
     })
     .filter((x): x is MouFeeInclusionItem => x !== null);
 }

@@ -194,7 +194,7 @@ export async function generateAgentMouPdfBuffer(input: AgentMouPdfInput): Promis
       const isInc = item.status === "INCLUDED";
       doc.font("Helvetica").fontSize(7.8).fillColor("#0f172a").text(String(idx + 1), x + 5, y + 4.5, { width: 24 });
       doc.font("Helvetica-Bold").text(item.label, x + 32, y + 4.5, { width: 185, ellipsis: true });
-      doc.text(isInc ? "INCLUDED" : "EXCLUDED", x + 220, y + 4.5, { width: 115 });
+      doc.text(isInc ? "[✓] Included" : "[ ] Excluded", x + 220, y + 4.5, { width: 115 });
       doc.font("Helvetica").fillColor("#334155").text(item.note || "—", x + 338, y + 4.5, { width: 180, ellipsis: true });
       y += 17;
     });

@@ -68,6 +68,8 @@ interface MouFeeItem {
   key: string;
   label: string;
   status: "INCLUDED" | "EXCLUDED";
+  included?: boolean;
+  isCustom?: boolean;
   note?: string;
 }
 
@@ -169,6 +171,8 @@ export function AgentFixedRatesClient({
   const [mouMatrix, setMouMatrix] = React.useState<MouFeeItem[]>(DEFAULT_MATRIX);
   const [mouSchedule, setMouSchedule] = React.useState<MouPaymentStage[]>(DEFAULT_SCHEDULE);
   const [customFeeLabel, setCustomFeeLabel] = React.useState("");
+  const [customFeeHint, setCustomFeeHint] = React.useState<string | null>(null);
+  const customFeeInputRef = React.useRef<HTMLInputElement | null>(null);
   const [savingMou, setSavingMou] = React.useState(false);
 
   const loadAll = React.useCallback(async () => {
@@ -285,19 +289,34 @@ export function AgentFixedRatesClient({
     setTab("MOU");
   }
 
-  function addCustomFeeItem() {
+  function handleAddFeeItem() {
     const label = customFeeLabel.trim();
-    if (!label) return;
+    if (!label) {
+      setCustomFeeHint("Enter a fee item name first, e.g. Clinical Kit or Migration Fee");
+      customFeeInputRef.current?.focus();
+      return;
+    }
+    const exists = mouMatrix.some(
+      (item) => item.label.trim().toLowerCase() === label.toLowerCase()
+    );
+    if (exists) {
+      toast.error(`"${label}" is already in the fee inclusions list.`);
+      customFeeInputRef.current?.focus();
+      return;
+    }
     setMouMatrix((prev) => [
       ...prev,
       {
         key: `custom_${Date.now()}`,
         label,
-        status: "EXCLUDED",
+        status: "INCLUDED",
+        included: true,
+        isCustom: true,
         note: "",
       },
     ]);
     setCustomFeeLabel("");
+    setCustomFeeHint(null);
   }
 
   async function handleSaveMou(e: React.FormEvent) {
@@ -712,6 +731,140 @@ export function AgentFixedRatesClient({
               );
             })()}
 
+            {/* Annexure B: Admission Fee Inclusions & Exclusions (Tick Boxes) */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-bold text-slate-900">
+                    Annexure B — Admission Fee Inclusions &amp; Exclusions
+                  </Label>
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    {mouMatrix.filter((i) => i.status === "INCLUDED").length} of {mouMatrix.length} Included
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setMouMatrix((prev) =>
+                        prev.map((x) => ({ ...x, status: "INCLUDED", included: true }))
+                      )
+                    }
+                  >
+                    Tick All
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setMouMatrix((prev) =>
+                        prev.map((x) => ({ ...x, status: "EXCLUDED", included: false }))
+                      )
+                    }
+                  >
+                    Untick All
+                  </Button>
+                  <Input
+                    ref={customFeeInputRef}
+                    placeholder="Add custom fee item (e.g. Clinical Kit)"
+                    value={customFeeLabel}
+                    onChange={(e) => {
+                      setCustomFeeLabel(e.target.value);
+                      if (customFeeHint) setCustomFeeHint(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddFeeItem();
+                      }
+                    }}
+                    className="h-8 text-xs w-56"
+                  />
+                  <Button type="button" size="sm" variant="outline" onClick={handleAddFeeItem}>
+                    + Add Item
+                  </Button>
+                </div>
+              </div>
+              {customFeeHint && (
+                <p className="text-xs font-medium text-amber-700">{customFeeHint}</p>
+              )}
+
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {mouMatrix.map((item, idx) => {
+                  const isChecked = item.status === "INCLUDED";
+                  const isCustomItem = Boolean(item.isCustom) || item.key.startsWith("custom_");
+                  return (
+                    <div
+                      key={item.key}
+                      className="grid gap-2 sm:grid-cols-12 items-center px-3 py-2 text-xs hover:bg-slate-50/70"
+                    >
+                      <label className="sm:col-span-5 flex items-center gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() =>
+                            setMouMatrix((prev) =>
+                              prev.map((x, i) =>
+                                i === idx
+                                  ? {
+                                      ...x,
+                                      status: isChecked ? "EXCLUDED" : "INCLUDED",
+                                      included: !isChecked,
+                                    }
+                                  : x
+                              )
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <span className="font-semibold text-slate-800">{item.label}</span>
+                      </label>
+                      <div className="sm:col-span-2">
+                        {isChecked ? (
+                          <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            ✓ Included
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                            Excluded / Extra
+                          </span>
+                        )}
+                      </div>
+                      <div className="sm:col-span-4">
+                        <Input
+                          value={item.note || ""}
+                          onChange={(e) =>
+                            setMouMatrix((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, note: e.target.value } : x))
+                            )
+                          }
+                          placeholder="Optional note..."
+                          className="h-7 text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        {isCustomItem && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMouMatrix((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            title="Remove custom item"
+                            className="rounded p-1 text-red-500 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Annexure C: Yearly Payment Schedule */}
             <div className="space-y-2">
               <Label className="text-sm font-bold text-slate-900">
@@ -742,81 +895,6 @@ export function AgentFixedRatesClient({
                           )
                         }
                         placeholder="Amount / installment note"
-                        className="h-7 text-xs"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Fee Inclusions / Exclusions Matrix */}
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label className="text-sm font-bold text-slate-900">
-                  Schedule B — Admission Fee Inclusions & Exclusions Matrix
-                </Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    placeholder="Add custom fee item (e.g. Clinical Kit)"
-                    value={customFeeLabel}
-                    onChange={(e) => setCustomFeeLabel(e.target.value)}
-                    className="h-8 text-xs w-56"
-                  />
-                  <Button type="button" size="sm" variant="outline" onClick={addCustomFeeItem}>
-                    + Add Item
-                  </Button>
-                </div>
-              </div>
-
-              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {mouMatrix.map((item, idx) => (
-                  <div
-                    key={item.key}
-                    className="grid gap-2 sm:grid-cols-12 items-center px-3 py-2 text-xs"
-                  >
-                    <div className="sm:col-span-4 font-semibold text-slate-800">{item.label}</div>
-                    <div className="sm:col-span-4 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMouMatrix((prev) =>
-                            prev.map((x, i) => (i === idx ? { ...x, status: "INCLUDED" } : x))
-                          )
-                        }
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold border transition ${
-                          item.status === "INCLUDED"
-                            ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-white text-slate-600 border-slate-200"
-                        }`}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Included
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMouMatrix((prev) =>
-                            prev.map((x, i) => (i === idx ? { ...x, status: "EXCLUDED" } : x))
-                          )
-                        }
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold border transition ${
-                          item.status === "EXCLUDED"
-                            ? "bg-red-600 text-white border-red-600"
-                            : "bg-white text-slate-600 border-slate-200"
-                        }`}
-                      >
-                        <XCircle className="h-3.5 w-3.5" /> Excluded
-                      </button>
-                    </div>
-                    <div className="sm:col-span-4">
-                      <Input
-                        value={item.note || ""}
-                        onChange={(e) =>
-                          setMouMatrix((prev) =>
-                            prev.map((x, i) => (i === idx ? { ...x, note: e.target.value } : x))
-                          )
-                        }
-                        placeholder="Optional note..."
                         className="h-7 text-xs"
                       />
                     </div>

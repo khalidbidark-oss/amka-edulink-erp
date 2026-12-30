@@ -178,24 +178,35 @@ export function AgentPortalFixedRatesClient() {
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {activeMou.feeInclusions.map((item) => (
-              <div key={item.key} className="grid gap-2 sm:grid-cols-12 items-center px-3.5 py-2.5 text-xs">
-                <div className="sm:col-span-4 font-semibold text-slate-900">{item.label}</div>
-                <div className="sm:col-span-3">
-                  {item.status === "INCLUDED" ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Included
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 font-semibold text-red-700">
-                      <XCircle className="h-3.5 w-3.5" /> Excluded / Extra
-                    </span>
-                  )}
-                </div>
-                <div className="sm:col-span-5 text-slate-500">{item.note || "—"}</div>
-              </div>
-            ))}
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              Annexure B — Admission Fee Inclusions &amp; Exclusions
+            </p>
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {activeMou.feeInclusions.map((item) => {
+                const isInc = item.status === "INCLUDED";
+                return (
+                  <div key={item.key} className="grid gap-2 sm:grid-cols-12 items-center px-3.5 py-2.5 text-xs">
+                    <div className="sm:col-span-5 flex items-center gap-2 font-semibold text-slate-900">
+                      <span className="font-mono text-sm">{isInc ? "☑" : "☐"}</span>
+                      <span>{item.label}</span>
+                    </div>
+                    <div className="sm:col-span-3">
+                      {isInc ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 font-semibold text-emerald-700">
+                          ✓ Included
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 font-medium text-slate-600">
+                          Excluded / Extra
+                        </span>
+                      )}
+                    </div>
+                    <div className="sm:col-span-4 text-slate-500">{item.note || "—"}</div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {activeMou.paymentSchedule && activeMou.paymentSchedule.length > 0 && (

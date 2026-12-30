@@ -16,6 +16,8 @@ const feeItemSchema = z.object({
   key: z.string().trim().min(1),
   label: z.string().trim().min(1).max(120),
   status: z.enum(["INCLUDED", "EXCLUDED"]),
+  included: z.boolean().optional(),
+  isCustom: z.boolean().optional(),
   note: z.string().trim().max(240).optional().default(""),
 });
 
