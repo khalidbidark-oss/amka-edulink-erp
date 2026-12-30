@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import * as React from "react";
 import Link from "next/link";
@@ -32,6 +32,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { UnifiedStudentRegistrationForm } from "@/components/shared/UnifiedStudentRegistrationForm";
 import type {
   PublicCatalogData,
   PublicCollegeItem,
@@ -134,7 +135,7 @@ export function PublicSiteClient({
   );
   const [lightboxPhoto, setLightboxPhoto] = React.useState<PublicGalleryItem | null>(null);
 
-  // Courses filter (strictly Courses ONLY — NO college filter!)
+  // Courses filter (strictly Courses ONLY â€” NO college filter!)
   const [courseSearch, setCourseSearch] = React.useState("");
   const [courseLevelFilter, setCourseLevelFilter] = React.useState("ALL");
 
@@ -441,7 +442,7 @@ export function PublicSiteClient({
       return;
     }
     if (!twelfthCalc.ready) {
-      setFormError("Please enter valid marks (0–100) for all 4 subjects: English, Physics, Chemistry, and Biology.");
+      setFormError("Please enter valid marks (0â€“100) for all 4 subjects: English, Physics, Chemistry, and Biology.");
       return;
     }
 
@@ -979,7 +980,7 @@ export function PublicSiteClient({
       </section>
       )}
 
-      {/* Live Explore Courses Section — ONLY UNIQUE COURSES (NO COLLEGE NAMES) */}
+      {/* Live Explore Courses Section â€” ONLY UNIQUE COURSES (NO COLLEGE NAMES) */}
       {s.showCoursesSection && (
       <section id="courses" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
@@ -1070,7 +1071,7 @@ export function PublicSiteClient({
                     {course.name}
                   </h3>
                   <p className="mt-0.5 text-xs font-medium text-blue-700">
-                    AMKA EduLink · {course.department}
+                    AMKA EduLink Â· {course.department}
                   </p>
 
                   <p className="mt-3 text-xs text-slate-600 line-clamp-2">
@@ -1120,7 +1121,7 @@ export function PublicSiteClient({
                 href="/our-faculty"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-800 self-start sm:self-auto"
               >
-                View All Faculty →
+                View All Faculty â†’
               </Link>
             </div>
             <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -1262,7 +1263,7 @@ export function PublicSiteClient({
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500 truncate">
                       {photo.collegeName ?? "AMKA EduLink"}
-                      {photo.eventDate ? ` · ${photo.eventDate}` : ""}
+                      {photo.eventDate ? ` Â· ${photo.eventDate}` : ""}
                     </p>
                     {photo.caption && (
                       <p className="mt-1.5 text-xs text-slate-600 line-clamp-2">
@@ -1337,7 +1338,7 @@ export function PublicSiteClient({
                 {
                   step: "1",
                   title: "Instant 12th Eligibility Check",
-                  desc: "Auto-calculated strictly as (English + Physics + Chemistry + Biology) / 400 × 100.",
+                  desc: "Auto-calculated strictly as (English + Physics + Chemistry + Biology) / 400 Ã— 100.",
                 },
                 {
                   step: "2",
@@ -1371,481 +1372,25 @@ export function PublicSiteClient({
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
             >
               <Handshake className="h-4 w-4" />
-              Are you an Admission Agent? Register as Partner →
+              Are you an Admission Agent? Register as Partner â†’
             </button>
           </div>
 
           <div className="lg:col-span-8">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-              {successInfo ? (
-                <div className="space-y-5 text-center py-6">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                    <CheckCircle2 className="h-8 w-8" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-slate-900">
-                      Registration Received!
-                    </h3>
-                    <p className="mt-2 text-sm text-slate-600">{successInfo.message}</p>
-                  </div>
-
-                  <div className="mx-auto max-w-md rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
-                      Your Reference ID
-                    </p>
-                    <p className="font-mono text-2xl font-bold text-emerald-900">
-                      {successInfo.referenceId}
-                    </p>
-                    {successInfo.courseName && (
-                      <p className="text-xs text-emerald-800">
-                        Institution: <strong>AMKA EduLink</strong> · Course: {successInfo.courseName}
-                        {successInfo.programLevelLabel ? ` (${successInfo.programLevelLabel})` : ""}
-                      </p>
-                    )}
-                    {successInfo.twelfthPercent !== null && (
-                      <div className="pt-1 flex items-center justify-center gap-2 text-xs">
-                        <span className="font-semibold text-slate-700">
-                          12th % (E+P+C+B): {successInfo.twelfthPercent.toFixed(2)}%
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
-                            successInfo.eligibilityStatus === "Eligible"
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                              : "bg-red-100 text-red-700 border border-red-300"
-                          }`}
-                        >
-                          {successInfo.eligibilityStatus === "Eligible"
-                            ? "Eligible (50% & Above)"
-                            : "Not Eligible (Below 50%)"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mx-auto max-w-md rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-left text-xs text-amber-900">
-                    <p className="font-bold">Mandatory Original Document Verification:</p>
-                    <p className="mt-0.5 leading-relaxed">
-                      Download your Provisional Registration Receipt below for the exact{" "}
-                      <strong>{successInfo.programLevelLabel || "course-wise"}</strong>{" "}
-                      original documents checklist. Physical verification at the college is
-                      mandatory to confirm admission.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                    {successInfo.receiptPdfUrl && (
-                      <a
-                        href={successInfo.receiptPdfUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-blue-800 transition-colors"
-                      >
-                        <BookOpen className="h-4 w-4" />
-                        Download Registration Confirmation Receipt (PDF)
-                      </a>
-                    )}
-                    <a
-                      href={buildWhatsAppUrl(
-                        effectiveWhatsapp || successInfo.collegePhone,
-                        `Hello ${s.brandName}, I submitted my student registration. Reference ID: ${successInfo.referenceId}.`
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      Chat on WhatsApp
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setSuccessInfo(null)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      Submit Another Registration
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleRegistrationSubmit} className="space-y-5">
-                  {/* Honeypot anti-spam field */}
-                  <div className="hidden" aria-hidden="true">
-                    <label htmlFor="companyWebsite">Leave empty</label>
-                    <input
-                      id="companyWebsite"
-                      name="companyWebsite"
-                      type="text"
-                      tabIndex={-1}
-                      autoComplete="off"
-                      value={companyWebsite}
-                      onChange={(e) => setCompanyWebsite(e.target.value)}
-                    />
-                  </div>
-
-                  {formError && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
-                      {formError}
-                    </div>
-                  )}
-
-                  {/* Institution & Course */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Preferred Institution
-                      </label>
-                      <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-bold text-blue-950">
-                        <span>AMKA EduLink</span>
-                        <span className="rounded bg-blue-900 px-2 py-0.5 text-[10px] font-semibold text-white">
-                          Official
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-course" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Preferred Course <span className="text-red-500">*</span>
-                      </label>
-                      <select
-                        id="reg-course"
-                        required
-                        value={courseId}
-                        onChange={(e) => setCourseId(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      >
-                        <option value="">Select preferred course...</option>
-                        {uniqueCourses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.level})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Personal Details */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="reg-name" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Student Name <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="reg-name"
-                        type="text"
-                        required
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Full name as per Aadhaar"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-dob" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Date of Birth <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="reg-dob"
-                        type="date"
-                        required
-                        value={dob}
-                        onChange={(e) => setDob(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-father" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Father Name <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="reg-father"
-                        type="text"
-                        required
-                        value={fatherName}
-                        onChange={(e) => setFatherName(e.target.value)}
-                        placeholder="Father's full name"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-mother" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Mother Name <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="reg-mother"
-                        type="text"
-                        required
-                        value={motherName}
-                        onChange={(e) => setMotherName(e.target.value)}
-                        placeholder="Mother's full name"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-phone" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Mobile / WhatsApp Number <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="reg-phone"
-                        type="tel"
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="10-digit mobile number"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-email" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Email Address <span className="text-slate-400 font-normal">(optional)</span>
-                      </label>
-                      <input
-                        id="reg-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="student@example.com"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-                  </div>
-
-                  {/* 10th % & NEET Rank */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="reg-10th" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        10th Percentage (%) <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="reg-10th"
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        max={100}
-                        required
-                        value={tenthPercent}
-                        onChange={(e) => setTenthPercent(e.target.value)}
-                        placeholder="e.g. 82.5"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-neet" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        NEET Exam Ranking <span className="text-slate-400 font-normal">(optional)</span>
-                      </label>
-                      <input
-                        id="reg-neet"
-                        type="text"
-                        value={neetRank}
-                        onChange={(e) => setNeetRank(e.target.value)}
-                        placeholder="All India Rank (leave blank if N/A)"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-                  </div>
-
-                  {/* 12th Marks Section (Strictly 4 subjects ONLY) */}
-                  <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-blue-900">
-                          12th Marks — Auto-Calculated (Out of 100 Each)
-                        </h3>
-                        <p className="text-[11px] text-slate-600">
-                          Percentage is calculated strictly from English + Physics + Chemistry + Biology only.
-                        </p>
-                      </div>
-                      {twelfthCalc.ready && (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${
-                            twelfthCalc.eligible
-                              ? "border-emerald-300 bg-emerald-100 text-emerald-800"
-                              : "border-red-300 bg-red-100 text-red-700"
-                          }`}
-                        >
-                          {twelfthCalc.eligible ? (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                          ) : (
-                            <XCircle className="h-3.5 w-3.5" />
-                          )}
-                          {twelfthCalc.eligible
-                            ? "Eligible (50% & Above)"
-                            : "Not Eligible (Below 50%)"}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <div>
-                        <label htmlFor="reg-eng" className="mb-1 block text-xs font-semibold text-slate-700">
-                          English *
-                        </label>
-                        <input
-                          id="reg-eng"
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          required
-                          placeholder="0–100"
-                          value={englishMarks}
-                          onChange={(e) => setEnglishMarks(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="reg-phy" className="mb-1 block text-xs font-semibold text-slate-700">
-                          Physics *
-                        </label>
-                        <input
-                          id="reg-phy"
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          required
-                          placeholder="0–100"
-                          value={physicsMarks}
-                          onChange={(e) => setPhysicsMarks(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="reg-chem" className="mb-1 block text-xs font-semibold text-slate-700">
-                          Chemistry *
-                        </label>
-                        <input
-                          id="reg-chem"
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          required
-                          placeholder="0–100"
-                          value={chemistryMarks}
-                          onChange={(e) => setChemistryMarks(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="reg-bio" className="mb-1 block text-xs font-semibold text-slate-700">
-                          Biology *
-                        </label>
-                        <input
-                          id="reg-bio"
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          required
-                          placeholder="0–100"
-                          value={biologyMarks}
-                          onChange={(e) => setBiologyMarks(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-                      <span className="text-xs font-semibold text-slate-600">
-                        Calculated 12th Percentage (4 Subjects Total:{" "}
-                        {twelfthCalc.ready ? `${twelfthCalc.total} / 400` : "— / 400"})
-                      </span>
-                      <span className="font-mono text-lg font-bold text-blue-900">
-                        {twelfthCalc.ready ? `${twelfthCalc.percentage.toFixed(2)}%` : "—%"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Aadhaar Details */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="reg-aadhaar" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Aadhaar Number (12 Digits) <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="reg-aadhaar"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={14}
-                        required
-                        value={aadhaarNumber}
-                        onChange={(e) =>
-                          setAadhaarNumber(e.target.value.replace(/[^\d\s]/g, "").slice(0, 14))
-                        }
-                        placeholder="12-digit Aadhaar number"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                      <p className="mt-1 text-[10px] text-slate-500">
-                        Encrypted securely — visible only to authorized admission staff.
-                      </p>
-                    </div>
-
-                    <div>
-                      <label htmlFor="reg-notes" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Message / Notes <span className="text-slate-400 font-normal">(optional)</span>
-                      </label>
-                      <input
-                        id="reg-notes"
-                        type="text"
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Hostel, scholarship, or callback timing..."
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label htmlFor="reg-ref" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Referral / Agent Code <span className="text-slate-400 font-normal">(optional)</span>
-                      </label>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                        <input
-                          id="reg-ref"
-                          type="text"
-                          value={referralCode}
-                          onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                          placeholder="e.g. AGT-0001"
-                          className="sm:w-56 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                        />
-                        {verifiedReferral && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-                            ✓ Referred by: {verifiedReferral.agencyName} ({verifiedReferral.agentCode})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="reg-address" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      Aadhaar Address (Full Address) <span className="text-red-500">*</span>
-                    </label>
-                    <textarea
-                      id="reg-address"
-                      rows={2}
-                      required
-                      value={aadhaarAddress}
-                      onChange={(e) => setAadhaarAddress(e.target.value)}
-                      placeholder="Complete residential address as printed on Aadhaar card"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={submitting || uniqueCourses.length === 0}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-900 px-6 py-3 text-sm font-bold text-white shadow-xs hover:bg-blue-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Send className="h-4 w-4" />
-                    {submitting ? "Submitting Registration..." : "Submit Student Registration"}
-                  </button>
-                </form>
-              )}
+              <UnifiedStudentRegistrationForm
+                mode="PUBLIC"
+                publicCourses={uniqueCourses.map((c) => ({
+                  id: c.id,
+                  code: c.level,
+                  name: c.name,
+                  level: c.level,
+                  durationLabel: c.durationLabel,
+                }))}
+                defaultPhone={effectivePhone}
+                whatsappNumber={effectiveWhatsapp}
+                brandName={s.brandName}
+              />
             </div>
           </div>
         </div>
@@ -2124,7 +1669,7 @@ export function PublicSiteClient({
                         type="text"
                         value={agExperienceIntake}
                         onChange={(e) => setAgExperienceIntake(e.target.value)}
-                        placeholder="e.g. 5 years, 20–30 students/year"
+                        placeholder="e.g. 5 years, 20â€“30 students/year"
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                       />
                     </div>
@@ -2294,7 +1839,7 @@ export function PublicSiteClient({
                       rel="noopener noreferrer"
                       className="inline-block text-blue-400 hover:underline text-[11px]"
                     >
-                      View on Google Maps ↗
+                      View on Google Maps â†—
                     </a>
                   )}
                   {effectiveWhatsapp && (
@@ -2319,7 +1864,7 @@ export function PublicSiteClient({
           </div>
 
           <div className="mt-10 border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-            <p>{s.footerCopyrightText || `© ${new Date().getFullYear()} ${s.brandName}. All rights reserved.`}</p>
+            <p>{s.footerCopyrightText || `Â© ${new Date().getFullYear()} ${s.brandName}. All rights reserved.`}</p>
             <p>Secure Multi-College Admission &amp; ERP Platform</p>
           </div>
         </div>
@@ -2416,7 +1961,7 @@ export function PublicSiteClient({
                             </span>
                           </div>
                           <p className="mt-0.5 text-xs text-slate-500">
-                            {course.department} · {formatDuration(course.durationMonths)} ·{" "}
+                            {course.department} Â· {formatDuration(course.durationMonths)} Â·{" "}
                             Eligibility: {course.eligibility}
                           </p>
                         </div>

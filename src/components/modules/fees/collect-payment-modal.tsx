@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { CollegeAccountSelector } from "@/components/shared/CollegeAccountSelector";
 import { formatINR } from "@/lib/utils";
 import {
   buildWhatsAppShareUrl,
@@ -57,6 +58,7 @@ export function CollectPaymentModal({
   const [lumpSumInput, setLumpSumInput] = React.useState("");
   const [payDate, setPayDate] = React.useState(todayIsoDate());
   const [method, setMethod] = React.useState<PaymentModeOption>(canOfflinePay ? "CASH" : "RAZORPAY");
+  const [accountBookId, setAccountBookId] = React.useState("");
   const [refNo, setRefNo] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [saving, setSaving] = React.useState(false);
@@ -488,6 +490,17 @@ export function CollectPaymentModal({
                 <option value="RAZORPAY">Razorpay Online</option>
               </Select>
             </div>
+            {canOfflinePay && method !== "RAZORPAY" && (
+              <div className="sm:col-span-2">
+                <CollegeAccountSelector
+                  collegeId={assignments[0]?.college?.id ?? null}
+                  paymentMode={method}
+                  value={accountBookId}
+                  onChange={(id) => setAccountBookId(id)}
+                  label="Deposit Into Cash / Bank Account"
+                />
+              </div>
+            )}
             <div>
               <Label>
                 Transaction / UTR / Cheque No.{" "}

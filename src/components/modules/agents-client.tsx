@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import { EmptyState, ErrorAlert, StatCard, TableSkeleton } from "@/components/states/states";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { CommissionCalcType, UserRole } from "@prisma/client";
@@ -1179,6 +1180,26 @@ export function AgentsClient({
       {/* Smart Commission Rule Modal */}
       <Modal open={ruleModalOpen} onClose={() => setRuleModalOpen(false)} title={editingRule ? "Edit Commission Rule" : "Add Smart Commission Rule"} size="lg">
         <form onSubmit={saveRule} className="space-y-4">
+          <AcademicCascadeSelector
+            showCollege
+            showSession
+            showCourse
+            allowAllOption
+            value={{
+              collegeId: ruleForm.collegeId,
+              sessionId: ruleForm.academicSessionId,
+              courseId: ruleForm.courseId,
+            }}
+            onChange={(next) =>
+              setRuleForm({
+                ...ruleForm,
+                collegeId: next.collegeId === "ALL" ? "" : next.collegeId,
+                academicSessionId: next.sessionId === "ALL" ? "" : next.sessionId,
+                courseId: next.courseId === "ALL" ? "" : next.courseId,
+              })
+            }
+            gridClassName="grid grid-cols-1 sm:grid-cols-3 gap-3.5"
+          />
           <div>
             <Label>Rule Label *</Label>
             <Input

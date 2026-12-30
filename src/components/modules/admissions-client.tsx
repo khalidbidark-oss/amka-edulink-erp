@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { UnifiedStudentRegistrationForm } from "@/components/shared/UnifiedStudentRegistrationForm";
 import {
   EmptyState,
   ErrorAlert,

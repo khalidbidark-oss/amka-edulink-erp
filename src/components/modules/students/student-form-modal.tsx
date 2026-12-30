@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { UnifiedStudentRegistrationForm } from "@/components/shared/UnifiedStudentRegistrationForm";
 import type { StudentStatus } from "@prisma/client";
 
 const STUDENT_STATUS_OPTIONS: Array<{ value: StudentStatus; label: string }> = [
@@ -246,7 +247,17 @@ export function StudentFormModal({
       description="Changes automatically sync across Fees, Hostel & Transport, ID Cards, and Admissions."
       size="xl"
     >
-      {loading ? (
+      {mode === "create" ? (
+        <UnifiedStudentRegistrationForm
+          mode="DIRECT_ENROLL"
+          agents={agents}
+          onSuccess={async () => {
+            await onSuccess();
+            onClose();
+          }}
+          onCancel={onClose}
+        />
+      ) : loading ? (
         <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading student details...
         </div>
@@ -279,16 +290,16 @@ export function StudentFormModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-lg bg-slate-50 border border-slate-200 p-3">
             <div>
-              <Label>Enrollment No. {mode === "create" ? "(auto if blank)" : isSuperAdmin ? "*" : ""}</Label>
+              <Label>Enrollment No. {isSuperAdmin ? "*" : ""}</Label>
               <Input
                 value={form.enrollmentNo}
                 onChange={(e) => setForm({ ...form, enrollmentNo: e.target.value })}
-                disabled={mode === "edit" && !isSuperAdmin}
+                disabled={!isSuperAdmin}
                 placeholder="Auto-generated"
                 className="font-mono"
               />
             </div>
-            {(isSuperAdmin || mode === "create") && (
+            {isSuperAdmin && (
               <div>
                 <Label>College *</Label>
                 <Select
@@ -381,46 +392,6 @@ export function StudentFormModal({
             <div><Label>City</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></div>
           </div>
 
-          {mode === "create" && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5 text-xs">
-              <label className="flex items-start gap-2 cursor-pointer text-emerald-950">
-                <input
-                  type="checkbox"
-                  checked={form.autoAssignFees}
-                  onChange={(e) => setForm({ ...form, autoAssignFees: e.target.checked })}
-                  className="mt-0.5 h-4 w-4 rounded"
-                />
-                <span>
-                  <strong>Auto-assign Course Year-Wise Itemized Fees</strong> (College/Tuition, Registration, Eligibility, Library, Sports, ID Card &amp; Dress)
-                </span>
-              </label>
-              {form.autoAssignFees && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6">
-                  <div>
-                    <Label>Tuition Fee Concession / Discount (INR)</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={form.tuitionDiscountAmount}
-                      onChange={(e) => setForm({ ...form, tuitionDiscountAmount: e.target.value })}
-                      className="bg-white h-8"
-                      placeholder="0 (applies to Tuition only)"
-                    />
-                  </div>
-                  <div>
-                    <Label>Concession Reason (optional)</Label>
-                    <Input
-                      value={form.tuitionDiscountReason}
-                      onChange={(e) => setForm({ ...form, tuitionDiscountReason: e.target.value })}
-                      className="bg-white h-8"
-                      placeholder="e.g., Merit Scholarship"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
           <div>
             <Label>Remarks</Label>
             <Textarea rows={2} value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
@@ -429,7 +400,7 @@ export function StudentFormModal({
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={saving}>
-              {saving ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...</> : mode === "edit" ? "Save Changes" : "Enroll Student"}
+              {saving ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...</> : "Save Changes"}
             </Button>
           </div>
         </form>

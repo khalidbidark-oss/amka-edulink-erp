@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { UnifiedStudentRegistrationForm } from "@/components/shared/UnifiedStudentRegistrationForm";
 import {
   EmptyState,
   ErrorAlert,
@@ -545,9 +546,20 @@ export function LeadsClient({
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Capture New Lead"
-        size="lg"
+        title={role === "AGENT" ? "Submit New Student / Lead" : "Capture New Lead"}
+        size="xl"
       >
+        {role === "AGENT" ? (
+          <UnifiedStudentRegistrationForm
+            mode="AGENT_SUBMIT"
+            agentBannerLabel="Authenticated Partner Agent"
+            onSuccess={async () => {
+              setCreateOpen(false);
+              await load();
+            }}
+            onCancel={() => setCreateOpen(false)}
+          />
+        ) : (
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {canPickCollege && (
@@ -612,7 +624,6 @@ export function LeadsClient({
               <Label>Lead Source</Label>
               <Select
                 value={form.source}
-                disabled={role === "AGENT"}
                 onChange={(e) => setForm({ ...form, source: e.target.value as LeadSource })}
               >
                 {LEAD_SOURCES.map((s) => (
@@ -655,6 +666,7 @@ export function LeadsClient({
             </Button>
           </div>
         </form>
+        )}
       </Modal>
 
       {/* Log Follow-up Modal */}

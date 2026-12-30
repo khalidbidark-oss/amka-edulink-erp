@@ -1,0 +1,14 @@
+# AMKA EduLink ERP — Single Source of Truth (SSOT) Rules
+# See ERP_ARCHITECTURE_RULES.md for full details.
+
+- Always import shared components from `src/components/shared/`:
+  - `AcademicCascadeSelector` (`src/components/shared/AcademicCascadeSelector.tsx`)
+  - `UnifiedStudentRegistrationForm` (`src/components/shared/UnifiedStudentRegistrationForm.tsx`)
+  - `CollegeAccountSelector` (`src/components/shared/CollegeAccountSelector.tsx`)
+  - `SmartPhotoUploader` (`src/components/shared/SmartPhotoUploader.tsx`)
+- Always import PDF branding from `src/lib/pdf/officialHeader.ts`.
+- Always fetch master dropdowns from `GET /api/master/options` (`cache: "no-store"`).
+- Never create duplicate student registration forms or standalone College/Course/Department/Year dropdowns.
+- Always display Full College Name and Full Course Name (never raw codes alone).
+- Always enforce RBAC (`requirePermission`) while keeping `SUPER_ADMIN` 100% unrestricted.
+- Always use `export const dynamic = "force-dynamic"` on ERP API routes.
