@@ -119,7 +119,58 @@ export async function GET(req: NextRequest) {
       data = data.filter((s) => s.pendingBalance > 0.01);
     }
 
-    return NextResponse.json({ data }, { headers: { "Cache-Control": "no-store" } });
+    // Also fetch central AMKA EduLink submissions by this agent not yet enrolled
+    const pendingLeads = await db.lead.findMany({
+      where: {
+        agentId: agent.id,
+        approvedStudentId: null,
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        referenceNo: true,
+        fullName: true,
+        phone: true,
+        department: true,
+        masterCourseId: true,
+        admissionYear: true,
+        approvalStatus: true,
+        rejectionReason: true,
+        createdAt: true,
+        course: { select: { name: true, code: true } },
+      },
+    });
+
+    const mcIds = Array.from(
+      new Set(pendingLeads.map((l) => l.masterCourseId).filter((id): id is string => Boolean(id)))
+    );
+    const masterCourses =
+      mcIds.length > 0
+        ? await db.masterCourse.findMany({
+            where: { id: { in: mcIds } },
+            select: { id: true, name: true, code: true, department: true },
+          })
+        : [];
+    const mcMap = new Map(masterCourses.map((mc) => [mc.id, mc]));
+
+    const submittedLeads = pendingLeads.map((l) => {
+      const mc = l.masterCourseId ? mcMap.get(l.masterCourseId) : null;
+      return {
+        id: l.id,
+        referenceNo: l.referenceNo || l.id.slice(-6).toUpperCase(),
+        fullName: l.fullName,
+        phone: l.phone,
+        department: l.department ?? mc?.department ?? "—",
+        courseName: mc?.name ?? l.course?.name ?? "—",
+        courseCode: mc?.code ?? l.course?.code ?? "",
+        admissionYear: l.admissionYear ?? 1,
+        approvalStatus: l.approvalStatus,
+        rejectionReason: l.rejectionReason,
+        createdAt: l.createdAt,
+      };
+    });
+
+    return NextResponse.json({ data, submittedLeads }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return handleApiError(err);
   }

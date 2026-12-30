@@ -155,8 +155,15 @@ export async function POST(
           courseId: course.id,
           sessionId: session.id,
           admissionSessionId: session.id,
-          currentYear: 1,
-          currentSemester: "1st Year",
+          currentYear: lead.admissionYear || 1,
+          currentSemester:
+            (lead.admissionYear || 1) === 1
+              ? "1st Year"
+              : (lead.admissionYear || 1) === 2
+                ? "2nd Year"
+                : (lead.admissionYear || 1) === 3
+                  ? "3rd Year"
+                  : `${lead.admissionYear}th Year`,
           agentId: lead.agentId,
           enrollmentNo,
           fullName: lead.fullName,
@@ -211,6 +218,7 @@ export async function POST(
             referenceNo: refNo,
             collegeId: college.id,
             courseId: course.id,
+            collegeAssigned: true,
             assignedCollegeId: college.id,
             approvedStudentId: student.id,
             approvalStatus: "APPROVED",
@@ -227,7 +235,9 @@ export async function POST(
             actorEmail: ctx.email,
             actorRole: ctx.role,
             module: "APPROVALS",
-            action: "APPROVE_STUDENT_REGISTRATION",
+            action: lead.agentId
+              ? "AGENT_STUDENT_COLLEGE_ASSIGNED"
+              : "APPROVE_STUDENT_REGISTRATION",
             entityType: "Lead",
             entityId: lead.id,
             newValue: {

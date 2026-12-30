@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
 
     const sp = req.nextUrl.searchParams;
     const statusFilter = (sp.get("status") ?? "ALL").trim().toUpperCase();
+    const sourceFilter = (sp.get("source") ?? "ALL").trim().toUpperCase();
     const eligibilityFilter = (sp.get("eligibility") ?? "ALL").trim();
     const search = (sp.get("search") ?? "").trim();
     const dateFrom = (sp.get("from") ?? "").trim();
@@ -53,13 +54,22 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // SUPER_ADMIN ALWAYS sees ALL website registrations regardless of sidebar DATA SCOPE.
+    // SUPER_ADMIN ALWAYS sees ALL website & central agent registrations regardless of sidebar DATA SCOPE.
     const studentWhere = {
-      source: LeadSource.WEBSITE,
-      ...(!isSuperAdmin && ctx.collegeId ? { collegeId: ctx.collegeId } : {}),
-      ...(statusFilter !== "ALL" && ["PENDING", "APPROVED", "REJECTED"].includes(statusFilter)
-        ? { approvalStatus: statusFilter }
+      source:
+        sourceFilter === "AGENT"
+          ? LeadSource.AGENT
+          : sourceFilter === "WEBSITE"
+            ? LeadSource.WEBSITE
+            : { in: [LeadSource.WEBSITE, LeadSource.AGENT] },
+      ...(!isSuperAdmin && ctx.collegeId
+        ? { OR: [{ collegeId: ctx.collegeId }, { collegeId: null }] }
         : {}),
+      ...(statusFilter === "PENDING"
+        ? { approvalStatus: { in: ["PENDING", "PENDING_COLLEGE_ASSIGNMENT"] } }
+        : statusFilter !== "ALL" && ["APPROVED", "REJECTED"].includes(statusFilter)
+          ? { approvalStatus: statusFilter }
+          : {}),
       ...(eligibilityFilter === "Eligible" || eligibilityFilter === "Not Eligible"
         ? { eligibilityStatus: eligibilityFilter }
         : {}),
@@ -114,6 +124,7 @@ export async function GET(req: NextRequest) {
         include: {
           college: { select: { id: true, name: true, code: true } },
           course: { select: { id: true, name: true, code: true, level: true } },
+          agent: { select: { id: true, agentCode: true, agencyName: true } },
           application: { select: { id: true, applicationNo: true, status: true } },
         },
       }),
@@ -124,23 +135,27 @@ export async function GET(req: NextRequest) {
       }),
       db.lead.count({
         where: {
-          source: LeadSource.WEBSITE,
-          approvalStatus: "PENDING",
-          ...(!isSuperAdmin && ctx.collegeId ? { collegeId: ctx.collegeId } : {}),
+          source: { in: [LeadSource.WEBSITE, LeadSource.AGENT] },
+          approvalStatus: { in: ["PENDING", "PENDING_COLLEGE_ASSIGNMENT"] },
+          ...(!isSuperAdmin && ctx.collegeId
+            ? { OR: [{ collegeId: ctx.collegeId }, { collegeId: null }] }
+            : {}),
         },
       }),
       db.lead.count({
         where: {
-          source: LeadSource.WEBSITE,
+          source: { in: [LeadSource.WEBSITE, LeadSource.AGENT] },
           approvalStatus: "APPROVED",
           ...(!isSuperAdmin && ctx.collegeId ? { collegeId: ctx.collegeId } : {}),
         },
       }),
       db.lead.count({
         where: {
-          source: LeadSource.WEBSITE,
+          source: { in: [LeadSource.WEBSITE, LeadSource.AGENT] },
           approvalStatus: "REJECTED",
-          ...(!isSuperAdmin && ctx.collegeId ? { collegeId: ctx.collegeId } : {}),
+          ...(!isSuperAdmin && ctx.collegeId
+            ? { OR: [{ collegeId: ctx.collegeId }, { collegeId: null }] }
+            : {}),
         },
       }),
       db.agentEnquiry.count({ where: { status: AgentEnquiryStatus.PENDING } }),
@@ -148,11 +163,25 @@ export async function GET(req: NextRequest) {
       db.agentEnquiry.count({ where: { status: AgentEnquiryStatus.REJECTED } }),
     ]);
 
+    const masterCourseIds = Array.from(
+      new Set(studentRows.map((l) => l.masterCourseId).filter((id): id is string => Boolean(id)))
+    );
+    const masterCourses =
+      masterCourseIds.length > 0
+        ? await db.masterCourse.findMany({
+            where: { id: { in: masterCourseIds } },
+            select: { id: true, name: true, code: true, department: true, level: true },
+          })
+        : [];
+    const mcMap = new Map(masterCourses.map((mc) => [mc.id, mc]));
+
     const students = studentRows.map((l) => {
-      const cat = detectProgramCategory(l.course?.name, l.course?.level);
+      const mc = l.masterCourseId ? mcMap.get(l.masterCourseId) : null;
+      const cat = detectProgramCategory(l.course?.name ?? mc?.name, l.course?.level ?? mc?.level);
       return {
         id: l.id,
         referenceNo: effectiveRef(l),
+        source: l.source,
         fullName: l.fullName,
         fatherName: l.fatherName,
         motherName: l.motherName,
@@ -171,6 +200,13 @@ export async function GET(req: NextRequest) {
         aadhaarAddress: l.aadhaarAddress,
         notes: l.notes,
         approvalStatus: l.approvalStatus,
+        collegeAssigned: l.collegeAssigned,
+        masterCourseId: l.masterCourseId,
+        masterCourse: mc ?? null,
+        department: l.department ?? mc?.department ?? null,
+        admissionYear: l.admissionYear ?? 1,
+        sessionId: l.sessionId,
+        agent: l.agent,
         rejectionReason: l.rejectionReason,
         assignedCollegeId: l.assignedCollegeId,
         approvedStudentId: l.approvedStudentId,

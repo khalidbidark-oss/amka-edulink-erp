@@ -26,9 +26,17 @@ export async function POST(
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
     assertRecordOwnership(ctx, {
-      collegeId: lead.collegeId,
+      collegeId: lead.collegeId ?? "",
       agentId: lead.agentId,
     });
+    if (!lead.collegeId || !lead.college) {
+      return NextResponse.json(
+        { error: "Please assign a college to this lead via Registrations & Approvals first." },
+        { status: 400 }
+      );
+    }
+    const targetCollegeId = lead.collegeId;
+    const targetCollegeCode = lead.college.code;
 
     if (lead.application) {
       return NextResponse.json(
@@ -46,7 +54,7 @@ export async function POST(
     }
 
     const course = await db.course.findFirst({
-      where: { id: courseId, collegeId: lead.collegeId },
+      where: { id: courseId, collegeId: targetCollegeId },
     });
     if (!course) {
       return NextResponse.json(
@@ -60,13 +68,13 @@ export async function POST(
         ? await db.academicSession.findFirst({
             where: {
               id: String(body.sessionId),
-              OR: [{ collegeId: lead.collegeId }, { collegeId: null }],
+              OR: [{ collegeId: targetCollegeId }, { collegeId: null }],
             },
           })
         : null) ??
       (await db.academicSession.findFirst({
         where: {
-          OR: [{ collegeId: lead.collegeId }, { collegeId: null }],
+          OR: [{ collegeId: targetCollegeId }, { collegeId: null }],
           isCurrent: true,
         },
         orderBy: { collegeId: "desc" },
@@ -81,14 +89,14 @@ export async function POST(
 
     const application = await db.$transaction(async (tx) => {
       const count = await tx.application.count({
-        where: { collegeId: lead.collegeId },
+        where: { collegeId: targetCollegeId },
       });
       const year = new Date().getFullYear();
-      const applicationNo = `${lead.college.code}-APP-${year}-${String(count + 1).padStart(4, "0")}`;
+      const applicationNo = `${targetCollegeCode}-APP-${year}-${String(count + 1).padStart(4, "0")}`;
 
       const app = await tx.application.create({
         data: {
-          collegeId: lead.collegeId,
+          collegeId: targetCollegeId,
           courseId: course.id,
           sessionId: session.id,
           leadId: lead.id,

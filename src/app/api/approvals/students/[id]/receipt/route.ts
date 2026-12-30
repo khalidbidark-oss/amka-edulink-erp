@@ -78,9 +78,9 @@ export async function GET(
     const courseName = lead.course?.name ?? "Selected Course";
     const programCategory = detectProgramCategory(courseName, lead.course?.level);
     const officeAddress = [
-      lead.college.address?.trim(),
-      lead.college.city?.trim(),
-      lead.college.state?.trim(),
+      lead.college?.address?.trim(),
+      lead.college?.city?.trim(),
+      lead.college?.state?.trim(),
     ]
       .filter(Boolean)
       .join(", ");
@@ -98,8 +98,8 @@ export async function GET(
       programCategory,
       statusLabel,
       officeAddress: officeAddress || "AMKA EduLink Head Office",
-      officePhone: lead.college.contactPhone,
-      officeEmail: lead.college.contactEmail,
+      officePhone: lead.college?.contactPhone ?? "",
+      officeEmail: lead.college?.contactEmail ?? "",
       studentName: lead.fullName,
       fatherName: lead.fatherName,
       motherName: lead.motherName,

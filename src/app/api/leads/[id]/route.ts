@@ -18,7 +18,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
     assertRecordOwnership(ctx, {
-      collegeId: existing.collegeId,
+      collegeId: existing.collegeId ?? "",
       agentId: existing.agentId,
     });
 
@@ -85,7 +85,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
     assertRecordOwnership(ctx, {
-      collegeId: existing.collegeId,
+      collegeId: existing.collegeId ?? "",
       agentId: existing.agentId,
     });
     if (existing.application) {

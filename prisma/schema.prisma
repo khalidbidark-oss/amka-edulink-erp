@@ -748,8 +748,12 @@ model AuditLog {
 
 model Lead {
   id             String     @id @default(cuid())
-  collegeId      String
+  collegeId      String?
   courseId       String?
+  masterCourseId String?    @map("master_course_id")
+  department     String?
+  admissionYear  Int        @default(1) @map("admission_year")
+  sessionId      String?    @map("session_id")
   assignedUserId String?
   agentId        String?
   fullName       String
@@ -779,6 +783,7 @@ model Lead {
   // Public Website Registration & Approval workflow
   referenceNo       String?   @unique
   approvalStatus    String    @default("PENDING")
+  collegeAssigned   Boolean   @default(false) @map("college_assigned")
   assignedCollegeId String?
   approvedStudentId String?
   rejectionReason   String?
@@ -787,7 +792,7 @@ model Lead {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
-  college       College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  college       College?       @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   course        Course?        @relation(fields: [courseId], references: [id], onDelete: SetNull)
   assignedStaff User?          @relation("LeadAssignedStaff", fields: [assignedUserId], references: [id], onDelete: SetNull)
   agent         AgentProfile?  @relation(fields: [agentId], references: [id], onDelete: SetNull)

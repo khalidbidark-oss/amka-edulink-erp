@@ -15,7 +15,9 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import {
   AcademicCascadeSelector,
+  fetchMasterOptions,
   type AcademicCascadeValue,
+  type MasterOptionsPayload,
 } from "@/components/shared/AcademicCascadeSelector";
 import {
   SmartPhotoUploader,
@@ -83,6 +85,51 @@ export function UnifiedStudentRegistrationForm({
     year: "1",
     subjectId: "",
   });
+
+  // Master options for AGENT_SUBMIT (Department + Master Course ONLY, NO College dropdown!)
+  const [masterOptions, setMasterOptions] = React.useState<MasterOptionsPayload | null>(null);
+  const [agentDept, setAgentDept] = React.useState("ALL");
+  const [agentMasterCourseId, setAgentMasterCourseId] = React.useState("");
+  const [agentSessionId, setAgentSessionId] = React.useState("");
+  const [agentAdmissionYear, setAgentAdmissionYear] = React.useState("1");
+
+  React.useEffect(() => {
+    if (!isAgentSubmit) return;
+    let mounted = true;
+    fetchMasterOptions(false).then((data) => {
+      if (!mounted || !data) return;
+      setMasterOptions(data);
+      const currentSession =
+        data.academic_sessions.find((s) => s.is_current) ?? data.academic_sessions[0];
+      if (currentSession) setAgentSessionId(currentSession.id);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [isAgentSubmit]);
+
+  const agentFilteredCourses = React.useMemo(() => {
+    const all = masterOptions?.master_courses ?? [];
+    if (!agentDept || agentDept === "ALL") return all;
+    return all.filter((c) => c.department === agentDept);
+  }, [masterOptions, agentDept]);
+
+  const selectedAgentMasterCourse = React.useMemo(
+    () => (masterOptions?.master_courses ?? []).find((c) => c.id === agentMasterCourseId) ?? null,
+    [masterOptions, agentMasterCourseId]
+  );
+
+  const agentAvailableYears = React.useMemo(() => {
+    if (selectedAgentMasterCourse?.available_years?.length) {
+      return selectedAgentMasterCourse.available_years;
+    }
+    return [
+      { year: 1, label: "1st Year" },
+      { year: 2, label: "2nd Year" },
+      { year: 3, label: "3rd Year" },
+      { year: 4, label: "4th Year" },
+    ];
+  }, [selectedAgentMasterCourse]);
 
   // Exact fields from /#register (Single Source of Truth)
   const [fullName, setFullName] = React.useState("");
@@ -190,17 +237,28 @@ export function UnifiedStudentRegistrationForm({
       setFormError("Aadhaar Number must be exactly 12 digits.");
       return;
     }
-    if (!cascade.courseId) {
-      setFormError("Please select a preferred course.");
-      return;
-    }
-    if (!isPublic && !cascade.collegeId) {
-      setFormError("Please select a college.");
-      return;
-    }
-    if ((isDirectEnroll || mode === "ONLINE_ADMISSION") && !cascade.sessionId) {
-      setFormError("Please select an academic session.");
-      return;
+    if (isAgentSubmit) {
+      if (!agentSessionId) {
+        setFormError("Please select an Academic Session.");
+        return;
+      }
+      if (!agentMasterCourseId) {
+        setFormError("Please select a Course.");
+        return;
+      }
+    } else {
+      if (!cascade.courseId) {
+        setFormError("Please select a preferred course.");
+        return;
+      }
+      if (!isPublic && !cascade.collegeId) {
+        setFormError("Please select a college.");
+        return;
+      }
+      if ((isDirectEnroll || mode === "ONLINE_ADMISSION") && !cascade.sessionId) {
+        setFormError("Please select an academic session.");
+        return;
+      }
     }
     if (!twelfthCalc.ready) {
       setFormError(
@@ -305,14 +363,17 @@ export function UnifiedStudentRegistrationForm({
       }
 
       if (isAgentSubmit) {
-        const targetUrl = submitUrl || "/api/leads";
+        const targetUrl = submitUrl || "/api/agent-portal/submit";
+        const effectiveDept =
+          selectedAgentMasterCourse?.department || (agentDept !== "ALL" ? agentDept : "");
         const res = await fetch(targetUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            collegeId: cascade.collegeId,
-            sessionId: cascade.sessionId || undefined,
-            courseId: cascade.courseId,
+            sessionId: agentSessionId,
+            department: effectiveDept,
+            masterCourseId: agentMasterCourseId,
+            admissionYear: Number(agentAdmissionYear) || 1,
             fullName: fullName.trim(),
             fatherName: fatherName.trim(),
             motherName: motherName.trim(),
@@ -462,10 +523,19 @@ export function UnifiedStudentRegistrationForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {isAgentSubmit && agentBannerLabel && (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
-          <ShieldCheck className="h-4 w-4 text-amber-700 shrink-0" />
-          <span>Submitting Student As: {agentBannerLabel}</span>
+      {isAgentSubmit && (
+        <div className="space-y-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-950">
+          <div className="flex items-center gap-2 font-bold">
+            <ShieldCheck className="h-4 w-4 text-blue-700 shrink-0" />
+            <span>
+              Submitting Student to AMKA EduLink HQ — Final College will be assigned by AMKA EduLink based on selected Department &amp; Course.
+            </span>
+          </div>
+          {agentBannerLabel && (
+            <p className="pl-6 text-[11px] text-blue-800">
+              Partner Agent: <strong>{agentBannerLabel}</strong>
+            </p>
+          )}
         </div>
       )}
 
@@ -510,6 +580,81 @@ export function UnifiedStudentRegistrationForm({
               ))
             )}
           </Select>
+        </div>
+      ) : isAgentSubmit ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+          <div>
+            <Label htmlFor="agent-session">Academic Session *</Label>
+            <Select
+              id="agent-session"
+              required
+              value={agentSessionId}
+              onChange={(e) => setAgentSessionId(e.target.value)}
+            >
+              <option value="">Select Session...</option>
+              {(masterOptions?.academic_sessions ?? []).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label} {s.is_current ? "(Current)" : ""}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="agent-dept">Department *</Label>
+            <Select
+              id="agent-dept"
+              value={agentDept}
+              onChange={(e) => {
+                setAgentDept(e.target.value);
+                setAgentMasterCourseId("");
+                setAgentAdmissionYear("1");
+              }}
+            >
+              <option value="ALL">All Departments</option>
+              {(masterOptions?.master_departments ?? []).map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="agent-course">Course *</Label>
+            <Select
+              id="agent-course"
+              required
+              value={agentMasterCourseId}
+              onChange={(e) => {
+                const cid = e.target.value;
+                setAgentMasterCourseId(cid);
+                const picked = (masterOptions?.master_courses ?? []).find((c) => c.id === cid);
+                if (picked?.department) setAgentDept(picked.department);
+                setAgentAdmissionYear("1");
+              }}
+            >
+              <option value="">Select Course...</option>
+              {agentFilteredCourses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.full_course_name} ({c.course_code})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="agent-year">Admission Year *</Label>
+            <Select
+              id="agent-year"
+              required
+              value={agentAdmissionYear}
+              onChange={(e) => setAgentAdmissionYear(e.target.value)}
+            >
+              {agentAvailableYears.map((y) => (
+                <option key={y.year} value={String(y.year)}>
+                  {y.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
       ) : (
         <AcademicCascadeSelector

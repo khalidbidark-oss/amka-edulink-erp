@@ -16,9 +16,12 @@ import {
 export const dynamic = "force-dynamic";
 
 const agentSubmitStudentSchema = z.object({
-  collegeId: z.string().trim().min(1, "Please select a college"),
-  sessionId: z.string().trim().optional().or(z.literal("")),
-  courseId: z.string().trim().min(1, "Please select a course"),
+  collegeId: z.string().trim().optional().nullable(),
+  sessionId: z.string().trim().min(1, "Please select an Academic Session"),
+  department: z.string().trim().optional().or(z.literal("")),
+  masterCourseId: z.string().trim().optional().or(z.literal("")),
+  courseId: z.string().trim().optional().or(z.literal("")),
+  admissionYear: z.coerce.number().int().min(1).max(6).default(1),
   fullName: z.string().trim().min(2, "Student full name is required").max(120),
   fatherName: z.string().trim().max(120).optional().or(z.literal("")),
   motherName: z.string().trim().max(120).optional().or(z.literal("")),
@@ -60,22 +63,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = agentSubmitStudentSchema.parse(body);
 
-    // Enforce agent's allowed college scope
-    const allowedIds = getAgentAllowedCollegeIds(agent);
-    if (allowedIds && !allowedIds.includes(parsed.collegeId)) {
-      return NextResponse.json(
-        { error: "Forbidden: this college is not assigned to your partner account." },
-        { status: 403 }
-      );
-    }
+    const masterCourse = parsed.masterCourseId
+      ? await db.masterCourse.findUnique({
+          where: { id: parsed.masterCourseId },
+          select: { id: true, name: true, code: true, department: true },
+        })
+      : null;
 
-    const course = await db.course.findFirst({
-      where: { id: parsed.courseId, collegeId: parsed.collegeId, isActive: true },
-      include: { college: { select: { id: true, name: true, code: true } } },
-    });
-    if (!course) {
+    if (!masterCourse && !parsed.courseId) {
       return NextResponse.json(
-        { error: "Selected course does not belong to the selected college." },
+        { error: "Please select a Course." },
         { status: 400 }
       );
     }
@@ -123,8 +120,12 @@ export async function POST(req: NextRequest) {
 
     const lead = await db.lead.create({
       data: {
-        collegeId: parsed.collegeId,
-        courseId: parsed.courseId,
+        collegeId: null,
+        courseId: null,
+        masterCourseId: masterCourse?.id ?? null,
+        department: parsed.department || masterCourse?.department || null,
+        admissionYear: parsed.admissionYear || 1,
+        sessionId: parsed.sessionId || null,
         agentId: agent.id, // STRICTLY from authenticated session!
         fullName: parsed.fullName,
         fatherName: parsed.fatherName || null,
@@ -147,10 +148,10 @@ export async function POST(req: NextRequest) {
         state: parsed.state || null,
         source: LeadSource.AGENT,
         status: LeadStatus.NEW,
-        approvalStatus: "PENDING",
+        approvalStatus: "PENDING_COLLEGE_ASSIGNMENT",
+        collegeAssigned: false,
         notes: [
-          `Submitted via Agent Partner Portal by ${agent.agencyName} (${agent.agentCode})`,
-          parsed.sessionId ? `Preferred Session ID: ${parsed.sessionId}` : null,
+          `Submitted to AMKA EduLink HQ by ${agent.agencyName} (${agent.agentCode})`,
           parsed.notes || null,
         ]
           .filter(Boolean)
@@ -170,7 +171,7 @@ export async function POST(req: NextRequest) {
 
     await writeAuditLog({
       ctx,
-      collegeId: parsed.collegeId,
+      collegeId: null,
       module: "AGENT_PORTAL",
       action: "AGENT_SUBMIT_STUDENT",
       entityType: "Lead",
@@ -180,8 +181,8 @@ export async function POST(req: NextRequest) {
         agentCode: agent.agentCode,
         agencyName: agent.agencyName,
         studentName: parsed.fullName,
-        courseName: course.name,
-        collegeName: course.college.name,
+        department: parsed.department || masterCourse?.department || null,
+        courseName: masterCourse?.name ?? null,
       },
       ipAddress: await getRequestIp(),
     });
@@ -192,10 +193,10 @@ export async function POST(req: NextRequest) {
           id: lead.id,
           referenceNo,
           fullName: lead.fullName,
-          collegeName: course.college.name,
-          courseName: course.name,
+          courseName: masterCourse?.name ?? null,
+          department: parsed.department || masterCourse?.department || null,
           eligibilityStatus,
-          message: `Student submitted to AMKA Admissions Queue (${referenceNo}).`,
+          message: `Submitted to AMKA EduLink HQ (${referenceNo}) — Pending College Assignment.`,
         },
       },
       { status: 201 }

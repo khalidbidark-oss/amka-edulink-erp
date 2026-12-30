@@ -240,6 +240,10 @@ export function AgentFormModal({
       size="lg"
     >
       <form onSubmit={handleSubmit} autoComplete="off" className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
+        <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs text-blue-900">
+          <span className="font-semibold">Connected to: AMKA EduLink HQ</span>
+          <span className="text-[11px] text-blue-700">Central Partner Onboarding (College assigned per student by AMKA)</span>
+        </div>
         {/* Section 1: Login & Scope */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
           <p className="text-xs font-bold uppercase tracking-wider text-blue-800">

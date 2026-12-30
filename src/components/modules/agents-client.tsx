@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   Copy,
@@ -53,7 +54,21 @@ import {
   type UnlockTrigger,
 } from "./agents/types";
 
-type TabKey = "agents" | "enquiries" | "rules" | "ledger" | "payouts";
+type TabKey = "agents" | "submissions" | "enquiries" | "rules" | "ledger" | "payouts";
+
+interface PendingAgentSubmissionRow {
+  id: string;
+  referenceNo: string;
+  fullName: string;
+  phone: string;
+  department: string | null;
+  admissionYear: number | null;
+  approvalStatus: string;
+  createdAt: string;
+  masterCourse?: { name: string; code: string } | null;
+  course?: { name: string; code: string } | null;
+  agent?: { agencyName: string; agentCode: string } | null;
+}
 
 const ENQUIRY_BADGE: Record<EnquiryStatus, "warning" | "info" | "success" | "danger"> = {
   PENDING: "warning",
@@ -103,6 +118,7 @@ export function AgentsClient({
     totalDisbursedPayouts: 0,
   });
   const [enquiries, setEnquiries] = React.useState<AgentEnquiryRow[]>([]);
+  const [agentSubmissions, setAgentSubmissions] = React.useState<PendingAgentSubmissionRow[]>([]);
   const [rules, setRules] = React.useState<CommissionRuleRow[]>([]);
   const [ledger, setLedger] = React.useState<StudentCommissionRow[]>([]);
   const [payouts, setPayouts] = React.useState<AgentPayoutRow[]>([]);
@@ -234,8 +250,9 @@ export function AgentsClient({
       if (search.trim()) aq.set("search", search.trim());
       if (statusFilter !== "ALL") aq.set("status", statusFilter);
 
-      const [aRes, eRes, rRes, lRes, pRes] = await Promise.all([
+      const [aRes, sRes, eRes, rRes, lRes, pRes] = await Promise.all([
         fetch(`/api/agents?${aq.toString()}`, { cache: "no-store" }),
+        fetch("/api/approvals?source=AGENT&status=PENDING", { cache: "no-store" }),
         canViewEnquiries ? fetch("/api/agent-enquiries", { cache: "no-store" }) : Promise.resolve(null),
         canReadCommissions ? fetch(`/api/commissions/rules?${q.toString()}`, { cache: "no-store" }) : Promise.resolve(null),
         canReadCommissions ? fetch(`/api/commissions/ledger?${lq.toString()}`, { cache: "no-store" }) : Promise.resolve(null),
@@ -249,6 +266,11 @@ export function AgentsClient({
       const aJson = await aRes.json();
       setAgents(aJson.data ?? []);
       if (aJson.kpis) setKpis(aJson.kpis);
+
+      if (sRes && sRes.ok) {
+        const sj = await sRes.json();
+        setAgentSubmissions(sj.students ?? []);
+      }
 
       if (eRes && eRes.ok) {
         const j = await eRes.json();
@@ -546,10 +568,10 @@ export function AgentsClient({
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Agents &amp; Commissions
+            Agents
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Partner directory, smart fee-linked commission rules, student ledger, and atomic Accounts payouts.
+            Manage AMKA EduLink partner agents, central admissions pipeline &amp; college allocation.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -624,6 +646,14 @@ export function AgentsClient({
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
         <Button variant={tab === "agents" ? "default" : "ghost"} size="sm" onClick={() => setTab("agents")}>
           1. Partner Agents ({agents.length})
+        </Button>
+        <Button variant={tab === "submissions" ? "default" : "ghost"} size="sm" onClick={() => setTab("submissions")}>
+          Agent Submissions (Pending College)
+          {agentSubmissions.length > 0 && (
+            <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              {agentSubmissions.length}
+            </span>
+          )}
         </Button>
         {canViewEnquiries && (
           <Button variant={tab === "enquiries" ? "default" : "ghost"} size="sm" onClick={() => setTab("enquiries")}>
@@ -702,13 +732,7 @@ export function AgentsClient({
                           )}
                         </td>
                         <td className="px-4 py-3.5">
-                          {a.collegeScopeMode === "SELECTED_COLLEGES" && a.colleges.length > 0 ? (
-                            <div className="flex flex-wrap gap-1 max-w-[160px]">
-                              {a.colleges.map((c) => <Badge key={c.id} variant="info">{c.code}</Badge>)}
-                            </div>
-                          ) : (
-                            <Badge variant="success">All Colleges</Badge>
-                          )}
+                          <Badge variant="info">Connected to: AMKA EduLink HQ</Badge>
                         </td>
                         <td className="px-4 py-3.5 text-right tabular-nums whitespace-nowrap text-slate-700">
                           {a.stats.leads} / {a.stats.applications} / <strong>{a.stats.students}</strong>
@@ -774,6 +798,62 @@ export function AgentsClient({
               </div>
             )}
           </div>
+        ) : tab === "submissions" ? (
+          agentSubmissions.length === 0 ? (
+            <EmptyState
+              title="No pending agent submissions"
+              description="Students submitted by partner agents awaiting AMKA EduLink college assignment will appear here."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 uppercase text-slate-500 border-b border-slate-100">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Ref ID</th>
+                    <th className="px-4 py-3 font-medium">Student &amp; Phone</th>
+                    <th className="px-4 py-3 font-medium">Submitted By Agent</th>
+                    <th className="px-4 py-3 font-medium">Requested Department</th>
+                    <th className="px-4 py-3 font-medium">Requested Course &amp; Year</th>
+                    <th className="px-4 py-3 font-medium">Submitted</th>
+                    <th className="px-4 py-3 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {agentSubmissions.map((s) => (
+                    <tr key={s.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-mono font-bold text-blue-900">{s.referenceNo}</td>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-slate-900">{s.fullName}</p>
+                        <p className="text-slate-500">{s.phone}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        {s.agent ? (
+                          <Badge variant="warning">
+                            {s.agent.agencyName} · {s.agent.agentCode}
+                          </Badge>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">{s.department || "—"}</td>
+                      <td className="px-4 py-3 text-slate-800 font-medium">
+                        {s.masterCourse?.name ?? s.course?.name ?? "—"} (Year {s.admissionYear ?? 1})
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{formatDate(s.createdAt)}</td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          href="/approvals?status=PENDING"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800"
+                        >
+                          Assign College &amp; Approve →
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : tab === "enquiries" ? (
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">

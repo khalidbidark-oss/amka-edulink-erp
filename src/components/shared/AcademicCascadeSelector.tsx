@@ -76,10 +76,25 @@ export interface MasterAccountOption {
   current_balance: number;
 }
 
+export interface MasterCatalogCourseOption {
+  id: string;
+  full_course_name: string;
+  name: string;
+  course_code: string;
+  code: string;
+  department: string;
+  program_level: string;
+  duration_years: number;
+  duration_label: string;
+  available_years: Array<{ year: number; label: string }>;
+}
+
 export interface MasterOptionsPayload {
   colleges: MasterCollegeOption[];
   academic_sessions: MasterSessionOption[];
   college_courses: MasterCourseOption[];
+  master_departments: string[];
+  master_courses: MasterCatalogCourseOption[];
   departments: string[];
   course_subjects: MasterSubjectOption[];
   college_rooms: MasterRoomOption[];

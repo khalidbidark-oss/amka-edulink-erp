@@ -264,7 +264,7 @@ export async function loadDashboardSummary(
           phone: l.phone,
           status: l.status,
           courseName: l.course?.name ?? "—",
-          collegeCode: l.college.code,
+          collegeCode: l.college?.code ?? "AMKA HQ",
           createdAt: l.createdAt.toISOString(),
         })),
       },

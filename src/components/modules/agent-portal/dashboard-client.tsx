@@ -87,9 +87,14 @@ export function AgentPortalDashboard() {
       <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 p-6 text-white shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2">
-            <span className="inline-flex items-center rounded-full bg-amber-400/20 border border-amber-300/30 px-3 py-0.5 text-xs font-semibold text-amber-200">
-              Partner Agent Portal · {data?.agent.agentCode || "..."}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-amber-400/20 border border-amber-300/30 px-3 py-0.5 text-xs font-semibold text-amber-200">
+                Partner Agent Portal · {data?.agent.agentCode || "..."}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-emerald-400/20 border border-emerald-300/30 px-3 py-0.5 text-xs font-semibold text-emerald-100">
+                Connected to: AMKA EduLink HQ
+              </span>
+            </div>
             <h1 className="text-2xl font-bold tracking-tight">
               Welcome, {data?.agent.agencyName || "Partner"}
             </h1>

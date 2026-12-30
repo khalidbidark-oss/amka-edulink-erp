@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
         { header: "Next Follow-up", key: "nextFollowUp", width: 18 },
       ],
       leads.map((l) => ({
-        college: l.college.code,
+        college: l.college?.code ?? "AMKA HQ",
         fullName: l.fullName,
         phone: l.phone,
         email: l.email ?? "",

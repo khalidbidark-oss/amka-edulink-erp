@@ -534,7 +534,7 @@ export const SIDEBAR_NAV: NavItem[] = [
     ],
   },
   {
-    label: "Agents & Commissions",
+    label: "Agents",
     href: "/agents",
     icon: "Handshake",
     group: "admissions",

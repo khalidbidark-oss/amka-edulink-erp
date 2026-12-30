@@ -47,7 +47,7 @@ export const ALL_MODULE_DEFINITIONS: ModuleDefinition[] = [
   { key: "students", label: "Students", href: "/students", group: "admissions" },
   { key: "student_promote", label: "Student Promotion", href: "/students/promote", group: "admissions" },
   { key: "faculty", label: "Faculty & Staff", href: "/faculty", group: "admissions" },
-  { key: "agents", label: "Agents & Commissions", href: "/agents", group: "admissions" },
+  { key: "agents", label: "Agents", href: "/agents", group: "admissions" },
   // Finance & Accounts
   { key: "fee_structure", label: "Fee Structure", href: "/fee-structure", group: "finance" },
   {

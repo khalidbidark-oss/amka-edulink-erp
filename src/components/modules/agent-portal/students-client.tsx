@@ -75,8 +75,23 @@ interface StudentAccountDetail {
   whatsappReminderMessage: string;
 }
 
+interface SubmittedLeadRow {
+  id: string;
+  referenceNo: string;
+  fullName: string;
+  phone: string;
+  department: string;
+  courseName: string;
+  courseCode: string;
+  admissionYear: number;
+  approvalStatus: string;
+  rejectionReason: string | null;
+  createdAt: string;
+}
+
 export function AgentPortalStudentsClient() {
   const [rows, setRows] = React.useState<PortalStudent[]>([]);
+  const [submittedLeads, setSubmittedLeads] = React.useState<SubmittedLeadRow[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
@@ -116,6 +131,7 @@ export function AgentPortalStudentsClient() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to load your students");
       setRows(json.data ?? []);
+      setSubmittedLeads(json.submittedLeads ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error");
     } finally {
@@ -160,6 +176,41 @@ export function AgentPortalStudentsClient() {
       </div>
 
       {error && <ErrorAlert message={error} onRetry={load} />}
+
+      {submittedLeads.length > 0 && (
+        <Card className="p-4 space-y-3 border-amber-200 bg-amber-50/30">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">
+              Submitted to AMKA EduLink HQ ({submittedLeads.length})
+            </h2>
+            <span className="text-[11px] text-slate-500">
+              Live status of your students awaiting AMKA College Assignment
+            </span>
+          </div>
+          <div className="divide-y divide-amber-100 rounded-lg border border-amber-200/70 bg-white">
+            {submittedLeads.map((l) => (
+              <div key={l.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                <div>
+                  <p className="font-semibold text-slate-900">
+                    {l.fullName} <span className="font-mono text-[11px] text-slate-500">({l.referenceNo})</span>
+                  </p>
+                  <p className="text-slate-600">
+                    {l.department} · {l.courseName} (Year {l.admissionYear}) · {l.phone}
+                  </p>
+                  {l.approvalStatus === "REJECTED" && l.rejectionReason && (
+                    <p className="text-red-700 mt-0.5">AMKA Remarks: {l.rejectionReason}</p>
+                  )}
+                </div>
+                <Badge variant={l.approvalStatus === "REJECTED" ? "danger" : "warning"}>
+                  {l.approvalStatus === "REJECTED"
+                    ? "Returned / Rejected"
+                    : "Submitted to AMKA EduLink (Pending College Assignment)"}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">

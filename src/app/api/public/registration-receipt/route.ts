@@ -81,9 +81,9 @@ export async function GET(req: NextRequest) {
     const courseName = lead.course?.name ?? "Selected Course";
     const programCategory = detectProgramCategory(courseName, lead.course?.level);
     const officeAddress = [
-      lead.college.address?.trim(),
-      lead.college.city?.trim(),
-      lead.college.state?.trim(),
+      lead.college?.address?.trim(),
+      lead.college?.city?.trim(),
+      lead.college?.state?.trim(),
     ]
       .filter(Boolean)
       .join(", ");
@@ -108,8 +108,8 @@ export async function GET(req: NextRequest) {
       programCategory,
       statusLabel,
       officeAddress: settingsOfficeAddress || officeAddress || `${siteSettings.brandName} Head Office`,
-      officePhone: siteSettings.primaryPhone || siteSettings.whatsappNumber || lead.college.contactPhone,
-      officeEmail: siteSettings.officialEmail || lead.college.contactEmail,
+      officePhone: siteSettings.primaryPhone || siteSettings.whatsappNumber || lead.college?.contactPhone || "",
+      officeEmail: siteSettings.officialEmail || lead.college?.contactEmail || "",
       receiptOfficeNote: siteSettings.receiptOfficeNote,
       receiptVisitTimings: siteSettings.receiptVisitTimings,
       brandName: siteSettings.brandName,

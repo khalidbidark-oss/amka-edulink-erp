@@ -55,8 +55,15 @@ interface StudentRegRow {
   approvedStudentId: string | null;
   reviewedAt: string | null;
   createdAt: string;
-  college: { id: string; name: string; code: string };
+  college: { id: string; name: string; code: string } | null;
   course: { id: string; name: string; code: string; level: string } | null;
+  source?: string;
+  department?: string | null;
+  masterCourseId?: string | null;
+  masterCourse?: { id: string; name: string; code: string; department: string; level: string } | null;
+  admissionYear?: number | null;
+  sessionId?: string | null;
+  agent?: { id: string; agentCode: string; agencyName: string } | null;
   programCategory: "BACHELOR" | "MASTER";
   programLevelLabel: string;
   application: { id: string; applicationNo: string; status: string } | null;
@@ -118,7 +125,15 @@ export function ApprovalsClient({
   isSuperAdmin: boolean;
   canApproveAgents: boolean;
   colleges: Array<{ id: string; name: string; code: string }>;
-  courses: Array<{ id: string; name: string; code: string; level: string; collegeId: string }>;
+  courses: Array<{
+    id: string;
+    name: string;
+    code: string;
+    level: string;
+    collegeId: string;
+    totalSeats?: number;
+    filledSeats?: number;
+  }>;
   sessions: Array<{ id: string; label: string; collegeId: string | null; isCurrent: boolean }>;
 }) {
   const strictSuperAdmin =
@@ -253,14 +268,29 @@ export function ApprovalsClient({
 
   function openApproveStudent(row: StudentRegRow) {
     setActionError(null);
-    const defaultCol = row.college.id || colleges[0]?.id || "";
+    const targetName = (row.masterCourse?.name ?? row.course?.name ?? "").toLowerCase();
+    const offeringCollegeIds = targetName
+      ? new Set(
+          courses
+            .filter((c) => c.name.toLowerCase() === targetName || c.id === row.course?.id)
+            .map((c) => c.collegeId)
+        )
+      : null;
+    const defaultCol =
+      row.college?.id ||
+      colleges.find((col) => offeringCollegeIds?.has(col.id))?.id ||
+      colleges[0]?.id ||
+      "";
     const colCourses = courses.filter((c) => c.collegeId === defaultCol);
     const matchedCourse =
       colCourses.find((c) => c.id === row.course?.id) ||
-      colCourses.find((c) => c.name.toLowerCase() === (row.course?.name ?? "").toLowerCase()) ||
+      colCourses.find((c) => c.name.toLowerCase() === targetName) ||
       colCourses[0];
     const colSessions = sessions.filter((s) => !s.collegeId || s.collegeId === defaultCol);
-    const matchedSession = colSessions.find((s) => s.isCurrent) || colSessions[0];
+    const matchedSession =
+      (row.sessionId ? colSessions.find((s) => s.id === row.sessionId) : null) ||
+      colSessions.find((s) => s.isCurrent) ||
+      colSessions[0];
     setAdmCollegeId(defaultCol);
     setAdmCourseId(matchedCourse?.id ?? "");
     setAdmSessionId(matchedSession?.id ?? "");
@@ -270,12 +300,15 @@ export function ApprovalsClient({
   function handleAdmCollegeChange(newColId: string) {
     setAdmCollegeId(newColId);
     const colCourses = courses.filter((c) => c.collegeId === newColId);
-    const targetName = (approveStudent?.course?.name ?? "").toLowerCase();
+    const targetName = (approveStudent?.masterCourse?.name ?? approveStudent?.course?.name ?? "").toLowerCase();
     const matchedCourse =
       colCourses.find((c) => c.name.toLowerCase() === targetName) || colCourses[0];
     setAdmCourseId(matchedCourse?.id ?? "");
     const colSessions = sessions.filter((s) => !s.collegeId || s.collegeId === newColId);
-    const matchedSession = colSessions.find((s) => s.isCurrent) || colSessions[0];
+    const matchedSession =
+      (approveStudent?.sessionId ? colSessions.find((s) => s.id === approveStudent.sessionId) : null) ||
+      colSessions.find((s) => s.isCurrent) ||
+      colSessions[0];
     setAdmSessionId(matchedSession?.id ?? "");
   }
 
@@ -742,9 +775,21 @@ export function ApprovalsClient({
                       <td className="px-4 py-3">
                         <p className="font-semibold text-slate-900">{s.fullName}</p>
                         <p className="text-slate-500">{s.phone}</p>
+                        {s.agent && (
+                          <Badge variant="warning" className="mt-0.5">
+                            Agent: {s.agent.agencyName} ({s.agent.agentCode})
+                          </Badge>
+                        )}
                       </td>
                       <td className="px-4 py-3 max-w-[210px]">
-                        <p className="font-medium text-slate-800 truncate">{s.course?.name ?? "—"}</p>
+                        <p className="font-medium text-slate-800 truncate">
+                          {s.masterCourse?.name ?? s.course?.name ?? "—"}
+                        </p>
+                        {s.department && (
+                          <p className="text-[10px] text-slate-500">
+                            {s.department}{s.admissionYear ? ` · Year ${s.admissionYear}` : ""}
+                          </p>
+                        )}
                         <Badge variant={s.programCategory === "MASTER" ? "warning" : "info"} className="mt-0.5">
                           {s.programLevelLabel}
                         </Badge>
@@ -782,7 +827,9 @@ export function ApprovalsClient({
                                 : "warning"
                           }
                         >
-                          {s.approvalStatus}
+                          {s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT"
+                            ? "Pending College Assignment"
+                            : s.approvalStatus}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -805,10 +852,13 @@ export function ApprovalsClient({
                               onClick={() => openApproveStudent(s)}
                               className="bg-emerald-700 hover:bg-emerald-800 text-white"
                             >
-                              Approve
+                              {s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT"
+                                ? "Assign College & Approve"
+                                : "Approve"}
                             </Button>
                           )}
-                          {s.approvalStatus === "PENDING" && (
+                          {(s.approvalStatus === "PENDING" ||
+                            s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT") && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -1069,18 +1119,29 @@ export function ApprovalsClient({
         )}
       </Modal>
 
-      {/* APPROVE & ADMIT STUDENT MODAL */}
+      {/* APPROVE & ASSIGN COLLEGE MODAL */}
       <Modal
         open={Boolean(approveStudent)}
         onClose={() => !submitting && setApproveStudent(null)}
-        title="Approve & Admit Student"
+        title="Assign College &amp; Approve Student"
         description={
           approveStudent
-            ? `Admit ${approveStudent.fullName} (${approveStudent.referenceNo}) into /students & /admissions.`
+            ? `Allocate an affiliated college and admit ${approveStudent.fullName} (${approveStudent.referenceNo}) into /students & /fee-collection.`
             : ""
         }
       >
         <form onSubmit={submitApproveStudent} className="space-y-4">
+          {approveStudent?.agent && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-950 space-y-1">
+              <p>
+                <strong>Submitted By Agent:</strong> {approveStudent.agent.agencyName} ({approveStudent.agent.agentCode})
+              </p>
+              <p>
+                <strong>Requested:</strong> {approveStudent.department || "—"} ·{" "}
+                {approveStudent.masterCourse?.name ?? approveStudent.course?.name ?? "—"} (Year {approveStudent.admissionYear ?? 1})
+              </p>
+            </div>
+          )}
           {actionError && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -1088,14 +1149,40 @@ export function ApprovalsClient({
             </div>
           )}
           <div>
-            <Label>Affiliated College *</Label>
+            <Label>Assign Affiliated College *</Label>
             <Select value={admCollegeId} onChange={(e) => handleAdmCollegeChange(e.target.value)} required>
               <option value="">Select affiliated college...</option>
-              {colleges.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.code})
-                </option>
-              ))}
+              {(() => {
+                const reqName = (
+                  approveStudent?.masterCourse?.name ??
+                  approveStudent?.course?.name ??
+                  ""
+                ).toLowerCase();
+                const matching = reqName
+                  ? colleges.filter((col) =>
+                      courses.some(
+                        (c) => c.collegeId === col.id && c.name.toLowerCase() === reqName
+                      )
+                    )
+                  : colleges;
+                const list = matching.length > 0 ? matching : colleges;
+                return list.map((c) => {
+                  const matchedCourse = reqName
+                    ? courses.find(
+                        (cr) => cr.collegeId === c.id && cr.name.toLowerCase() === reqName
+                      )
+                    : null;
+                  const seats =
+                    matchedCourse && matchedCourse.totalSeats !== undefined
+                      ? ` — ${Math.max(0, matchedCourse.totalSeats - (matchedCourse.filledSeats ?? 0))} / ${matchedCourse.totalSeats} seats available`
+                      : "";
+                  return (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.code}){seats}
+                    </option>
+                  );
+                });
+              })()}
             </Select>
           </div>
           <div>

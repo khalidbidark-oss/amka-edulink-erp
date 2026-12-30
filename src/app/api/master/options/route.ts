@@ -104,7 +104,16 @@ export async function GET(req: NextRequest) {
       }),
       db.masterCourse.findMany({
         where: { isActive: true },
-        select: { department: true },
+        orderBy: [{ department: "asc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          department: true,
+          level: true,
+          durationYears: true,
+          durationLabel: true,
+        },
       }),
       db.staffProfile.findMany({
         where: { isActive: true, ...collegeRelFilter },
@@ -152,9 +161,13 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
+    const masterDeptSet = new Set<string>();
     const deptSet = new Set<string>();
     for (const mc of masterCourses) {
-      if (mc.department?.trim()) deptSet.add(mc.department.trim());
+      if (mc.department?.trim()) {
+        masterDeptSet.add(mc.department.trim());
+        deptSet.add(mc.department.trim());
+      }
     }
     for (const c of courses) {
       if (c.department?.trim()) deptSet.add(c.department.trim());
@@ -162,6 +175,25 @@ export async function GET(req: NextRequest) {
     for (const s of staffDepts) {
       if (s.department?.trim()) deptSet.add(s.department.trim());
     }
+
+    const mappedMasterCourses = masterCourses.map((mc) => {
+      const years = Math.min(6, Math.max(1, mc.durationYears || 1));
+      return {
+        id: mc.id,
+        full_course_name: mc.name,
+        name: mc.name,
+        course_code: mc.code,
+        code: mc.code,
+        department: mc.department,
+        program_level: mc.level,
+        duration_years: years,
+        duration_label: mc.durationLabel,
+        available_years: Array.from({ length: years }, (_, idx) => ({
+          year: idx + 1,
+          label: ordinalYearLabel(idx + 1),
+        })),
+      };
+    });
 
     const mappedCourses = courses.map((c) => {
       const durationYears = getEffectiveAcademicYears(c);
@@ -228,8 +260,10 @@ export async function GET(req: NextRequest) {
           is_active: s.isActive,
         })),
         college_courses: mappedCourses,
+        master_departments: Array.from(masterDeptSet).sort((a, b) => a.localeCompare(b)),
+        master_courses: mappedMasterCourses,
         departments: Array.from(deptSet).sort((a, b) => a.localeCompare(b)),
-        course_subjects: subjects.map((s) => ({
+        course_subjects: ctx.role === "AGENT" ? [] : subjects.map((s) => ({
           id: s.id,
           college_id: s.collegeId,
           course_id: s.courseId,
@@ -239,7 +273,7 @@ export async function GET(req: NextRequest) {
           name: s.name,
           subject_type: s.subjectType,
         })),
-        college_rooms: rooms.map((r) => ({
+        college_rooms: ctx.role === "AGENT" ? [] : rooms.map((r) => ({
           id: r.id,
           college_id: r.collegeId,
           room_code: r.roomCode,
@@ -247,7 +281,7 @@ export async function GET(req: NextRequest) {
           room_type: r.roomType,
           capacity: r.capacity,
         })),
-        cash_bank_accounts: mappedAccounts,
+        cash_bank_accounts: ctx.role === "AGENT" ? [] : mappedAccounts,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

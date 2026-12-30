@@ -17,9 +17,16 @@ export async function POST(
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
     assertRecordOwnership(ctx, {
-      collegeId: lead.collegeId,
+      collegeId: lead.collegeId ?? "",
       agentId: lead.agentId,
     });
+    if (!lead.collegeId) {
+      return NextResponse.json(
+        { error: "Follow-ups can only be logged once a college is assigned." },
+        { status: 400 }
+      );
+    }
+    const followUpCollegeId = lead.collegeId;
 
     const body = await req.json();
     const parsed = followUpSchema.parse(body);
@@ -29,7 +36,7 @@ export async function POST(
     const [followUp] = await db.$transaction([
       db.leadFollowUp.create({
         data: {
-          collegeId: lead.collegeId,
+          collegeId: followUpCollegeId,
           leadId: lead.id,
           userId: ctx.userId,
           notes: parsed.notes,
