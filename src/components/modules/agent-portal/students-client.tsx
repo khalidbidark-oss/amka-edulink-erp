@@ -8,6 +8,7 @@ import { Badge, Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/inputs";
 import { EmptyState, ErrorAlert, TableSkeleton } from "@/components/states/states";
 import { formatDate, formatINR } from "@/lib/utils";
+import { StudentPaymentTimelinePanel } from "@/components/shared/StudentPaymentTimelinePanel";
 
 interface PortalStudent {
   id: string;
@@ -392,6 +393,11 @@ export function AgentPortalStudentsClient() {
                         </div>
                       ))
                     )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-bold text-slate-900">Date-Wise Payment Timeline</h3>
+                    <StudentPaymentTimelinePanel studentId={selectedId} showInternalStrip />
                   </div>
 
                   <div className="space-y-2">

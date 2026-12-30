@@ -16,6 +16,8 @@ const approveSchema = z.object({
   collegeId: z.string().trim().min(1, "Please select an Affiliated College"),
   courseId: z.string().trim().min(1, "Please confirm a Course for the selected college"),
   sessionId: z.string().trim().min(1, "Please select an Academic Session"),
+  agentQuotedStudentFee: z.coerce.number().min(0).optional().nullable(),
+  amkaFixedNetRate: z.coerce.number().min(0).optional().nullable(),
 });
 
 /**
@@ -180,6 +182,17 @@ export async function POST(
           state: lead.state,
           aadhaarEncrypted: lead.aadhaarEncrypted,
           aadhaarLast4: lead.aadhaarLast4,
+          agentQuotedStudentFee:
+            parsed.agentQuotedStudentFee !== undefined && parsed.agentQuotedStudentFee !== null
+              ? parsed.agentQuotedStudentFee
+              : lead.agentQuotedStudentFee,
+          amkaFixedNetRate:
+            isSuperAdmin &&
+            parsed.amkaFixedNetRate !== undefined &&
+            parsed.amkaFixedNetRate !== null
+              ? parsed.amkaFixedNetRate
+              : lead.amkaFixedNetRate,
+          agentFeePackageNotes: lead.agentFeePackageNotes,
           whatsappOptIn: true,
         },
       });

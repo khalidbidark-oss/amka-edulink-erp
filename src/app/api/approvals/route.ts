@@ -207,6 +207,11 @@ export async function GET(req: NextRequest) {
         admissionYear: l.admissionYear ?? 1,
         sessionId: l.sessionId,
         agent: l.agent,
+        agentQuotedStudentFee:
+          l.agentQuotedStudentFee !== null ? Number(l.agentQuotedStudentFee) : null,
+        amkaFixedNetRate:
+          l.amkaFixedNetRate !== null ? Number(l.amkaFixedNetRate) : null,
+        agentFeePackageNotes: l.agentFeePackageNotes ?? null,
         rejectionReason: l.rejectionReason,
         assignedCollegeId: l.assignedCollegeId,
         approvedStudentId: l.approvedStudentId,

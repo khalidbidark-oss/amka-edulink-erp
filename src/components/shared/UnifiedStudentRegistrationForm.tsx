@@ -92,6 +92,11 @@ export function UnifiedStudentRegistrationForm({
   const [agentMasterCourseId, setAgentMasterCourseId] = React.useState("");
   const [agentSessionId, setAgentSessionId] = React.useState("");
   const [agentAdmissionYear, setAgentAdmissionYear] = React.useState("1");
+  const [agentQuotedStudentFee, setAgentQuotedStudentFee] = React.useState("");
+  const [agentFeePackageNotes, setAgentFeePackageNotes] = React.useState("");
+  const [agentFixedRatesMap, setAgentFixedRatesMap] = React.useState<
+    Record<string, { year1FixedRateInr: number; subsequentYearRateInr: number | null }>
+  >({});
 
   React.useEffect(() => {
     if (!isAgentSubmit) return;
@@ -103,6 +108,21 @@ export function UnifiedStudentRegistrationForm({
         data.academic_sessions.find((s) => s.is_current) ?? data.academic_sessions[0];
       if (currentSession) setAgentSessionId(currentSession.id);
     });
+    fetch("/api/agent-portal/fixed-rates", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((fr) => {
+        if (!mounted || !fr || !Array.isArray(fr.rates)) return;
+        const map: Record<string, { year1FixedRateInr: number; subsequentYearRateInr: number | null }> = {};
+        for (const item of fr.rates) {
+          map[item.masterCourseId] = {
+            year1FixedRateInr: Number(item.year1FixedRateInr || 0),
+            subsequentYearRateInr:
+              item.subsequentYearRateInr !== null ? Number(item.subsequentYearRateInr) : null,
+          };
+        }
+        setAgentFixedRatesMap(map);
+      })
+      .catch(() => {});
     return () => {
       mounted = false;
     };
@@ -391,6 +411,8 @@ export function UnifiedStudentRegistrationForm({
             aadhaarNumber: cleanAadhaar,
             aadhaarAddress: aadhaarAddress.trim(),
             source: "AGENT",
+            agentQuotedStudentFee: agentQuotedStudentFee ? Number(agentQuotedStudentFee) : undefined,
+            agentFeePackageNotes: agentFeePackageNotes.trim() || undefined,
             notes: notes.trim() || undefined,
           }),
         });
@@ -654,6 +676,72 @@ export function UnifiedStudentRegistrationForm({
                 </option>
               ))}
             </Select>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-900">
+                  Admission Fee Deal (Agent Portal)
+                </p>
+                <p className="text-[11px] text-emerald-700">
+                  Specify the total / 1st-year admission package fee committed to the student. Internal AMKA rates are never shown on student receipts.
+                </p>
+              </div>
+              {agentMasterCourseId && agentFixedRatesMap[agentMasterCourseId] && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-md bg-white border border-emerald-200 px-2.5 py-1 font-medium text-slate-700">
+                    AMKA Fixed Rate:{" "}
+                    <strong className="text-emerald-700">
+                      ₹{agentFixedRatesMap[agentMasterCourseId].year1FixedRateInr.toLocaleString("en-IN")}
+                    </strong>
+                  </span>
+                  {Number(agentQuotedStudentFee || 0) > 0 && (
+                    <span className="rounded-md bg-white border border-blue-200 px-2.5 py-1 font-medium text-slate-700">
+                      Est. Margin:{" "}
+                      <strong
+                        className={
+                          Number(agentQuotedStudentFee) -
+                            agentFixedRatesMap[agentMasterCourseId].year1FixedRateInr >=
+                          0
+                            ? "text-blue-700"
+                            : "text-red-600"
+                        }
+                      >
+                        ₹
+                        {(
+                          Number(agentQuotedStudentFee) -
+                          agentFixedRatesMap[agentMasterCourseId].year1FixedRateInr
+                        ).toLocaleString("en-IN")}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="agent-quoted-fee">Agent Student Admission Fee / Package (₹) *</Label>
+                <Input
+                  id="agent-quoted-fee"
+                  type="number"
+                  min={0}
+                  step="1"
+                  required
+                  placeholder="e.g. 95000"
+                  value={agentQuotedStudentFee}
+                  onChange={(e) => setAgentQuotedStudentFee(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="agent-fee-notes">Fee Package Notes (Optional)</Label>
+                <Input
+                  id="agent-fee-notes"
+                  placeholder="e.g. 1st Year Package including Uniform & ID Card"
+                  value={agentFeePackageNotes}
+                  onChange={(e) => setAgentFeePackageNotes(e.target.value)}
+                />
+              </div>
+            </div>
           </div>
         </div>
       ) : (

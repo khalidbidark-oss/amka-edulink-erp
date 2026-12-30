@@ -41,6 +41,7 @@ import {
 import { formatDate, formatINR } from "@/lib/utils";
 import type { UserRole } from "@prisma/client";
 import { CollectPaymentModal } from "./fees/collect-payment-modal";
+import { StudentPaymentTimelinePanel } from "@/components/shared/StudentPaymentTimelinePanel";
 import { YearFeeBuilderModal } from "./courses/year-fee-builder-modal";
 import {
   DeletePaymentModal,
@@ -1416,6 +1417,13 @@ export function FeesClient({
                                   <IndianRupee className="h-3.5 w-3.5" /> Collect Now
                                 </Button>
                               )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setLedgerStudent(g)}
+                              >
+                                Payment History
+                              </Button>
                               {g.student.phone && (
                                 <a
                                   href={buildWhatsAppShareUrl(g.student.phone, reminderText)}
@@ -1641,6 +1649,10 @@ export function FeesClient({
           );
           return (
           <div className="space-y-4">
+            <StudentPaymentTimelinePanel
+              studentId={ledgerStudent.student.id}
+              showInternalStrip={isSuperAdmin || role === "ACCOUNTANT" || role === "COLLEGE_ADMIN"}
+            />
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs">
               <div className="flex flex-wrap gap-5">
                 <div>

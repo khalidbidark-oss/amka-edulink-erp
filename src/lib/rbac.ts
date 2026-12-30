@@ -534,11 +534,32 @@ export const SIDEBAR_NAV: NavItem[] = [
     ],
   },
   {
-    label: "Agents",
+    label: "Agents & Approvals",
     href: "/agents",
     icon: "Handshake",
     group: "admissions",
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "AGENT"],
+  },
+  {
+    label: "Fixed Rates & MoU",
+    href: "/agents/fixed-rates",
+    icon: "FileCheck2",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
+  },
+  {
+    label: "Agent Paid to AMKA",
+    href: "/agents/payments",
+    icon: "IndianRupee",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
+  },
+  {
+    label: "Agent Reports",
+    href: "/agents/reports",
+    icon: "BarChart3",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT"],
   },
   // Finance & Accounts
   {

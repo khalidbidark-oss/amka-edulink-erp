@@ -409,6 +409,8 @@ model College {
   // Timetable 2026 Upgrade
   rooms                 CollegeRoom[]
   periodTemplates       CollegePeriodTemplate[]
+  // Agent Fixed-Rate & AMKA Payments 2026
+  agentAmkaPayments     AgentAmkaPayment[]
 
   @@index([universityId])
   @@index([isActive])
@@ -459,6 +461,9 @@ model AcademicSession {
   // Agents & Commissions 2026 Upgrade
   commissionRules       CommissionRule[]
   agentCommissions      AgentCommission[]
+  // Agent Fixed-Rate & MoU 2026
+  agentCourseFixedRates AgentCourseFixedRate[]
+  agentMouAgreements    AgentMouAgreement[]
 
   @@unique([collegeId, label])
   @@index([collegeId])
@@ -484,9 +489,11 @@ model MasterCourse {
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
 
-  collegeOfferings Course[]
-  facultyCourses   FacultyCourse[]
-  subjects         Subject[]
+  collegeOfferings      Course[]
+  facultyCourses        FacultyCourse[]
+  subjects              Subject[]
+  agentCourseFixedRates AgentCourseFixedRate[]
+  agentAmkaPayments     AgentAmkaPayment[]
 
   @@index([level])
   @@index([isActive])
@@ -653,9 +660,12 @@ model AgentProfile {
   applications      Application[]
   students          Student[]
   commissionRules   CommissionRule[]
-  commissionLedgers CommissionLedger[]
-  agentCommissions  AgentCommission[]
-  agentPayouts      AgentPayout[]
+  commissionLedgers     CommissionLedger[]
+  agentCommissions      AgentCommission[]
+  agentPayouts          AgentPayout[]
+  agentCourseFixedRates AgentCourseFixedRate[]
+  agentMouAgreements    AgentMouAgreement[]
+  agentAmkaPayments     AgentAmkaPayment[]
 
   @@index([status])
 }
@@ -789,6 +799,10 @@ model Lead {
   rejectionReason   String?
   reviewedById      String?
   reviewedAt        DateTime?
+  // Agent Admission Deal Pricing 2026
+  agentQuotedStudentFee Decimal? @db.Decimal(12, 2) @map("agent_quoted_student_fee")
+  amkaFixedNetRate      Decimal? @db.Decimal(12, 2) @map("amka_fixed_net_rate")
+  agentFeePackageNotes  String?  @map("agent_fee_package_notes")
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
@@ -926,6 +940,10 @@ model Student {
   aadhaarLast4     String?
   whatsappOptIn    Boolean       @default(false)
   status           StudentStatus @default(ACTIVE)
+  // Agent Admission Deal Pricing 2026
+  agentQuotedStudentFee Decimal? @db.Decimal(12, 2) @map("agent_quoted_student_fee")
+  amkaFixedNetRate      Decimal? @db.Decimal(12, 2) @map("amka_fixed_net_rate")
+  agentFeePackageNotes  String?  @map("agent_fee_package_notes")
   admittedAt       DateTime      @default(now())
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -960,6 +978,7 @@ model Student {
   whatsappLogs          WhatsAppMessageLog[]
   // Agents & Commissions 2026 Upgrade
   agentCommissions      AgentCommission[]
+  agentAmkaPayments     AgentAmkaPayment[]
 
   @@unique([collegeId, enrollmentNo])
   @@index([collegeId])
@@ -1315,9 +1334,10 @@ model AccountBook {
   updatedAt           DateTime        @updatedAt
 
   college       College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  transactions  LedgerTransaction[]
-  cashIssuesOut CollegeCashIssue[]
-  agentPayouts  AgentPayout[]
+  transactions      LedgerTransaction[]
+  cashIssuesOut     CollegeCashIssue[]
+  agentPayouts      AgentPayout[]
+  agentAmkaPayments AgentAmkaPayment[]
 
   @@unique([collegeId, name])
   @@index([collegeId])
@@ -3083,9 +3103,10 @@ model JournalVoucher {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  college      College?      @relation(fields: [collegeId], references: [id], onDelete: SetNull)
-  lines        JournalLine[]
-  agentPayouts AgentPayout[]
+  college           College?           @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  lines             JournalLine[]
+  agentPayouts      AgentPayout[]
+  agentAmkaPayments AgentAmkaPayment[]
 
   @@index([collegeId, voucherDate])
   @@index([voucherType])
@@ -3205,4 +3226,87 @@ model EmailOtpChallenge {
 
   @@index([userId, used, expiresAt])
   @@map("email_otp_challenges")
+}
+
+// ---------------------------------------------------------------------------
+// Agent Fixed-Rate Accounts, MoU & Agent-to-AMKA Payments (2026 Upgrade)
+// ---------------------------------------------------------------------------
+
+model AgentCourseFixedRate {
+  id                    String   @id @default(cuid())
+  agentId               String?  @map("agent_id")
+  academicSessionId     String?  @map("academic_session_id")
+  department            String?
+  masterCourseId        String   @map("master_course_id")
+  year1FixedRateInr     Decimal  @db.Decimal(12, 2) @map("year1_fixed_rate_inr")
+  subsequentYearRateInr Decimal? @db.Decimal(12, 2) @map("subsequent_year_rate_inr")
+  totalPackageRateInr   Decimal? @db.Decimal(12, 2) @map("total_package_rate_inr")
+  remarks               String?
+  isActive              Boolean  @default(true) @map("is_active")
+  createdBy             String?  @map("created_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  agent           AgentProfile?    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  academicSession AcademicSession? @relation(fields: [academicSessionId], references: [id], onDelete: SetNull)
+  masterCourse    MasterCourse     @relation(fields: [masterCourseId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, masterCourseId, academicSessionId])
+  @@index([masterCourseId, isActive])
+  @@map("agent_course_fixed_rates")
+}
+
+model AgentMouAgreement {
+  id                 String    @id @default(cuid())
+  mouNumber          String    @unique @map("mou_number")
+  agentId            String    @map("agent_id")
+  academicSessionId  String?   @map("academic_session_id")
+  effectiveFrom      DateTime? @db.Date @map("effective_from")
+  validUntil         DateTime? @db.Date @map("valid_until")
+  feeInclusionsJson  Json      @default("[]") @map("fee_inclusions_json")
+  termsAndConditions String?   @map("terms_and_conditions")
+  status             String    @default("DRAFT")
+  signedCopyUrl      String?   @map("signed_copy_url")
+  signedAt           DateTime? @map("signed_at")
+  createdBy          String?   @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  agent           AgentProfile     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  academicSession AcademicSession? @relation(fields: [academicSessionId], references: [id], onDelete: SetNull)
+
+  @@index([agentId, academicSessionId])
+  @@index([status])
+  @@map("agent_mou_agreements")
+}
+
+model AgentAmkaPayment {
+  id               String   @id @default(cuid())
+  voucherNo        String   @unique @map("voucher_no")
+  agentId          String   @map("agent_id")
+  studentId        String?  @map("student_id")
+  collegeId        String?  @map("college_id")
+  masterCourseId   String?  @map("master_course_id")
+  paymentDate      DateTime @db.Date @map("payment_date")
+  amountInr        Decimal  @db.Decimal(12, 2) @map("amount_inr")
+  paymentMode      String   @map("payment_mode")
+  referenceUtr     String?  @map("reference_utr")
+  depositAccountId String   @map("deposit_account_id")
+  journalVoucherId String?  @map("journal_voucher_id")
+  remarks          String?
+  status           String   @default("POSTED")
+  recordedBy       String   @map("recorded_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  agent          AgentProfile    @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  student        Student?        @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  college        College?        @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  masterCourse   MasterCourse?   @relation(fields: [masterCourseId], references: [id], onDelete: SetNull)
+  depositAccount AccountBook     @relation(fields: [depositAccountId], references: [id], onDelete: Restrict)
+  journalVoucher JournalVoucher? @relation(fields: [journalVoucherId], references: [id], onDelete: SetNull)
+
+  @@index([agentId, paymentDate])
+  @@index([studentId])
+  @@index([status])
+  @@map("agent_amka_payments")
 }

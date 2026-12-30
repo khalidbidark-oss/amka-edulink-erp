@@ -64,6 +64,9 @@ interface StudentRegRow {
   admissionYear?: number | null;
   sessionId?: string | null;
   agent?: { id: string; agentCode: string; agencyName: string } | null;
+  agentQuotedStudentFee?: number | null;
+  amkaFixedNetRate?: number | null;
+  agentFeePackageNotes?: string | null;
   programCategory: "BACHELOR" | "MASTER";
   programLevelLabel: string;
   application: { id: string; applicationNo: string; status: string } | null;
@@ -171,6 +174,8 @@ export function ApprovalsClient({
   const [viewStudent, setViewStudent] = React.useState<StudentRegRow | null>(null);
   const [viewStudentLoading, setViewStudentLoading] = React.useState(false);
   const [approveStudent, setApproveStudent] = React.useState<StudentRegRow | null>(null);
+  const [admQuotedFee, setAdmQuotedFee] = React.useState("");
+  const [admFixedRate, setAdmFixedRate] = React.useState("");
   const [rejectStudent, setRejectStudent] = React.useState<StudentRegRow | null>(null);
   const [viewAgent, setViewAgent] = React.useState<AgentRegRow | null>(null);
   const [approveAgent, setApproveAgent] = React.useState<AgentRegRow | null>(null);
@@ -294,6 +299,16 @@ export function ApprovalsClient({
     setAdmCollegeId(defaultCol);
     setAdmCourseId(matchedCourse?.id ?? "");
     setAdmSessionId(matchedSession?.id ?? "");
+    setAdmQuotedFee(
+      row.agentQuotedStudentFee !== null && row.agentQuotedStudentFee !== undefined
+        ? String(row.agentQuotedStudentFee)
+        : ""
+    );
+    setAdmFixedRate(
+      row.amkaFixedNetRate !== null && row.amkaFixedNetRate !== undefined
+        ? String(row.amkaFixedNetRate)
+        : ""
+    );
     setApproveStudent(row);
   }
 
@@ -325,6 +340,8 @@ export function ApprovalsClient({
           collegeId: admCollegeId,
           courseId: admCourseId,
           sessionId: admSessionId,
+          agentQuotedStudentFee: admQuotedFee ? Number(admQuotedFee) : null,
+          amkaFixedNetRate: admFixedRate ? Number(admFixedRate) : null,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -1140,6 +1157,35 @@ export function ApprovalsClient({
                 <strong>Requested:</strong> {approveStudent.department || "—"} ·{" "}
                 {approveStudent.masterCourse?.name ?? approveStudent.course?.name ?? "—"} (Year {approveStudent.admissionYear ?? 1})
               </p>
+              {approveStudent.agentFeePackageNotes && (
+                <p>
+                  <strong>Fee Package Note:</strong> {approveStudent.agentFeePackageNotes}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                <div>
+                  <Label className="text-[11px] text-blue-900">Agent Student Fee (₹)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={admQuotedFee}
+                    onChange={(e) => setAdmQuotedFee(e.target.value)}
+                    placeholder="e.g. 95000"
+                    className="h-8 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] text-blue-900">AMKA Fixed Net Rate (₹)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={admFixedRate}
+                    onChange={(e) => setAdmFixedRate(e.target.value)}
+                    placeholder="e.g. 70000"
+                    className="h-8 bg-white text-xs"
+                  />
+                </div>
+              </div>
             </div>
           )}
           {actionError && (

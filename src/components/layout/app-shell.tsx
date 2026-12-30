@@ -202,9 +202,11 @@ export function AppShell({
   const AGENT_PORTAL_NAV = React.useMemo(
     () => [
       { label: "My Dashboard", href: "/agent-portal", icon: "LayoutDashboard" },
-      { label: "My Students & Fee Accounts", href: "/agent-portal/students", icon: "ContactRound" },
-      { label: "Submit New Student / Lead", href: "/agent-portal/submit", icon: "UserPlus" },
-      { label: "My Commissions & Payouts", href: "/agent-portal/commissions", icon: "IndianRupee" },
+      { label: "Submit New Student", href: "/agent-portal/submit", icon: "UserPlus" },
+      { label: "My Students & Fee History", href: "/agent-portal/students", icon: "ContactRound" },
+      { label: "Fixed Rates & MoU", href: "/agent-portal/fixed-rates", icon: "FileCheck2" },
+      { label: "Paid to AMKA EduLink", href: "/agent-portal/payments", icon: "IndianRupee" },
+      { label: "My Reports (Course & College)", href: "/agent-portal/reports", icon: "BarChart3" },
       { label: "My Profile & Referral Kit", href: "/agent-portal/profile", icon: "Handshake" },
     ],
     []
@@ -369,7 +371,13 @@ export function AppShell({
                   pathname === item.href ||
                   (item.href !== "/dashboard" &&
                     item.href !== "/students" &&
+                    item.href !== "/agents" &&
                     pathname.startsWith(`${item.href}/`)) ||
+                  (item.href === "/agents" &&
+                    pathname.startsWith("/agents/") &&
+                    !pathname.startsWith("/agents/fixed-rates") &&
+                    !pathname.startsWith("/agents/payments") &&
+                    !pathname.startsWith("/agents/reports")) ||
                   (item.href === "/students" &&
                     pathname.startsWith("/students/") &&
                     !pathname.startsWith("/students/promote")) ||

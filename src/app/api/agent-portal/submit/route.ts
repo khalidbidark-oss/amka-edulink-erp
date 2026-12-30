@@ -8,6 +8,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { encryptSecret } from "@/lib/crypto";
 import { handleApiError } from "@/lib/api-response";
 import { requireAgentSession } from "@/lib/agent-portal-auth";
+import { ensureAgentFixedRates2026Schema, resolveEffectiveFixedRate } from "@/lib/agent-fixed-rates";
 import {
   getAgentAllowedCollegeIds,
   normalizeIndianPhone,
@@ -54,6 +55,8 @@ const agentSubmitStudentSchema = z.object({
   aadhaarAddress: z.string().trim().max(500).optional().or(z.literal("")),
   city: z.string().trim().max(80).optional().or(z.literal("")),
   state: z.string().trim().max(80).optional().or(z.literal("")),
+  agentQuotedStudentFee: z.coerce.number().min(0).optional().nullable(),
+  agentFeePackageNotes: z.string().trim().max(300).optional().or(z.literal("")),
   notes: z.string().trim().max(600).optional().or(z.literal("")),
 });
 
@@ -113,10 +116,20 @@ export async function POST(req: NextRequest) {
           : "Not Eligible"
         : null;
 
+    await ensureAgentFixedRates2026Schema();
+
     const aadhaarEncrypted =
       parsed.aadhaarNumber && parsed.aadhaarNumber.length === 12
         ? encryptSecret(parsed.aadhaarNumber)
         : null;
+
+    const resolvedRate = masterCourse?.id
+      ? await resolveEffectiveFixedRate({
+          agentId: agent.id,
+          masterCourseId: masterCourse.id,
+          academicSessionId: parsed.sessionId || null,
+        })
+      : null;
 
     const lead = await db.lead.create({
       data: {
@@ -127,6 +140,9 @@ export async function POST(req: NextRequest) {
         admissionYear: parsed.admissionYear || 1,
         sessionId: parsed.sessionId || null,
         agentId: agent.id, // STRICTLY from authenticated session!
+        agentQuotedStudentFee: parsed.agentQuotedStudentFee ?? null,
+        amkaFixedNetRate: resolvedRate ? Number(resolvedRate.year1FixedRateInr) : null,
+        agentFeePackageNotes: parsed.agentFeePackageNotes || null,
         fullName: parsed.fullName,
         fatherName: parsed.fatherName || null,
         motherName: parsed.motherName || null,
