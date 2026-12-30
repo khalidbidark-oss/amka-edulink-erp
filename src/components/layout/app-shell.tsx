@@ -106,6 +106,7 @@ export function AppShell({
   const [liveUser, setLiveUser] = React.useState<AuthContext>(user);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [pendingApprovals, setPendingApprovals] = React.useState(initialPendingApprovals);
+  const [pendingAgentRequests, setPendingAgentRequests] = React.useState(0);
 
   // Always refresh assigned modules & current user live from /api/auth/me (zero stale cache)
   React.useEffect(() => {
@@ -135,15 +136,32 @@ export function AppShell({
     const canApprove =
       liveUser.role === "SUPER_ADMIN" ||
       (liveUser.effectiveModules ?? []).includes("approvals");
-    if (!canApprove) return;
-    fetch("/api/approvals?status=PENDING", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (j?.summary && typeof j.summary.totalPending === "number") {
-          setPendingApprovals(j.summary.totalPending);
-        }
-      })
-      .catch(() => undefined);
+    const canAgents =
+      liveUser.role === "SUPER_ADMIN" ||
+      (liveUser.effectiveModules ?? []).includes("agents");
+
+    if (canApprove) {
+      fetch("/api/approvals?status=PENDING", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (j?.summary && typeof j.summary.totalPending === "number") {
+            setPendingApprovals(j.summary.totalPending);
+          }
+          if (j?.summary && typeof j.summary.pendingAgents === "number") {
+            setPendingAgentRequests(j.summary.pendingAgents);
+          }
+        })
+        .catch(() => undefined);
+    } else if (canAgents && liveUser.role !== "AGENT") {
+      fetch("/api/agents/requests?status=PENDING", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (j?.summary && typeof j.summary.pending === "number") {
+            setPendingAgentRequests(j.summary.pending);
+          }
+        })
+        .catch(() => undefined);
+    }
   }, [liveUser.role, liveUser.effectiveModules]);
 
   React.useEffect(() => {
@@ -382,6 +400,7 @@ export function AppShell({
                     pathname.startsWith(`${item.href}/`)) ||
                   (item.href === "/agents" &&
                     pathname.startsWith("/agents/") &&
+                    !pathname.startsWith("/agents/requests") &&
                     !pathname.startsWith("/agents/fixed-rates") &&
                     !pathname.startsWith("/agents/payments") &&
                     !pathname.startsWith("/agents/reports")) ||
@@ -416,6 +435,18 @@ export function AppShell({
                         )}
                       >
                         {pendingApprovals}
+                      </span>
+                    )}
+                    {item.href === "/agents/requests" && pendingAgentRequests > 0 && (
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                          isActive
+                            ? "bg-white text-blue-800"
+                            : "bg-amber-500 text-white"
+                        )}
+                      >
+                        {pendingAgentRequests}
                       </span>
                     )}
                   </Link>

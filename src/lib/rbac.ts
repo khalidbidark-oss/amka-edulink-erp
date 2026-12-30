@@ -541,6 +541,13 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF", "ACCOUNTANT", "AGENT"],
   },
   {
+    label: "Agent Requests",
+    href: "/agents/requests",
+    icon: "UserCheck",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ADMISSION_STAFF"],
+  },
+  {
     label: "Fixed Rates & MoU",
     href: "/agents/fixed-rates",
     icon: "FileCheck2",

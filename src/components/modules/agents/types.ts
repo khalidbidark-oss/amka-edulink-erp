@@ -81,15 +81,21 @@ export interface AgentRow {
     payableCommission: number;
     paidCommission: number;
     payoutCount: number;
+    fixedRateValue?: number;
+    paidToAmka?: number;
+    balanceToAmka?: number;
   };
 }
 
 export interface AgentKpis {
   activeAgents: number;
   pendingAgentRequests: number;
+  pendingCollegeSubmissions?: number;
   referredLeads: number;
   referredAdmissions: number;
   conversionPct: number;
+  totalFixedRateValue?: number;
+  totalPaidToAmka?: number;
   lockedCommissions: number;
   netPayableCommissions: number;
   totalDisbursedPayouts: number;

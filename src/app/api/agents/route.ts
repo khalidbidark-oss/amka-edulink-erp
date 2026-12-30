@@ -113,7 +113,7 @@ export async function GET(req: NextRequest) {
             ...collegeFilter,
             ...(sessionId ? { sessionId } : {}),
           },
-          select: { id: true, collegeId: true },
+          select: { id: true, collegeId: true, amkaFixedNetRate: true },
         },
         agentCommissions: {
           where: {
@@ -294,37 +294,74 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Aggregate 5 Live Bento KPIs
-    const [pendingEnquiries, disbursedPayoutsAgg] = await Promise.all([
+    const [pendingEnquiries, pendingSubmissionsCount, amkaPaidRows] = await Promise.all([
       db.agentEnquiry.count({ where: { status: "PENDING" } }).catch(() => 0),
-      db.agentPayout.aggregate({
+      db.lead.count({
         where: {
-          status: "POSTED",
-          ...(requestedCollegeId && requestedCollegeId !== "ALL"
-            ? { collegeId: requestedCollegeId }
-            : {}),
+          agentId: { not: null },
+          approvalStatus: "PENDING_COLLEGE_ASSIGNMENT",
         },
-        _sum: { netPaidAmount: true },
-      }),
+      }).catch(() => 0),
+      db.agentAmkaPayment.groupBy({
+        by: ["agentId"],
+        where: { status: "POSTED" },
+        _sum: { amountInr: true },
+      }).catch(() => []),
     ]);
+
+    const paidToAmkaByAgent = new Map<string, number>();
+    for (const row of amkaPaidRows) {
+      paidToAmkaByAgent.set(row.agentId, Number(row._sum.amountInr || 0));
+    }
 
     const totalLeads = data.reduce((s, a) => s + a.stats.leads, 0);
     const totalStudents = data.reduce((s, a) => s + a.stats.students, 0);
+    const dataWithAmka = data.map((a) => {
+      const origAgent = agents.find((ag) => ag.id === a.id);
+      const fixedRateValue = round2(
+        (origAgent?.students ?? []).reduce(
+          (sum, st) => sum + Number((st as { amkaFixedNetRate?: unknown }).amkaFixedNetRate || 0),
+          0
+        )
+      );
+      const paidToAmka = round2(paidToAmkaByAgent.get(a.id) ?? 0);
+      const balanceToAmka = round2(Math.max(0, fixedRateValue - paidToAmka));
+      return {
+        ...a,
+        stats: {
+          ...a.stats,
+          fixedRateValue,
+          paidToAmka,
+          balanceToAmka,
+        },
+      };
+    });
+
+    const totalFixedRateValue = round2(
+      dataWithAmka.reduce((s, a) => s + a.stats.fixedRateValue, 0)
+    );
+    const totalPaidToAmka = round2(
+      dataWithAmka.reduce((s, a) => s + a.stats.paidToAmka, 0)
+    );
+
     const kpis = {
-      activeAgents: data.filter((a) => a.status === "ACTIVE").length,
+      activeAgents: dataWithAmka.filter((a) => a.status === "ACTIVE").length,
       pendingAgentRequests: pendingEnquiries,
+      pendingCollegeSubmissions: pendingSubmissionsCount,
       referredLeads: totalLeads,
       referredAdmissions: totalStudents,
       conversionPct: totalLeads > 0 ? round2((totalStudents / totalLeads) * 100) : 0,
-      lockedCommissions: round2(data.reduce((s, a) => s + a.stats.lockedCommission, 0)),
-      netPayableCommissions: round2(data.reduce((s, a) => s + a.stats.payableCommission, 0)),
-      totalDisbursedPayouts: round2(Number(disbursedPayoutsAgg._sum.netPaidAmount || 0)),
+      totalFixedRateValue,
+      totalPaidToAmka,
+      lockedCommissions: 0,
+      netPayableCommissions: 0,
+      totalDisbursedPayouts: 0,
     };
 
     // Keep unused import check happy without overhead
     void computeStudentFeeTotals;
 
-    return NextResponse.json({ data, kpis }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ data: dataWithAmka, kpis }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return handleApiError(err);
   }
