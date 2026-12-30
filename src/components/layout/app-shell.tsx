@@ -107,18 +107,24 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [pendingApprovals, setPendingApprovals] = React.useState(initialPendingApprovals);
 
+  // Always refresh assigned modules & current user live from /api/auth/me (zero stale cache)
   React.useEffect(() => {
-    setLiveUser(user);
-  }, [user]);
-
-  // Always refresh assigned modules live from /api/auth/me (zero stale cache)
-  React.useEffect(() => {
+    let active = true;
     fetch("/api/auth/me", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (r.status === 401 && typeof window !== "undefined") {
+          window.location.replace("/login");
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
       .then((j) => {
-        if (j?.user) setLiveUser(j.user as AuthContext);
+        if (active && j?.user) setLiveUser(j.user as AuthContext);
       })
       .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [pathname]);
 
   React.useEffect(() => {
@@ -220,11 +226,15 @@ export function AppShell({
     ? []
     : UPCOMING_PHASE_MODULES.filter((item) => item.roles.includes(liveUser.role));
 
+  const isAgentDashboardRedirect =
+    isAgentRole && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"));
+
   // Strict Route Guard: show clean "Access Not Assigned" screen when opening unassigned URL
   const currentModuleKey = React.useMemo(() => getModuleKeyForPath(pathname), [pathname]);
   const isRouteBlocked = React.useMemo(() => {
     if (isSuperAdmin) return false;
     if (isAgentRole) {
+      if (isAgentDashboardRedirect) return false;
       return !(
         pathname === "/agent-portal" ||
         pathname.startsWith("/agent-portal/") ||
@@ -544,7 +554,12 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {isRouteBlocked ? (
+          {isAgentDashboardRedirect ? (
+            <div className="mx-auto my-12 max-w-md rounded-2xl border border-blue-200 bg-white p-8 text-center shadow-xs space-y-2">
+              <p className="text-sm font-semibold text-slate-900">Redirecting to Agent Partner Portal...</p>
+              <p className="text-xs text-slate-500">Taking you to your dedicated AMKA EduLink workspace.</p>
+            </div>
+          ) : isRouteBlocked ? (
             <div className="mx-auto my-12 max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-xs space-y-4">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
                 <Lock className="h-6 w-6" />

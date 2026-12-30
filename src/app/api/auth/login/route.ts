@@ -5,6 +5,7 @@ import {
   attachSessionCookie,
   createSession,
   getRequestIp,
+  revokeCurrentSession,
   verifyPassword,
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -235,6 +236,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    await revokeCurrentSession().catch(() => undefined);
     const { rawToken, expiresAt } = await createSession(user.id);
 
     await db.user.update({

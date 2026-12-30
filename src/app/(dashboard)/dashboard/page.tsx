@@ -3,6 +3,7 @@ import { getSessionContext } from "@/lib/auth";
 import { DashboardClient } from "@/components/modules/dashboard-client";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export default async function DashboardPage() {
   const user = await getSessionContext();
