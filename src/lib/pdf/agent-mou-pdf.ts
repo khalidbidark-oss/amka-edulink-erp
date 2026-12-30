@@ -95,11 +95,12 @@ export async function generateAgentMouPdfBuffer(input: AgentMouPdfInput): Promis
 
     doc.rect(x, y, width, 20).fill("#1e3a8a");
     doc.font("Helvetica-Bold").fontSize(8).fillColor("#ffffff");
-    doc.text("Department", x + 6, y + 6, { width: 95 });
-    doc.text("Course Name", x + 105, y + 6, { width: 170 });
-    doc.text("1st Year Rate", x + 280, y + 6, { width: 75, align: "right" });
-    doc.text("2nd-4th Yr/Yr", x + 360, y + 6, { width: 75, align: "right" });
-    doc.text("Total Package", x + 440, y + 6, { width: 72, align: "right" });
+    doc.text("Payable To", x + 6, y + 6, { width: 70 });
+    doc.text("Department", x + 78, y + 6, { width: 82 });
+    doc.text("Course Name", x + 162, y + 6, { width: 155 });
+    doc.text("1st Year Rate", x + 320, y + 6, { width: 65, align: "right" });
+    doc.text("2nd-4th Yr/Yr", x + 388, y + 6, { width: 62, align: "right" });
+    doc.text("Total Package", x + 452, y + 6, { width: 62, align: "right" });
     y += 20;
 
     if (input.fixedRates.length === 0) {
@@ -115,12 +116,13 @@ export async function generateAgentMouPdfBuffer(input: AgentMouPdfInput): Promis
         const bg = idx % 2 === 0 ? "#ffffff" : "#f8fafc";
         doc.rect(x, y, width, 20).fill(bg);
         doc.rect(x, y, width, 20).strokeColor("#e2e8f0").lineWidth(0.5).stroke();
+        doc.font("Helvetica-Bold").fontSize(7.5).fillColor("#1e40af").text("AMKA EduLink", x + 6, y + 6, { width: 70 });
         doc.font("Helvetica").fontSize(8).fillColor("#334155");
-        doc.text(rate.department || "—", x + 6, y + 6, { width: 95, ellipsis: true });
-        doc.font("Helvetica-Bold").fillColor("#0f172a").text(`${rate.courseName} (${rate.courseCode})`, x + 105, y + 6, { width: 170, ellipsis: true });
-        doc.font("Helvetica-Bold").fillColor("#047857").text(formatInr(rate.year1RateInr), x + 280, y + 6, { width: 75, align: "right" });
-        doc.font("Helvetica").fillColor("#334155").text(formatInr(rate.subsequentYearRateInr), x + 360, y + 6, { width: 75, align: "right" });
-        doc.text(formatInr(rate.totalPackageRateInr), x + 440, y + 6, { width: 72, align: "right" });
+        doc.text(rate.department || "—", x + 78, y + 6, { width: 82, ellipsis: true });
+        doc.font("Helvetica-Bold").fillColor("#0f172a").text(`${rate.courseName} (${rate.courseCode})`, x + 162, y + 6, { width: 155, ellipsis: true });
+        doc.font("Helvetica-Bold").fillColor("#047857").text(formatInr(rate.year1RateInr), x + 320, y + 6, { width: 65, align: "right" });
+        doc.font("Helvetica").fillColor("#334155").text(formatInr(rate.subsequentYearRateInr), x + 388, y + 6, { width: 62, align: "right" });
+        doc.text(formatInr(rate.totalPackageRateInr), x + 452, y + 6, { width: 62, align: "right" });
         y += 20;
       });
     }

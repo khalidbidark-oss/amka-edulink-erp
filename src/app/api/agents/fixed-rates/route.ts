@@ -97,8 +97,9 @@ export async function GET(req: NextRequest) {
           agentLabel: r.agent
             ? `${r.agent.agencyName} (${r.agent.agentCode})`
             : "Global Default (All Agents)",
-          collegeId: r.collegeId,
-          collegeLabel: r.college ? `${r.college.name} (${r.college.code})` : "All / Any College",
+          collegeId: null,
+          collegeLabel: "AMKA EduLink",
+          organizationLabel: "AMKA EduLink",
           academicSessionId: r.academicSessionId,
           sessionLabel: r.academicSession?.label ?? "All Sessions",
           department: r.department || r.masterCourse.department,
@@ -137,7 +138,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = createFixedRateSchema.parse(await req.json());
     const agentId = parsed.agentId || null;
-    const collegeId = parsed.collegeId || null;
+    const collegeId = null; // Strictly Course-Wise under AMKA EduLink
     const academicSessionId = parsed.academicSessionId || null;
 
     const course = await db.masterCourse.findUnique({

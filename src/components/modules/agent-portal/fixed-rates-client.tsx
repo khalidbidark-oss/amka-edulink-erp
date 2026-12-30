@@ -106,6 +106,7 @@ export function AgentPortalFixedRatesClient() {
           <table className="w-full text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
+                <th className="px-4 py-3 text-left">Payable To</th>
                 <th className="px-4 py-3 text-left">Department</th>
                 <th className="px-4 py-3 text-left">Course</th>
                 <th className="px-4 py-3 text-left">Session</th>
@@ -118,13 +119,18 @@ export function AgentPortalFixedRatesClient() {
             <tbody className="divide-y divide-slate-100">
               {rates.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
                     No fixed rates configured yet. Contact AMKA EduLink HQ.
                   </td>
                 </tr>
               ) : (
                 rates.map((r) => (
                   <tr key={r.id}>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                        AMKA EduLink
+                      </span>
+                    </td>
                     <td className="px-4 py-3 text-slate-600">{r.department}</td>
                     <td className="px-4 py-3 font-semibold text-slate-900">
                       {r.courseName} <span className="text-xs text-slate-500">({r.courseCode})</span>

@@ -107,11 +107,10 @@ export function AgentFixedRatesClient({
   isSuperAdmin: boolean;
   canManage: boolean;
 }) {
-  const [tab, setTab] = React.useState<"RATES" | "COLLEGE_RATES" | "MOU">("RATES");
+  const [tab, setTab] = React.useState<"RATES" | "MOU">("RATES");
   const [loading, setLoading] = React.useState(true);
   const [masterOptions, setMasterOptions] = React.useState<MasterOptionsPayload | null>(null);
   const [rates, setRates] = React.useState<FixedRateRow[]>([]);
-  const [collegeRates, setCollegeRates] = React.useState<CollegeRateRow[]>([]);
   const [agents, setAgents] = React.useState<AgentOpt[]>([]);
   const [mous, setMous] = React.useState<MouRow[]>([]);
 
@@ -121,7 +120,6 @@ export function AgentFixedRatesClient({
   // Add Fixed Rate Modal
   const [rateModalOpen, setRateModalOpen] = React.useState(false);
   const [rateAgentId, setRateAgentId] = React.useState("");
-  const [rateCollegeId, setRateCollegeId] = React.useState("");
   const [rateSessionId, setRateSessionId] = React.useState("");
   const [rateDept, setRateDept] = React.useState("ALL");
   const [rateCourseId, setRateCourseId] = React.useState("");
@@ -130,16 +128,6 @@ export function AgentFixedRatesClient({
   const [rateTotal, setRateTotal] = React.useState("");
   const [rateRemarks, setRateRemarks] = React.useState("");
   const [savingRate, setSavingRate] = React.useState(false);
-
-  // Add College Payout Rate Modal
-  const [colRateModalOpen, setColRateModalOpen] = React.useState(false);
-  const [colRateCollegeId, setColRateCollegeId] = React.useState("");
-  const [colRateCourseId, setColRateCourseId] = React.useState("");
-  const [colRateSessionId, setColRateSessionId] = React.useState("");
-  const [colRateAmount, setColRateAmount] = React.useState("");
-  const [colRateSub, setColRateSub] = React.useState("");
-  const [colRateRemarks, setColRateRemarks] = React.useState("");
-  const [savingColRate, setSavingColRate] = React.useState(false);
 
   // MoU Builder State
   const [mouId, setMouId] = React.useState<string | null>(null);
@@ -160,10 +148,9 @@ export function AgentFixedRatesClient({
       const qs = new URLSearchParams();
       if (filterAgentId) qs.set("agentId", filterAgentId);
       if (filterSessionId) qs.set("sessionId", filterSessionId);
-      const [mo, rRes, cRes, mRes] = await Promise.all([
+      const [mo, rRes, mRes] = await Promise.all([
         fetchMasterOptions(false),
         fetch(`/api/agents/fixed-rates?${qs.toString()}`, { cache: "no-store" }),
-        fetch(`/api/agents/college-rates?${qs.toString()}`, { cache: "no-store" }),
         fetch(`/api/agents/mou?${qs.toString()}`, { cache: "no-store" }),
       ]);
       if (mo) setMasterOptions(mo);
@@ -171,10 +158,6 @@ export function AgentFixedRatesClient({
         const rJson = await rRes.json();
         setRates(rJson.rates ?? []);
         setAgents(rJson.agents ?? []);
-      }
-      if (cRes.ok) {
-        const cJson = await cRes.json();
-        setCollegeRates(cJson.rates ?? []);
       }
       if (mRes.ok) {
         const mJson = await mRes.json();
@@ -205,7 +188,7 @@ export function AgentFixedRatesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           agentId: rateAgentId || null,
-          collegeId: rateCollegeId || null,
+          collegeId: null,
           academicSessionId: rateSessionId || null,
           department: rateDept !== "ALL" ? rateDept : null,
           masterCourseId: rateCourseId,
@@ -222,7 +205,6 @@ export function AgentFixedRatesClient({
       }
       toast.success("Course-wise fixed rate saved.");
       setRateModalOpen(false);
-      setRateCollegeId("");
       setRateCourseId("");
       setRateY1("");
       setRateSub("");
@@ -231,47 +213,6 @@ export function AgentFixedRatesClient({
       await loadAll();
     } finally {
       setSavingRate(false);
-    }
-  }
-
-  async function handleSaveCollegeRate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!colRateCollegeId || !colRateCourseId || !colRateAmount) return;
-    setSavingColRate(true);
-    try {
-      const res = await fetch("/api/agents/college-rates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          collegeId: colRateCollegeId,
-          masterCourseId: colRateCourseId,
-          academicSessionId: colRateSessionId || null,
-          agreedCollegeRateInr: Number(colRateAmount),
-          subsequentYearCollegeRateInr: colRateSub ? Number(colRateSub) : null,
-          remarks: colRateRemarks || null,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(json.error || "Failed to save college payout rate.");
-        return;
-      }
-      toast.success("College payout rate saved.");
-      setColRateModalOpen(false);
-      setColRateAmount("");
-      setColRateSub("");
-      setColRateRemarks("");
-      await loadAll();
-    } finally {
-      setSavingColRate(false);
-    }
-  }
-
-  async function handleDeleteCollegeRate(id: string) {
-    const res = await fetch(`/api/agents/college-rates/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      toast.success("College payout rate deleted.");
-      await loadAll();
     }
   }
 
@@ -381,14 +322,9 @@ export function AgentFixedRatesClient({
             Refresh
           </Button>
           {canManage && (
-            <>
-              <Button size="sm" variant="outline" onClick={() => setColRateModalOpen(true)}>
-                <Plus className="h-4 w-4 mr-1.5" /> Add College Payout Rate
-              </Button>
-              <Button size="sm" onClick={() => setRateModalOpen(true)}>
-                <Plus className="h-4 w-4 mr-1.5" /> Add Agent Agreement Rate
-              </Button>
-            </>
+            <Button size="sm" onClick={() => setRateModalOpen(true)}>
+              <Plus className="h-4 w-4 mr-1.5" /> Add Fixed Rate
+            </Button>
           )}
         </div>
       </div>
@@ -405,18 +341,7 @@ export function AgentFixedRatesClient({
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            Agent Agreement Rates ({rates.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("COLLEGE_RATES")}
-            className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-              tab === "COLLEGE_RATES"
-                ? "bg-blue-700 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            College Payout Rates ({collegeRates.length})
+            Agent Fixed Rates (AMKA EduLink) ({rates.length})
           </button>
           <button
             type="button"
@@ -471,7 +396,7 @@ export function AgentFixedRatesClient({
               <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-4 py-3 text-left">Agent / Scope</th>
-                  <th className="px-4 py-3 text-left">College</th>
+                  <th className="px-4 py-3 text-left">Payable To</th>
                   <th className="px-4 py-3 text-left">Session</th>
                   <th className="px-4 py-3 text-left">Department</th>
                   <th className="px-4 py-3 text-left">Master Course</th>
@@ -493,7 +418,11 @@ export function AgentFixedRatesClient({
                   rates.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3 font-medium text-slate-900">{r.agentLabel}</td>
-                      <td className="px-4 py-3 text-xs text-slate-700">{r.collegeLabel}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <span className="inline-flex rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 font-semibold text-blue-800">
+                          AMKA EduLink
+                        </span>
+                      </td>
                       <td className="px-4 py-3 text-slate-600">{r.sessionLabel}</td>
                       <td className="px-4 py-3 text-slate-600">{r.department}</td>
                       <td className="px-4 py-3">
@@ -536,63 +465,6 @@ export function AgentFixedRatesClient({
                             variant="outline"
                             className="text-red-600 border-red-200 hover:bg-red-50"
                             onClick={() => void handleDeleteRate(r.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : tab === "COLLEGE_RATES" ? (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 text-left">Affiliated College</th>
-                  <th className="px-4 py-3 text-left">Course</th>
-                  <th className="px-4 py-3 text-left">Session</th>
-                  <th className="px-4 py-3 text-right">Agreed College Rate (Yr 1)</th>
-                  <th className="px-4 py-3 text-right">2nd–4th Yr/Yr</th>
-                  <th className="px-4 py-3 text-left">Remarks</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {collegeRates.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                      No College payout rates configured yet. Click &quot;Add College Payout Rate&quot;.
-                    </td>
-                  </tr>
-                ) : (
-                  collegeRates.map((cr) => (
-                    <tr key={cr.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-medium text-slate-900">{cr.collegeLabel}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{cr.courseName}</p>
-                        <p className="text-xs text-slate-500">{cr.courseCode} · {cr.department}</p>
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">{cr.sessionLabel}</td>
-                      <td className="px-4 py-3 text-right font-bold text-indigo-700">
-                        {formatINR(cr.agreedCollegeRateInr)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {cr.subsequentYearCollegeRateInr !== null ? formatINR(cr.subsequentYearCollegeRateInr) : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">{cr.remarks || "—"}</td>
-                      <td className="px-4 py-3 text-right">
-                        {isSuperAdmin && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="text-red-600 border-red-200 hover:bg-red-50"
-                            onClick={() => void handleDeleteCollegeRate(cr.id)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
@@ -873,15 +745,10 @@ export function AgentFixedRatesClient({
               </Select>
             </div>
             <div>
-              <Label>Affiliated College (Optional)</Label>
-              <Select value={rateCollegeId} onChange={(e) => setRateCollegeId(e.target.value)}>
-                <option value="">All / Any College (Fallback)</option>
-                {(masterOptions?.colleges ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.full_name} ({c.code})
-                  </option>
-                ))}
-              </Select>
+              <Label>Connected Organization / Payable To</Label>
+              <div className="flex h-10 items-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-900">
+                AMKA EduLink
+              </div>
             </div>
             <div>
               <Label>Academic Session</Label>
@@ -981,70 +848,6 @@ export function AgentFixedRatesClient({
             <Button type="submit" disabled={savingRate}>
               {savingRate ? "Saving..." : "Save Fixed Rate"}
             </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Add College Payout Rate Modal */}
-      <Modal
-        open={colRateModalOpen}
-        onClose={() => setColRateModalOpen(false)}
-        title="Add College Payout Rate (AMKA → College)"
-        description="Set the agreed institutional rate payable by AMKA EduLink to the Affiliated College."
-      >
-        <form onSubmit={handleSaveCollegeRate} className="space-y-3.5">
-          <div>
-            <Label>Affiliated College *</Label>
-            <Select required value={colRateCollegeId} onChange={(e) => setColRateCollegeId(e.target.value)}>
-              <option value="">Select Affiliated College...</option>
-              {(masterOptions?.colleges ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.full_name} ({c.code})
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label>Master Course *</Label>
-              <Select required value={colRateCourseId} onChange={(e) => setColRateCourseId(e.target.value)}>
-                <option value="">Select Course...</option>
-                {(masterOptions?.master_courses ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.full_course_name} ({c.course_code})
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label>Academic Session</Label>
-              <Select value={colRateSessionId} onChange={(e) => setColRateSessionId(e.target.value)}>
-                <option value="">All Sessions</option>
-                {(masterOptions?.academic_sessions ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label>Agreed College Rate Yr 1 (₹) *</Label>
-              <Input type="number" required min={0} value={colRateAmount} onChange={(e) => setColRateAmount(e.target.value)} placeholder="e.g. 45000" />
-            </div>
-            <div>
-              <Label>2nd–4th Yr/Yr (₹)</Label>
-              <Input type="number" min={0} value={colRateSub} onChange={(e) => setColRateSub(e.target.value)} placeholder="Optional" />
-            </div>
-          </div>
-          <div>
-            <Label>Remarks</Label>
-            <Input value={colRateRemarks} onChange={(e) => setColRateRemarks(e.target.value)} placeholder="Optional" />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setColRateModalOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={savingColRate}>{savingColRate ? "Saving..." : "Save College Rate"}</Button>
           </div>
         </form>
       </Modal>
