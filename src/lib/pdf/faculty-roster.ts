@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 
 export interface FacultyRosterPdfRow {
   employeeCode: string;
@@ -42,7 +42,7 @@ export function generateFacultyRosterPdf(data: FacultyRosterPdfData): Promise<Bu
     const drawHeader = () => {
       doc.roundedRect(x0, 22, pageW, 52, 6).fill("#1e3a8a");
       drawAmkaPdfEmblem(doc, x0 + 12, 30, 36);
-      doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(14).text("AMKA EDULINK — FACULTY & STAFF ROSTER", x0 + 58, 30);
+      doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(14).text("AMKA EDULINK â€” FACULTY & STAFF ROSTER", x0 + 58, 30);
       doc.fillColor("#bfdbfe").font("Helvetica").fontSize(8.5).text(
         `${data.collegeLabel}   |   Inspection & Institutional Record   |   Generated: ${new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(data.generatedAt)}`,
         x0 + 58,
@@ -108,7 +108,7 @@ export function generateFacultyRosterPdf(data: FacultyRosterPdfData): Promise<Bu
             r.employmentType,
           ];
           vals.forEach((v, i) => {
-            doc.fillColor("#0f172a").text(v || "—", cx + 4, ty + 4.5, {
+            doc.fillColor("#0f172a").text(v || "â€”", cx + 4, ty + 4.5, {
               width: cols[i].w - 6,
               lineBreak: false,
               ellipsis: true,

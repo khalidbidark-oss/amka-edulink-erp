@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/inputs";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import { getFinancialYearForDate } from "@/lib/accounts-2026";
 import { cn, formatINR } from "@/lib/utils";
 
@@ -662,10 +663,16 @@ export function ReportsClient({
             <Input placeholder="Search reports…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 h-9 text-xs" />
           </div>
           {isSuperAdmin && (data?.colleges?.length ?? 0) > 0 && (
-            <Select value={collegeFilter} onChange={(e) => setCollegeFilter(e.target.value)} className="h-9 text-xs w-52">
-              <option value="">All Affiliated Colleges</option>
-              {data?.colleges.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
-            </Select>
+            <div className="w-60">
+              <AcademicCascadeSelector
+                showCollege
+                showCourse={false}
+                allowAllOption
+                value={{ collegeId: collegeFilter || "ALL" }}
+                onChange={(next) => setCollegeFilter(next.collegeId === "ALL" ? "" : next.collegeId)}
+                gridClassName="grid grid-cols-1"
+              />
+            </div>
           )}
           <Select value={fyLabel} onChange={(e) => setFyLabel(e.target.value)} className="h-9 text-xs w-32">
             {(data?.financialYears || [{ label: fyLabel }]).map((f) => <option key={f.label} value={f.label}>{f.label}</option>)}

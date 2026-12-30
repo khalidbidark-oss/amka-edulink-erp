@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { amountToIndianWords } from "@/lib/pdf/number-to-words";
 import { formatIstLongDate, formatIstTimestamp } from "@/lib/ist-date";
 
@@ -345,7 +345,7 @@ export async function generateDailySummaryPdf(
         doc.fillColor("#b45309").font("Helvetica-Bold").fontSize(7.5).text(rsShort(r.pendingDues), rx + 6, y + 7, { width: cols[3].w - 12, align: "right" });
         rx += cols[3].w;
         if (!input.isFinanceOnly) {
-          doc.fillColor("#1e293b").font("Helvetica").fontSize(7.5).text(r.todayStudentPct !== null ? `${r.todayStudentPct}%` : "—", rx + 6, y + 7, { width: cols[4].w - 12, align: "right" });
+          doc.fillColor("#1e293b").font("Helvetica").fontSize(7.5).text(r.todayStudentPct !== null ? `${r.todayStudentPct}%` : "â€”", rx + 6, y + 7, { width: cols[4].w - 12, align: "right" });
         }
         y += rh;
       });
@@ -375,7 +375,7 @@ export async function generateDailySummaryPdf(
       .font("Helvetica")
       .fontSize(7)
       .text(
-        `AMKA EduLink ERP · Confidential Internal Executive Report · Total Today: ${rs(input.finance.todayCollection)}`,
+        `AMKA EduLink ERP Â· Confidential Internal Executive Report Â· Total Today: ${rs(input.finance.todayCollection)}`,
         M,
         H - 26,
         { width: CW - 80 }

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { CollegeAccountSelector } from "@/components/shared/CollegeAccountSelector";
 import { computeLiveCtcPreview, MONTH_NAMES } from "@/lib/payroll-2026";
 import { getIstDateKey } from "@/lib/ist-date";
 import { formatINR } from "@/lib/utils";
@@ -473,10 +474,14 @@ export function MarkPaidModal({
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <p className="text-slate-600">Period: <strong>{MONTH_NAMES[run.month - 1]} {run.year}</strong> · Total Net: <strong className="text-emerald-800">{formatINR(run.totalNet)}</strong></p>
           <div>
-            <Label>From Cash / Bank Account *</Label>
-            <Select required value={payoutBookId} onChange={(e) => setPayoutBookId(e.target.value)} className="mt-1">
-              {accountBooks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-            </Select>
+            <CollegeAccountSelector
+              collegeId={run.collegeId}
+              paymentMode="BANK_TRANSFER"
+              value={payoutBookId}
+              onChange={(id) => setPayoutBookId(id)}
+              label="From Cash / Bank Account"
+              required
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label>Payout Date *</Label><Input type="date" required value={payoutDate} onChange={(e) => setPayoutDate(e.target.value)} className="mt-1" /></div>
@@ -660,10 +665,12 @@ export function IssueAdvanceModal({
           <div><Label>Start Year</Label><Input type="number" value={form.startYear} onChange={(e) => setForm((f) => ({ ...f, startYear: e.target.value }))} className="mt-1" /></div>
         </div>
         <div>
-          <Label>Disburse From Cash / Bank Book *</Label>
-          <Select required value={form.sourceBookId} onChange={(e) => setForm((f) => ({ ...f, sourceBookId: e.target.value }))} className="mt-1">
-            {accountBooks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-          </Select>
+          <CollegeAccountSelector
+            value={form.sourceBookId}
+            onChange={(id) => setForm((f) => ({ ...f, sourceBookId: id }))}
+            label="Disburse From Cash / Bank Book"
+            required
+          />
         </div>
         <div><Label>Reason *</Label><Input required value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} placeholder="e.g. Medical emergency / personal advance" className="mt-1" /></div>
         <div className="flex justify-end gap-2">

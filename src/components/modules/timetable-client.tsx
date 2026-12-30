@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import {
   buildTimetableWhatsAppSummary,
   CLASS_TYPE_META,
@@ -902,72 +903,45 @@ export function TimetableClient({
 
             {/* Smart Cascading Filter Bar */}
             {!isStudent && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                <div>
-                  <Label htmlFor="tt-college">College</Label>
-                  <Select
-                    id="tt-college"
-                    value={collegeId}
-                    onChange={(e) => {
-                      setCollegeId(e.target.value);
-                      void loadMeta(e.target.value);
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 items-end">
+                <div className={viewMode === "CLASS" ? "lg:col-span-4" : "lg:col-span-2"}>
+                  <AcademicCascadeSelector
+                    showCollege
+                    showSession
+                    showCourse={viewMode === "CLASS"}
+                    showYear={viewMode === "CLASS"}
+                    allowAllOption
+                    value={{
+                      collegeId,
+                      sessionId: sessionId || "ALL",
+                      courseId,
+                      year: String(academicYear),
                     }}
-                  >
-                    {colleges.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(next) => {
+                      if (next.collegeId && next.collegeId !== "ALL" && next.collegeId !== collegeId) {
+                        setCollegeId(next.collegeId);
+                        void loadMeta(next.collegeId);
+                      }
+                      setSessionId(next.sessionId === "ALL" ? "" : next.sessionId);
+                      if (next.courseId && next.courseId !== "ALL") setCourseId(next.courseId);
+                      if (next.year && next.year !== "ALL") setAcademicYear(Number(next.year) || 1);
+                    }}
+                    gridClassName={
+                      viewMode === "CLASS"
+                        ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+                        : "grid grid-cols-1 sm:grid-cols-2 gap-3"
+                    }
+                  />
                 </div>
-
-                <div>
-                  <Label htmlFor="tt-session">Academic Session</Label>
-                  <Select id="tt-session" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
-                    <option value="">All Sessions</option>
-                    {sessions.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label} {s.isCurrent ? "(Current)" : ""}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
                 {viewMode === "CLASS" && (
-                  <>
-                    <div>
-                      <Label htmlFor="tt-course">Course</Label>
-                      <Select id="tt-course" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-                        {courses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.code})
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div>
-                      <Label htmlFor="tt-year">Academic Year</Label>
-                      <Select
-                        id="tt-year"
-                        value={String(academicYear)}
-                        onChange={(e) => setAcademicYear(Number(e.target.value))}
-                      >
-                        {availableYears.map((y) => (
-                          <option key={y} value={String(y)}>
-                            {formatYearLabel(y)}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div>
-                      <Label htmlFor="tt-batch">Batch / Section</Label>
-                      <Select id="tt-batch" value={batchSection} onChange={(e) => setBatchSection(e.target.value)}>
-                        <option value="ALL">All Batches</option>
-                        <option value="Batch A">Batch A</option>
-                        <option value="Batch B">Batch B</option>
-                      </Select>
-                    </div>
-                  </>
+                  <div>
+                    <Label htmlFor="tt-batch">Batch / Section</Label>
+                    <Select id="tt-batch" value={batchSection} onChange={(e) => setBatchSection(e.target.value)}>
+                      <option value="ALL">All Batches</option>
+                      <option value="Batch A">Batch A</option>
+                      <option value="Batch B">Batch B</option>
+                    </Select>
+                  </div>
                 )}
 
                 {viewMode === "FACULTY" && (

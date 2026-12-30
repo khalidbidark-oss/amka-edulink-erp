@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { CLASS_TYPE_META, DAY_OPTIONS } from "@/lib/timetable-helpers";
 
 export interface TimetablePdfPeriod {
@@ -116,7 +116,7 @@ export async function generateTimetableLandscapePdf(
         { width: 145, align: "right", lineBreak: false }
       );
 
-    // Mon–Sat Matrix Grid
+    // Monâ€“Sat Matrix Grid
     let y = 84;
     const timeColW = 86;
     const dayColW = (contentW - timeColW) / 6;
@@ -158,7 +158,7 @@ export async function generateTimetableLandscapePdf(
           .fillColor("#475569")
           .font("Helvetica-Bold")
           .fontSize(7)
-          .text(`${p.label.toUpperCase()}  (${p.startTime} – ${p.endTime})`, margin + 6, y + 5.5, {
+          .text(`${p.label.toUpperCase()}  (${p.startTime} â€“ ${p.endTime})`, margin + 6, y + 5.5, {
             width: contentW - 12,
             align: "center",
           });
@@ -177,7 +177,7 @@ export async function generateTimetableLandscapePdf(
         .fillColor("#475569")
         .font("Helvetica")
         .fontSize(6.8)
-        .text(`${p.startTime} – ${p.endTime}`, margin + 4, y + 21, {
+        .text(`${p.startTime} â€“ ${p.endTime}`, margin + 4, y + 21, {
           width: timeColW - 8,
           align: "center",
         });
@@ -197,7 +197,7 @@ export async function generateTimetableLandscapePdf(
             .fillColor("#cbd5e1")
             .font("Helvetica")
             .fontSize(7)
-            .text("—", dx + 4, y + h / 2 - 4, { width: dayColW - 8, align: "center" });
+            .text("â€”", dx + 4, y + h / 2 - 4, { width: dayColW - 8, align: "center" });
         } else {
           const item = matches[0];
           const meta = CLASS_TYPE_META[item.classType] ?? CLASS_TYPE_META.THEORY;
@@ -235,7 +235,7 @@ export async function generateTimetableLandscapePdf(
             .font("Helvetica")
             .fontSize(5.8)
             .text(
-              matches.length > 1 ? `${item.roomNo}  (+${matches.length - 1} parallel)` : `${item.roomNo} · ${meta.short}`,
+              matches.length > 1 ? `${item.roomNo}  (+${matches.length - 1} parallel)` : `${item.roomNo} Â· ${meta.short}`,
               dx + 5,
               y + h - 11,
               { width: dayColW - 10, lineBreak: false, ellipsis: true }
@@ -246,7 +246,7 @@ export async function generateTimetableLandscapePdf(
       y += h;
     }
 
-    // Subject–Faculty Legend Table (compact summary)
+    // Subjectâ€“Faculty Legend Table (compact summary)
     const legendMap = new Map<string, { code: string; name: string; faculty: string; count: number }>();
     for (const s of input.slots) {
       const key = `${s.subjectCode}:${s.facultyName || "TBA"}`;
@@ -284,7 +284,7 @@ export async function generateTimetableLandscapePdf(
           .fillColor("#334155")
           .font("Helvetica")
           .fontSize(6.5)
-          .text(`${it.name} — ${it.faculty} (${it.count} slot/wk)`, lx + 50, ly, {
+          .text(`${it.name} â€” ${it.faculty} (${it.count} slot/wk)`, lx + 50, ly, {
             width: colW - 52,
             lineBreak: false,
             ellipsis: true,

@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 
 export interface StatementEntry {
   date: Date;
@@ -33,7 +33,7 @@ export async function generateStudentStatementPdf(params: {
 
       doc.rect(0, 0, doc.page.width, 92).fill("#1e3a8a");
       drawAmkaPdfEmblem(doc, 40, 22, 46);
-      doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(17).text("AMKA EDULINK — FEE STATEMENT", 98, 26);
+      doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(17).text("AMKA EDULINK â€” FEE STATEMENT", 98, 26);
       doc.fillColor("#bfdbfe").font("Helvetica").fontSize(10).text(`${params.collegeName} (${params.collegeCode})`, 98, 50);
       doc.fillColor("#dbeafe").fontSize(8.5).text(
         `Generated: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date())}`,
@@ -79,8 +79,8 @@ export async function generateStudentStatementPdf(params: {
         }
         doc.text(e.date.toISOString().slice(0, 10), 48, y + 6);
         doc.text(`${e.description}${e.ref ? ` [${e.ref}]` : ""}`, 112, y + 6, { width: 215 });
-        doc.text(e.debit > 0 ? e.debit.toLocaleString("en-IN") : "—", 335, y + 6, { width: 65, align: "right" });
-        doc.fillColor("#047857").text(e.credit > 0 ? e.credit.toLocaleString("en-IN") : "—", 405, y + 6, { width: 65, align: "right" });
+        doc.text(e.debit > 0 ? e.debit.toLocaleString("en-IN") : "â€”", 335, y + 6, { width: 65, align: "right" });
+        doc.fillColor("#047857").text(e.credit > 0 ? e.credit.toLocaleString("en-IN") : "â€”", 405, y + 6, { width: 65, align: "right" });
         doc.fillColor("#0f172a").font("Helvetica-Bold").text(e.balance.toLocaleString("en-IN"), 475, y + 6, { width: 70, align: "right" });
         doc.font("Helvetica");
         y += 24;

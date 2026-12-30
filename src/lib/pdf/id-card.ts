@@ -1,6 +1,6 @@
-import PDFDocument from "pdfkit";
+﻿import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { DEFAULT_BACK_INSTRUCTIONS } from "@/lib/id-cards-2026";
 import { readLocalPrivateObject, readPrivateBlobObject } from "@/lib/storage";
 
@@ -210,7 +210,7 @@ function drawFrontCard(
   ty += 10;
   doc.fillColor("#334155").font("Helvetica").fontSize(6.4).text(card.subtitle, tx, ty, { width: tw + 34, lineBreak: false, ellipsis: true });
   ty += 10;
-  doc.fillColor("#475569").fontSize(5.9).text(`Ph: ${card.phone || "—"}`, tx, ty, { width: tw });
+  doc.fillColor("#475569").fontSize(5.9).text(`Ph: ${card.phone || "â€”"}`, tx, ty, { width: tw });
   ty += 9;
   if (card.showBloodGroup && card.bloodGroup) {
     doc.fillColor("#991b1b").font("Helvetica-Bold").fontSize(5.9).text(`Blood: ${card.bloodGroup}`, tx, ty, { width: tw });
@@ -283,11 +283,11 @@ function drawBackCard(
 
   doc.image(qrPng, x + w - 46, y + h - 47, { width: 38, height: 38 });
   doc.fillColor("#475569").font("Helvetica-Bold").fontSize(4.6).text("SCAN TO VERIFY", x + w - 50, y + h - 8, { width: 46, align: "center" });
-  doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(5.5).text(`${card.cardNo} · ${card.collegeCode}`, x + 10, y + h - 12);
+  doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(5.5).text(`${card.cardNo} Â· ${card.collegeCode}`, x + 10, y + h - 12);
 }
 
 /**
- * Generates exact CR80 PVC-ready PDF (85.6mm × 54mm): Page 1 = Front, Page 2 = Back.
+ * Generates exact CR80 PVC-ready PDF (85.6mm Ã— 54mm): Page 1 = Front, Page 2 = Back.
  */
 export async function generateCr80PvcCardPdf(card: IdCardPrintItem): Promise<Buffer> {
   const qrPayload = card.verifyUrl || `https://amka-edulink-erp.vercel.app/verify/id/${card.qrToken}`;

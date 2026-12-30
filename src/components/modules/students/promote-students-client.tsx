@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import { EmptyState, TableSkeleton } from "@/components/states/states";
 import { formatDate, formatINR } from "@/lib/utils";
 
@@ -372,62 +373,29 @@ export function PromoteStudentsClient({
             <h2 className="text-sm font-bold text-slate-900">
               Step 1 — Select Batch to Promote
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-              <div>
-                <Label>College *</Label>
-                <Select
-                  value={collegeId}
-                  onChange={(e) => {
-                    setCollegeId(e.target.value);
-                    setCourseId("");
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 items-end">
+              <div className="lg:col-span-4">
+                <AcademicCascadeSelector
+                  showCollege
+                  showCourse
+                  showSession
+                  showYear
+                  value={{
+                    collegeId,
+                    courseId,
+                    sessionId: fromSessionId,
+                    year: String(fromYear),
                   }}
-                >
-                  {colleges.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Course *</Label>
-                <Select
-                  value={courseId}
-                  onChange={(e) => setCourseId(e.target.value)}
-                >
-                  {collegeCourses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Current Session *</Label>
-                <Select
-                  value={fromSessionId}
-                  onChange={(e) => setFromSessionId(e.target.value)}
-                >
-                  {availableSessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                      {!s.collegeId ? " (Global)" : ""}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Current Year *</Label>
-                <Select
-                  value={String(fromYear)}
-                  onChange={(e) => setFromYear(Number(e.target.value))}
-                >
-                  {[1, 2, 3, 4, 5].map((y) => (
-                    <option key={y} value={String(y)}>
-                      {yearLabel(y)}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(next) => {
+                    if (next.collegeId && next.collegeId !== collegeId) {
+                      setCollegeId(next.collegeId);
+                    }
+                    setCourseId(next.courseId);
+                    if (next.sessionId) setFromSessionId(next.sessionId);
+                    if (next.year) setFromYear(Number(next.year) || 1);
+                  }}
+                  gridClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+                />
               </div>
               <Button onClick={loadBatch} disabled={loadingBatch || !courseId}>
                 {loadingBatch ? (

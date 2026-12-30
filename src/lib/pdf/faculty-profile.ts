@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 
 export interface FacultyProfilePdfData {
   employeeCode: string;
@@ -28,7 +28,7 @@ export function generateFacultyProfilePdf(data: FacultyProfilePdfData): Promise<
     const doc = new PDFDocument({
       size: "A4",
       margin: 36,
-      info: { Title: `Faculty Profile — ${data.employeeCode}`, Author: "AMKA EduLink" },
+      info: { Title: `Faculty Profile â€” ${data.employeeCode}`, Author: "AMKA EduLink" },
     });
 
     const chunks: Buffer[] = [];
@@ -56,7 +56,7 @@ export function generateFacultyProfilePdf(data: FacultyProfilePdfData): Promise<
     }
 
     doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(16).text(data.fullName, x, y, { width: w - 108 });
-    doc.fillColor("#1d4ed8").font("Helvetica-Bold").fontSize(10).text(`${data.designation}  ·  ${data.categoryLabel}`, x, doc.y + 4, { width: w - 108 });
+    doc.fillColor("#1d4ed8").font("Helvetica-Bold").fontSize(10).text(`${data.designation}  Â·  ${data.categoryLabel}`, x, doc.y + 4, { width: w - 108 });
     doc.fillColor("#475569").font("Helvetica").fontSize(9).text(`${data.collegeLabel}  |  Dept: ${data.department}`, x, doc.y + 4, { width: w - 108 });
 
     y = Math.max(doc.y + 24, 232);
@@ -64,9 +64,9 @@ export function generateFacultyProfilePdf(data: FacultyProfilePdfData): Promise<
       doc.roundedRect(x, y, w / 2 - 4, 34, 4).fillAndStroke("#f8fafc", "#e2e8f0");
       doc.roundedRect(x + w / 2 + 4, y, w / 2 - 4, 34, 4).fillAndStroke("#f8fafc", "#e2e8f0");
       doc.fillColor("#64748b").font("Helvetica-Bold").fontSize(6.5).text(k1, x + 8, y + 6);
-      doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.8).text(v1 || "—", x + 8, y + 17, { width: w / 2 - 20, ellipsis: true, lineBreak: false });
+      doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.8).text(v1 || "â€”", x + 8, y + 17, { width: w / 2 - 20, ellipsis: true, lineBreak: false });
       doc.fillColor("#64748b").font("Helvetica-Bold").fontSize(6.5).text(k2, x + w / 2 + 12, y + 6);
-      doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.8).text(v2 || "—", x + w / 2 + 12, y + 17, { width: w / 2 - 20, ellipsis: true, lineBreak: false });
+      doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.8).text(v2 || "â€”", x + w / 2 + 12, y + 17, { width: w / 2 - 20, ellipsis: true, lineBreak: false });
       y += 42;
     };
 
@@ -78,7 +78,7 @@ export function generateFacultyProfilePdf(data: FacultyProfilePdfData): Promise<
 
     if (data.courses.length > 0) {
       doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(9.5).text("Assigned Courses", x, y + 6);
-      doc.fillColor("#0f172a").font("Helvetica").fontSize(8.5).text(data.courses.join("  •  "), x, y + 20, { width: w });
+      doc.fillColor("#0f172a").font("Helvetica").fontSize(8.5).text(data.courses.join("  â€¢  "), x, y + 20, { width: w });
       y = doc.y + 14;
     }
 

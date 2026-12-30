@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import {
   buildNoticeWhatsAppText,
   MATERIAL_TYPE_LABELS,
@@ -268,19 +269,25 @@ export function LmsClient({
       </div>
 
       {!isStudent && (
-        <Card className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Select value={collegeFilter} onChange={(e) => { setCollegeFilter(e.target.value); setCourseFilter(""); setSubjectFilter(""); }}>
-            <option value="">All Colleges</option>
-            {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
-          <Select value={courseFilter} onChange={(e) => { setCourseFilter(e.target.value); setSubjectFilter(""); }}>
-            <option value="">All Courses</option>
-            {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
-          <Select value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)}>
-            <option value="">All Subjects</option>
-            {subjects.filter((s) => !courseFilter || s.courseId === courseFilter).map((s) => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
-          </Select>
+        <Card className="p-4">
+          <AcademicCascadeSelector
+            showCollege
+            showCourse
+            showYear
+            showSubject
+            allowAllOption
+            value={{
+              collegeId: collegeFilter || "ALL",
+              courseId: courseFilter || "ALL",
+              subjectId: subjectFilter || "ALL",
+            }}
+            onChange={(next) => {
+              setCollegeFilter(next.collegeId === "ALL" ? "" : next.collegeId);
+              setCourseFilter(next.courseId === "ALL" ? "" : next.courseId);
+              setSubjectFilter(next.subjectId === "ALL" ? "" : next.subjectId);
+            }}
+            gridClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+          />
         </Card>
       )}
 

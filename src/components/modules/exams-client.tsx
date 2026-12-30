@@ -28,6 +28,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
@@ -884,32 +885,27 @@ export function ExamsClient({
       </div>
 
       {/* Filter Bar */}
-      <Card className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div>
-          <Label className="text-xs">College</Label>
-          <Select value={selectedCollegeId} onChange={(e) => handleCollegeChange(e.target.value)} className="mt-1">
-            {colleges.map((c) => (
-              <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <Label className="text-xs">Academic Session</Label>
-          <Select value={filterSessionId} onChange={(e) => setFilterSessionId(e.target.value)} className="mt-1">
-            <option value="">All Sessions (Global + College)</option>
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>{s.label}{s.collegeId === null ? " (Global)" : ""}{s.isCurrent ? " • Current" : ""}</option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <Label className="text-xs">Course</Label>
-          <Select value={filterCourseId} onChange={(e) => setFilterCourseId(e.target.value)} className="mt-1">
-            <option value="">All Affiliated Courses</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
-            ))}
-          </Select>
+      <Card className="p-4 grid grid-cols-1 lg:grid-cols-4 gap-3 items-end">
+        <div className="lg:col-span-3">
+          <AcademicCascadeSelector
+            showCollege
+            showSession
+            showCourse
+            allowAllOption
+            value={{
+              collegeId: selectedCollegeId,
+              sessionId: filterSessionId || "ALL",
+              courseId: filterCourseId || "ALL",
+            }}
+            onChange={(next) => {
+              if (next.collegeId && next.collegeId !== "ALL" && next.collegeId !== selectedCollegeId) {
+                handleCollegeChange(next.collegeId);
+              }
+              setFilterSessionId(next.sessionId === "ALL" ? "" : next.sessionId);
+              setFilterCourseId(next.courseId === "ALL" ? "" : next.courseId);
+            }}
+            gridClassName="grid grid-cols-1 sm:grid-cols-3 gap-3"
+          />
         </div>
         <div>
           <Label className="text-xs">Active Exam Cycle</Label>

@@ -1,12 +1,12 @@
-import PDFDocument from "pdfkit";
+﻿import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { EXAM_TYPE_LABELS, numberToWordsMarksheet } from "@/lib/exam-helpers";
 
 function fmtDate(d: Date | string | null | undefined): string {
-  if (!d) return "—";
+  if (!d) return "â€”";
   const dt = typeof d === "string" ? new Date(d) : d;
-  if (Number.isNaN(dt.getTime())) return "—";
+  if (Number.isNaN(dt.getTime())) return "â€”";
   return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
@@ -193,7 +193,7 @@ export async function generateDateSheetPdf(
       .font("Helvetica")
       .fontSize(8)
       .text(
-        `Course: ${meta.courseName} (${meta.courseCode})   |   Year: ${fmtYear(meta.academicYear)}   |   Window: ${fmtDate(meta.startDate)} – ${fmtDate(meta.endDate)}`,
+        `Course: ${meta.courseName} (${meta.courseCode})   |   Year: ${fmtYear(meta.academicYear)}   |   Window: ${fmtDate(meta.startDate)} â€“ ${fmtDate(meta.endDate)}`,
         margin + 12,
         y + 24,
         { width: contentW - 24 }
@@ -233,7 +233,7 @@ export async function generateDateSheetPdf(
         let rx = margin;
         const vals = [
           fmtDate(s.examDate),
-          `${s.startTime}–${s.endTime}`,
+          `${s.startTime}â€“${s.endTime}`,
           s.subjectCode,
           s.subjectName,
           s.roomLabel,
@@ -331,7 +331,7 @@ export async function generateHallTicketsPdf(
         .fillColor("#ffffff")
         .font("Helvetica-Bold")
         .fontSize(9.5)
-        .text(`${meta.examName}  —  ${EXAM_TYPE_LABELS[meta.examType] || meta.examType}`, margin + 12, 102, {
+        .text(`${meta.examName}  â€”  ${EXAM_TYPE_LABELS[meta.examType] || meta.examType}`, margin + 12, 102, {
           width: contentW - 24,
           align: "center",
           lineBreak: false,
@@ -344,8 +344,8 @@ export async function generateHallTicketsPdf(
       const infoRows: Array<[string, string]> = [
         ["Candidate Name", stu.studentName.toUpperCase()],
         ["Enrollment / Reg No.", stu.enrollmentNo],
-        ["Father / Guardian", stu.fatherName || "—"],
-        ["Course & Year", `${meta.courseName} (${meta.courseCode}) — ${fmtYear(meta.academicYear)}`],
+        ["Father / Guardian", stu.fatherName || "â€”"],
+        ["Course & Year", `${meta.courseName} (${meta.courseCode}) â€” ${fmtYear(meta.academicYear)}`],
         ["Hall Ticket / Seat No.", `${stu.hallTicketNo}  |  Seat: ${stu.seatNo}`],
         [
           "Eligibility Status",
@@ -407,7 +407,7 @@ export async function generateHallTicketsPdf(
         let rx = margin + 12;
         const rowVals = [
           fmtDate(sch.examDate),
-          `${sch.startTime}–${sch.endTime}`,
+          `${sch.startTime}â€“${sch.endTime}`,
           sch.subjectCode,
           sch.subjectName,
           sch.roomLabel,
@@ -433,10 +433,10 @@ export async function generateHallTicketsPdf(
         .font("Helvetica")
         .fontSize(7.1)
         .text(
-          "• Present this Hall Ticket along with your College ID Card at every paper.\n" +
-            "• Verify your Name, Enrollment No., and Subject list; report discrepancies immediately to the Exam Cell.\n" +
-            "• Electronic gadgets, smart watches, calculators (unless allowed), and notes are strictly prohibited.\n" +
-            "• Obtain the Invigilator's signature against every subject appeared.",
+          "â€¢ Present this Hall Ticket along with your College ID Card at every paper.\n" +
+            "â€¢ Verify your Name, Enrollment No., and Subject list; report discrepancies immediately to the Exam Cell.\n" +
+            "â€¢ Electronic gadgets, smart watches, calculators (unless allowed), and notes are strictly prohibited.\n" +
+            "â€¢ Obtain the Invigilator's signature against every subject appeared.",
           margin + 22,
           rulesY + 21,
           { width: tW - 20, lineGap: 3 }
@@ -554,9 +554,9 @@ export async function generateMarksheetsPdf(
       const metaRows: Array<[string, string]> = [
         ["Student Name", stu.studentName.toUpperCase()],
         ["Enrollment No.", stu.enrollmentNo],
-        ["Father's Name", stu.fatherName || "—"],
-        ["Course & Year", `${meta.courseName} (${meta.courseCode}) — ${fmtYear(meta.academicYear)}`],
-        ["Hall Ticket No.", stu.hallTicketNo || "—"],
+        ["Father's Name", stu.fatherName || "â€”"],
+        ["Course & Year", `${meta.courseName} (${meta.courseCode}) â€” ${fmtYear(meta.academicYear)}`],
+        ["Hall Ticket No.", stu.hallTicketNo || "â€”"],
       ];
       metaRows.forEach(([k, v], i) => {
         const ry = infoY + 7 + i * 13.5;
@@ -603,9 +603,9 @@ export async function generateMarksheetsPdf(
         const vals = [
           sub.subjectCode,
           sub.subjectName,
-          sub.theoryMax > 0 ? `${sub.theoryMax} / ${sub.isAbsent ? "AB" : sub.theoryObtained ?? 0}` : "—",
-          sub.internalMax > 0 ? `${sub.internalMax} / ${sub.isAbsent ? "AB" : sub.internalObtained ?? 0}` : "—",
-          sub.practicalMax > 0 ? `${sub.practicalMax} / ${sub.isAbsent ? "AB" : sub.practicalObtained ?? 0}` : "—",
+          sub.theoryMax > 0 ? `${sub.theoryMax} / ${sub.isAbsent ? "AB" : sub.theoryObtained ?? 0}` : "â€”",
+          sub.internalMax > 0 ? `${sub.internalMax} / ${sub.isAbsent ? "AB" : sub.internalObtained ?? 0}` : "â€”",
+          sub.practicalMax > 0 ? `${sub.practicalMax} / ${sub.isAbsent ? "AB" : sub.practicalObtained ?? 0}` : "â€”",
           `${sub.totalMax} / ${sub.totalPass}`,
           sub.isAbsent ? "AB" : String(sub.totalObtained),
           sub.grade,
@@ -648,8 +648,8 @@ export async function generateMarksheetsPdf(
       const boxW = contentW / 4 - 4;
       const cards: Array<[string, string, string]> = [
         ["OVERALL PERCENTAGE", `${stu.percentage.toFixed(2)}%`, "#1e3a8a"],
-        ["GRADE & DIVISION", `${stu.overallGrade} · ${stu.overallDivision}`, "#0f172a"],
-        ["CLASS RANK", stu.classRank ? `#${stu.classRank}` : "—", "#4338ca"],
+        ["GRADE & DIVISION", `${stu.overallGrade} Â· ${stu.overallDivision}`, "#0f172a"],
+        ["CLASS RANK", stu.classRank ? `#${stu.classRank}` : "â€”", "#4338ca"],
         ["FINAL RESULT", stu.resultStatus.replace(/_/g, " "), isPass ? "#065f46" : "#991b1b"],
       ];
       cards.forEach(([k, v, col], i) => {
@@ -676,7 +676,7 @@ export async function generateMarksheetsPdf(
         .font("Helvetica")
         .fontSize(6.8)
         .text(
-          "Grading Scale: O (90–100%) | A+ (75–89%, Distinction) | A (70–74%, First Class) | B+ (60–69%, First Class) | B (50–59%, Second Class) | C (40–49%, Pass) | F (Fail) | AB (Absent).",
+          "Grading Scale: O (90â€“100%) | A+ (75â€“89%, Distinction) | A (70â€“74%, First Class) | B+ (60â€“69%, First Class) | B (50â€“59%, Second Class) | C (40â€“49%, Pass) | F (Fail) | AB (Absent).",
           margin,
           690,
           { width: contentW, align: "center" }
@@ -692,7 +692,7 @@ export async function generateMarksheetsPdf(
         .fillColor("#64748b")
         .font("Helvetica")
         .fontSize(6.4)
-        .text(`Official computer-generated Statement of Marks — ${meta.brandName} ERP`, margin, 796, {
+        .text(`Official computer-generated Statement of Marks â€” ${meta.brandName} ERP`, margin, 796, {
           width: contentW,
           align: "center",
         });
@@ -736,8 +736,8 @@ export async function generateTabulationRegisterPdf(
       contentW,
       meta.collegeName,
       meta.collegeAddress,
-      `Tabulation Register (TR) — ${meta.examName}`,
-      `${meta.courseCode} · ${fmtYear(meta.academicYear)}`,
+      `Tabulation Register (TR) â€” ${meta.examName}`,
+      `${meta.courseCode} Â· ${fmtYear(meta.academicYear)}`,
       `Session: ${meta.sessionLabel}`,
       meta.customLogoBuffer
     );
@@ -779,10 +779,10 @@ export async function generateTabulationRegisterPdf(
         doc.fillColor(color).font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(6.4).text(val, cx + 2, y + 6.5, { width: w - 4, align, lineBreak: false, ellipsis: true });
         cx += w;
       };
-      cell(r.rank ? `#${r.rank}` : "—", 36, "center", true);
+      cell(r.rank ? `#${r.rank}` : "â€”", 36, "center", true);
       cell(r.enrollmentNo, 76, "left");
       cell(r.studentName, 118, "left", true);
-      shownSubjects.forEach((s) => cell(r.subjectMarks[s.code] || "—", subColW));
+      shownSubjects.forEach((s) => cell(r.subjectMarks[s.code] || "â€”", subColW));
       cell(`${r.totalMarks}/${r.maxTotal}`, 64, "center", true);
       cell(`${r.percentage.toFixed(1)}%`, 44);
       cell(r.division, 68);

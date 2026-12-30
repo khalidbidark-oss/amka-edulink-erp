@@ -21,6 +21,8 @@ const agentSubmitStudentSchema = z.object({
   courseId: z.string().trim().min(1, "Please select a course"),
   fullName: z.string().trim().min(2, "Student full name is required").max(120),
   fatherName: z.string().trim().max(120).optional().or(z.literal("")),
+  motherName: z.string().trim().max(120).optional().or(z.literal("")),
+  dob: z.string().trim().optional().or(z.literal("")),
   phone: z
     .string()
     .trim()
@@ -32,7 +34,13 @@ const agentSubmitStudentSchema = z.object({
     .email("Enter a valid email address")
     .optional()
     .or(z.literal("")),
+  tenthPercent: z.coerce.number().min(0).max(100).optional().nullable(),
+  englishMarks: z.coerce.number().min(0).max(100).optional().nullable(),
+  physicsMarks: z.coerce.number().min(0).max(100).optional().nullable(),
+  chemistryMarks: z.coerce.number().min(0).max(100).optional().nullable(),
+  biologyMarks: z.coerce.number().min(0).max(100).optional().nullable(),
   twelfthPercent: z.coerce.number().min(0).max(100).optional().nullable(),
+  neetRank: z.string().trim().max(40).optional().or(z.literal("")),
   aadhaarNumber: z
     .string()
     .trim()
@@ -40,6 +48,7 @@ const agentSubmitStudentSchema = z.object({
     .refine((v) => v === "" || /^\d{12}$/.test(v), "Aadhaar must be exactly 12 digits")
     .optional()
     .or(z.literal("")),
+  aadhaarAddress: z.string().trim().max(500).optional().or(z.literal("")),
   city: z.string().trim().max(80).optional().or(z.literal("")),
   state: z.string().trim().max(80).optional().or(z.literal("")),
   notes: z.string().trim().max(600).optional().or(z.literal("")),
@@ -119,12 +128,21 @@ export async function POST(req: NextRequest) {
         agentId: agent.id, // STRICTLY from authenticated session!
         fullName: parsed.fullName,
         fatherName: parsed.fatherName || null,
+        motherName: parsed.motherName || null,
+        dob: parsed.dob ? new Date(parsed.dob) : null,
         phone: parsed.phone,
         email: parsed.email || null,
+        tenthPercent: parsed.tenthPercent ?? null,
+        englishMarks: parsed.englishMarks ?? null,
+        physicsMarks: parsed.physicsMarks ?? null,
+        chemistryMarks: parsed.chemistryMarks ?? null,
+        biologyMarks: parsed.biologyMarks ?? null,
         twelfthPercent: parsed.twelfthPercent ?? null,
         eligibilityStatus,
+        neetRank: parsed.neetRank || null,
         aadhaarEncrypted,
         aadhaarLast4,
+        aadhaarAddress: parsed.aadhaarAddress || null,
         city: parsed.city || null,
         state: parsed.state || null,
         source: LeadSource.AGENT,

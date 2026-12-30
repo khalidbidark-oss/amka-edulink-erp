@@ -27,7 +27,8 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
-import { SmartPhotoUploader, type EnhancedPhotoResult } from "@/components/ui/smart-photo-uploader";
+import { SmartPhotoUploader, type EnhancedPhotoResult } from "@/components/shared/SmartPhotoUploader";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import {
   DEFAULT_BACK_INSTRUCTIONS,
   formatValidityDate,
@@ -581,20 +582,29 @@ export function IdCardsClient({
       {/* TAB 1: Student ID Cards */}
       {tab === "students" && (
         <Card className="p-5 space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5">
-            <Select value={sessionFilter} onChange={(e) => setSessionFilter(e.target.value)} className="h-8 text-xs">
-              <option value="">All Sessions</option>
-              {sessions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </Select>
-            <Select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} className="h-8 text-xs">
-              <option value="">All Courses</option>
-              {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="h-8 text-xs">
-              <option value="">All Years</option>
-              {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>Year {y}</option>)}
-            </Select>
-            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ISSUED" | "PENDING")} className="h-8 text-xs">
+          <div className="grid grid-cols-1 lg:grid-cols-6 gap-2.5 items-end">
+            <div className="lg:col-span-3">
+              <AcademicCascadeSelector
+                showCollege={false}
+                showSession
+                showCourse
+                showYear
+                allowAllOption
+                value={{
+                  collegeId: collegeFilter || "ALL",
+                  sessionId: sessionFilter || "ALL",
+                  courseId: courseFilter || "ALL",
+                  year: yearFilter || "ALL",
+                }}
+                onChange={(next) => {
+                  setSessionFilter(next.sessionId === "ALL" ? "" : next.sessionId);
+                  setCourseFilter(next.courseId === "ALL" ? "" : next.courseId);
+                  setYearFilter(next.year === "ALL" ? "" : next.year);
+                }}
+                gridClassName="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+              />
+            </div>
+            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ISSUED" | "PENDING")} className="h-9 text-xs">
               <option value="ALL">All Statuses</option>
               <option value="PENDING">Not Issued Yet</option>
               <option value="ISSUED">Issued (Active)</option>

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { CollegeAccountSelector } from "@/components/shared/CollegeAccountSelector";
 import { formatINR } from "@/lib/utils";
 import type { AccountBookOption, AgentRow, StudentCommissionRow } from "./types";
 
@@ -207,15 +208,13 @@ export function PayoutModal({
               </Select>
             </div>
             <div>
-              <Label>Source Cash / Bank Account *</Label>
-              <Select value={sourceAccountId} onChange={(e) => setSourceAccountId(e.target.value)} required>
-                <option value="">Select account book...</option>
-                {accountBooks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} [{b.bookType}] — Bal: {formatINR(b.currentBalance)}
-                  </option>
-                ))}
-              </Select>
+              <CollegeAccountSelector
+                paymentMode={paymentMode}
+                value={sourceAccountId}
+                onChange={(id) => setSourceAccountId(id)}
+                label="Source Cash / Bank Account"
+                required
+              />
             </div>
             <div>
               <Label>Payment Mode *</Label>

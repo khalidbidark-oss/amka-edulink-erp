@@ -1,19 +1,19 @@
-import PDFDocument from "pdfkit";
+﻿import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { GATE_PASS_TYPE_LABELS } from "@/lib/hostel-transport-2026";
 
 function fmtDate(d: Date | string | null | undefined): string {
-  if (!d) return "—";
+  if (!d) return "â€”";
   const dt = typeof d === "string" ? new Date(d) : d;
-  if (Number.isNaN(dt.getTime())) return "—";
+  if (Number.isNaN(dt.getTime())) return "â€”";
   return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 function fmtDateTime(d: Date | string | null | undefined): string {
-  if (!d) return "—";
+  if (!d) return "â€”";
   const dt = typeof d === "string" ? new Date(d) : d;
-  if (Number.isNaN(dt.getTime())) return "—";
+  if (Number.isNaN(dt.getTime())) return "â€”";
   return dt.toLocaleString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -109,12 +109,12 @@ export async function generateHostelAllotmentSlipPdf(data: AllotmentSlipInput): 
     const rows: Array<[string, string]> = [
       ["Student Name", data.studentName],
       ["Enrollment / ID", data.enrollmentNo],
-      ["College & Course", `${data.collegeName} — ${data.courseName}`],
-      ["Student Phone", data.phone || "—"],
-      ["Emergency Guardian", `${data.emergencyGuardian || "—"} (${data.guardianPhone || "—"})`],
+      ["College & Course", `${data.collegeName} â€” ${data.courseName}`],
+      ["Student Phone", data.phone || "â€”"],
+      ["Emergency Guardian", `${data.emergencyGuardian || "â€”"} (${data.guardianPhone || "â€”"})`],
       ["Hostel Building", `${data.hostelName} (${data.hostelType})`],
-      ["Room / Floor / Bed", `Room ${data.roomNo} · ${data.floor || "Ground"} · Bed ${data.bedNo}`],
-      ["Warden Contact", `${data.wardenName || "—"} (${data.wardenPhone || "—"})`],
+      ["Room / Floor / Bed", `Room ${data.roomNo} Â· ${data.floor || "Ground"} Â· Bed ${data.bedNo}`],
+      ["Warden Contact", `${data.wardenName || "â€”"} (${data.wardenPhone || "â€”"})`],
       ["Check-In Date", fmtDate(data.startDate)],
       ["Room Fee / Mess Fee", `INR ${data.feeAmount.toLocaleString("en-IN")}  +  INR ${data.messFee.toLocaleString("en-IN")} Mess`],
       ["Caution Deposit", `INR ${data.cautionDeposit.toLocaleString("en-IN")} (${data.depositStatus})`],
@@ -133,9 +133,9 @@ export async function generateHostelAllotmentSlipPdf(data: AllotmentSlipInput): 
     doc.roundedRect(m, y, w, 66, 5).fillAndStroke("#eff6ff", "#bfdbfe");
     doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(8).text("HOSTEL RULES & DECLARATION", m + 12, y + 10);
     doc.fillColor("#334155").font("Helvetica").fontSize(7.5).text(
-      "• Maintain strict discipline, quiet study hours, and cleanliness in rooms and common areas.\n" +
-        "• No student may leave the hostel overnight without an approved Gate Pass & parent consent.\n" +
-        "• Caution deposit is refundable only upon formal check-out with zero pending dues/damages.",
+      "â€¢ Maintain strict discipline, quiet study hours, and cleanliness in rooms and common areas.\n" +
+        "â€¢ No student may leave the hostel overnight without an approved Gate Pass & parent consent.\n" +
+        "â€¢ Caution deposit is refundable only upon formal check-out with zero pending dues/damages.",
       m + 12,
       y + 24,
       { width: w - 24, lineGap: 3 }
@@ -177,13 +177,13 @@ export async function generateGatePassPdf(data: GatePassPdfInput): Promise<Buffe
 
     const m = 22;
     const w = doc.page.width - m * 2;
-    header(doc, m, w, data.brandName, `Hostel Gate Pass — ${GATE_PASS_TYPE_LABELS[data.passType] || data.passType}`, data.passNo, `Status: ${data.status}`, data.logoBuffer);
+    header(doc, m, w, data.brandName, `Hostel Gate Pass â€” ${GATE_PASS_TYPE_LABELS[data.passType] || data.passType}`, data.passNo, `Status: ${data.status}`, data.logoBuffer);
 
     doc.roundedRect(m, 92, w - 100, 178, 6).fillAndStroke("#f8fafc", "#cbd5e1");
     const rows: Array<[string, string]> = [
       ["Student", `${data.studentName} (${data.enrollmentNo})`],
       ["Course", data.courseName],
-      ["Hostel / Room", `${data.hostelName} — Room ${data.roomNo} / Bed ${data.bedNo}`],
+      ["Hostel / Room", `${data.hostelName} â€” Room ${data.roomNo} / Bed ${data.bedNo}`],
       ["Destination", data.destination],
       ["Reason", data.reason],
       ["Out Time", fmtDateTime(data.outDatetime)],
@@ -280,7 +280,7 @@ export async function generateBusManifestPdf(
 
     const m = 26;
     const w = doc.page.width - m * 2;
-    header(doc, m, w, brandName, `Bus Passenger Manifest — ${routeName}`, `${rows.length} Passengers`, vehicleInfo, logoBuffer);
+    header(doc, m, w, brandName, `Bus Passenger Manifest â€” ${routeName}`, `${rows.length} Passengers`, vehicleInfo, logoBuffer);
 
     let y = 96;
     const cols = [
@@ -384,7 +384,7 @@ export async function generateBulkBusPassesPdf(
         ["Course", p.courseName],
         ["Route", p.routeName],
         ["Stop & Time", `${p.stopName}${p.pickupTime ? ` (${p.pickupTime})` : ""}`],
-        ["Bus / Driver", `${p.vehicleNo} · ${p.driverPhone}`],
+        ["Bus / Driver", `${p.vehicleNo} Â· ${p.driverPhone}`],
       ];
       let ry = y + 100;
       rows.forEach(([k, v]) => {
@@ -396,7 +396,7 @@ export async function generateBulkBusPassesPdf(
       if (qrs[idx]) {
         doc.image(qrs[idx]!, x + cardW / 2 - 36, y + 244, { width: 72, height: 72 });
       }
-      doc.fillColor("#64748b").font("Helvetica").fontSize(6.5).text("Scan to Verify · Non-transferable", x + 10, y + 321, { width: cardW - 20, align: "center" });
+      doc.fillColor("#64748b").font("Helvetica").fontSize(6.5).text("Scan to Verify Â· Non-transferable", x + 10, y + 321, { width: cardW - 20, align: "center" });
     });
 
     doc.end();

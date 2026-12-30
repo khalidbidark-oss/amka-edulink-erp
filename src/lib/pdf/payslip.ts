@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { amountToIndianWords } from "@/lib/accounts-2026";
 
 export interface PayslipPdfData {
@@ -66,22 +66,22 @@ export async function generatePayslipPdf(data: PayslipPdfData): Promise<Buffer> 
     } else drawAmkaPdfEmblem(doc, m + 14, 40, 44);
     doc.fillColor("#fde68a").font("Helvetica-Bold").fontSize(7.5).text((data.brandName || "AMKA EDULINK").toUpperCase(), m + 70, 38);
     doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(13).text(data.collegeName.toUpperCase(), m + 70, 50, { width: w - 210, lineBreak: false, ellipsis: true });
-    doc.fillColor("#dbeafe").font("Helvetica").fontSize(8.2).text(`SALARY PAYSLIP — ${data.monthYear.toUpperCase()}`, m + 70, 68);
+    doc.fillColor("#dbeafe").font("Helvetica").fontSize(8.2).text(`SALARY PAYSLIP â€” ${data.monthYear.toUpperCase()}`, m + 70, 68);
     doc.fillColor("#bfdbfe").font("Helvetica-Bold").fontSize(7.5).text(`Status: ${data.runStatus || "GENERATED"}\nCode: ${data.collegeCode}`, m + w - 135, 50, { width: 123, align: "right" });
 
     // Employee & Statutory Details
     let y = 112;
     doc.roundedRect(m, y, w, 108, 6).fillAndStroke("#f8fafc", "#cbd5e1");
-    const maskedAcc = data.bankAccountNo ? (data.bankAccountNo.length > 4 ? `••••${data.bankAccountNo.slice(-4)}` : data.bankAccountNo) : "—";
+    const maskedAcc = data.bankAccountNo ? (data.bankAccountNo.length > 4 ? `â€¢â€¢â€¢â€¢${data.bankAccountNo.slice(-4)}` : data.bankAccountNo) : "â€”";
     const info: Array<[string, string]> = [
       ["Employee Name", data.employeeName],
       ["Employee Code", data.employeeCode],
-      ["Designation / Dept", `${data.designation} · ${data.department}`],
+      ["Designation / Dept", `${data.designation} Â· ${data.department}`],
       ["Bank & A/C No.", data.bankName ? `${data.bankName} (${maskedAcc})` : maskedAcc],
-      ["IFSC Code", data.bankIfsc || "—"],
-      ["PAN Number", data.panNumber || "—"],
-      ["UAN (EPF)", data.uanNumber || "—"],
-      ["ESI Number", data.esiNumber || "—"],
+      ["IFSC Code", data.bankIfsc || "â€”"],
+      ["PAN Number", data.panNumber || "â€”"],
+      ["UAN (EPF)", data.uanNumber || "â€”"],
+      ["ESI Number", data.esiNumber || "â€”"],
     ];
     info.forEach(([l, v], i) => {
       const fx = m + 14 + (i % 2) * (w / 2 - 4);
@@ -170,7 +170,7 @@ export async function generatePayslipPdf(data: PayslipPdfData): Promise<Buffer> 
     // Employer CTC Contributions Box
     if ((data.employerPf ?? 0) > 0 || (data.employerEsi ?? 0) > 0) {
       doc.roundedRect(m, y, w, 40, 5).fillAndStroke("#f1f5f9", "#cbd5e1");
-      doc.fillColor("#334155").font("Helvetica-Bold").fontSize(7.4).text("EMPLOYER STATUTORY CONTRIBUTIONS (CTC COMPONENT — NOT DEDUCTED FROM TAKE-HOME):", m + 12, y + 9);
+      doc.fillColor("#334155").font("Helvetica-Bold").fontSize(7.4).text("EMPLOYER STATUTORY CONTRIBUTIONS (CTC COMPONENT â€” NOT DEDUCTED FROM TAKE-HOME):", m + 12, y + 9);
       doc.fillColor("#0f172a").font("Helvetica").fontSize(8).text(
         `Employer EPF (12%): ${inr(data.employerPf ?? 0)}     |     Employer ESI (3.25%): ${inr(data.employerEsi ?? 0)}     |     Total Monthly CTC: ${inr(data.grossSalary + (data.employerPf ?? 0) + (data.employerEsi ?? 0))}`,
         m + 12, y + 22
@@ -192,7 +192,7 @@ export async function generatePayslipPdf(data: PayslipPdfData): Promise<Buffer> 
     });
 
     doc.font("Helvetica").fontSize(7).fillColor("#94a3b8").text(
-      `System-generated confidential payslip via ${data.brandName || "AMKA EduLink"} ERP · Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`,
+      `System-generated confidential payslip via ${data.brandName || "AMKA EduLink"} ERP Â· Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`,
       m, 770, { align: "center", width: w }
     );
     doc.end();

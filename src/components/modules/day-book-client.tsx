@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { CollegeAccountSelector } from "@/components/shared/CollegeAccountSelector";
 import { EmptyState, ErrorAlert, StatCard, TableSkeleton } from "@/components/states/states";
 import { getIstDateKey } from "@/lib/ist-date";
 import { formatINR } from "@/lib/utils";
@@ -586,10 +587,12 @@ export function DayBookClient({
         <Modal open={floatModal} onClose={() => setFloatModal(false)} title="Issue Petty Cash Float / Imprest Top-Up">
           <form onSubmit={submitFloat} className="space-y-4">
             <div>
-              <Label>From Main Cash / Bank Account *</Label>
-              <Select value={floatBookId} onChange={(e) => setFloatBookId(e.target.value)} required>
-                {accountBooks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-              </Select>
+              <CollegeAccountSelector
+                value={floatBookId}
+                onChange={(id) => setFloatBookId(id)}
+                label="From Main Cash / Bank Account"
+                required
+              />
             </div>
             <div>
               <Label>Amount (INR) *</Label>

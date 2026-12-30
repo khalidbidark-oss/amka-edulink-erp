@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { amountToIndianWords } from "@/lib/accounts-2026";
 
 export interface PayoutSlipItem {
@@ -50,7 +50,7 @@ export async function generateAgentPayoutSlipPdf(params: {
         .fillColor("#ffffff")
         .font("Helvetica-Bold")
         .fontSize(17)
-        .text("AMKA EDULINK — AGENT PAYOUT SLIP", 100, 26);
+        .text("AMKA EDULINK â€” AGENT PAYOUT SLIP", 100, 26);
       doc
         .fillColor("#93c5fd")
         .font("Helvetica")
@@ -80,7 +80,7 @@ export async function generateAgentPayoutSlipPdf(params: {
           .fillColor("#b91c1c")
           .font("Helvetica-Bold")
           .fontSize(9.5)
-          .text("VOIDED / REVERSED VOUCHER — DO NOT TREAT AS FINAL PAYMENT", 40, y + 7, {
+          .text("VOIDED / REVERSED VOUCHER â€” DO NOT TREAT AS FINAL PAYMENT", 40, y + 7, {
             width: 515,
             align: "center",
           });
@@ -93,14 +93,14 @@ export async function generateAgentPayoutSlipPdf(params: {
       doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(11).text(params.agencyName, 52, y + 25, { width: 226 });
       doc.font("Helvetica").fontSize(8.5).fillColor("#475569");
       doc.text(`${params.agentName}  (${params.agentCode})`, 52, y + 41);
-      doc.text(`Phone: ${params.phone || "—"}  |  PAN: ${params.panNumber || "—"}`, 52, y + 54);
+      doc.text(`Phone: ${params.phone || "â€”"}  |  PAN: ${params.panNumber || "â€”"}`, 52, y + 54);
       doc.text(
-        `Bank: ${params.bankName || "—"}${params.bankAccountNo ? ` · ${params.bankAccountNo}` : ""}`,
+        `Bank: ${params.bankName || "â€”"}${params.bankAccountNo ? ` Â· ${params.bankAccountNo}` : ""}`,
         52,
         y + 67,
         { width: 226 }
       );
-      doc.text(`IFSC: ${params.ifscCode || "—"}  |  UPI: ${params.upiId || "—"}`, 52, y + 80, {
+      doc.text(`IFSC: ${params.ifscCode || "â€”"}  |  UPI: ${params.upiId || "â€”"}`, 52, y + 80, {
         width: 226,
       });
 
@@ -109,7 +109,7 @@ export async function generateAgentPayoutSlipPdf(params: {
       doc.fillColor("#0f172a").font("Helvetica").fontSize(8.8);
       doc.text(`Source Book: ${params.sourceAccountName}`, 317, y + 26, { width: 226 });
       doc.text(`Payment Mode: ${params.paymentMode.replace(/_/g, " ")}`, 317, y + 41);
-      doc.text(`UTR / Ref No: ${params.referenceUtr || "—"}`, 317, y + 56, { width: 226 });
+      doc.text(`UTR / Ref No: ${params.referenceUtr || "â€”"}`, 317, y + 56, { width: 226 });
       doc.text(`Processed By: ${params.paidByName}`, 317, y + 71, { width: 226 });
 
       y += 112;

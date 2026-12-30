@@ -1,11 +1,11 @@
-import PDFDocument from "pdfkit";
+﻿import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 
 function fmtDate(d: Date | string | null | undefined): string {
-  if (!d) return "—";
+  if (!d) return "â€”";
   const dt = typeof d === "string" ? new Date(d) : d;
-  if (Number.isNaN(dt.getTime())) return "—";
+  if (Number.isNaN(dt.getTime())) return "â€”";
   return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
@@ -54,7 +54,7 @@ export async function generateBookLabelsPdf(
       const y = 24 + row * (h + gapY);
 
       doc.roundedRect(x, y, w, h, 4).strokeColor("#cbd5e1").lineWidth(0.6).stroke();
-      const topTag = [l.collegeCode, l.courseLabel, l.yearLabel].filter(Boolean).join(" · ");
+      const topTag = [l.collegeCode, l.courseLabel, l.yearLabel].filter(Boolean).join(" Â· ");
       doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(6.2).text(topTag, x + 6, y + 6, { width: w - 12, lineBreak: false, ellipsis: true });
       doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(9.5).text(l.accessionNo, x + 6, y + 18, { width: w - 60, lineBreak: false });
       doc.fillColor("#334155").font("Helvetica-Bold").fontSize(6.7).text(l.title, x + 6, y + 34, { width: w - 62, height: 26, ellipsis: true });
@@ -107,7 +107,7 @@ export async function generateAccessionRegisterPdf(
       doc.fillColor("#dbeafe").font("Helvetica").fontSize(6.8).text(filterSubtitle, m + 60, 53, { width: w - 210, lineBreak: false, ellipsis: true });
     }
     const totalValue = rows.reduce((s, r) => s + (r.price > 0 ? r.price : 0), 0);
-    doc.fillColor("#dbeafe").font("Helvetica-Bold").fontSize(7.2).text(`${rows.length} Volumes · ${fmtInrPlain(totalValue)}`, m + w - 155, 30, { width: 145, align: "right" });
+    doc.fillColor("#dbeafe").font("Helvetica-Bold").fontSize(7.2).text(`${rows.length} Volumes Â· ${fmtInrPlain(totalValue)}`, m + w - 155, 30, { width: 145, align: "right" });
     doc.fillColor("#bfdbfe").font("Helvetica").fontSize(6.6).text(`Generated: ${fmtDate(new Date())}`, m + w - 155, 43, { width: 145, align: "right" });
 
     let y = 78;
@@ -147,18 +147,18 @@ export async function generateAccessionRegisterPdf(
       if (y > 546) { doc.addPage(); y = 22; drawHead(); }
       doc.rect(m, y, w, 18).fillAndStroke(i % 2 === 0 ? "#ffffff" : "#f8fafc", "#cbd5e1");
       let x = m;
-      const edYr = [r.edition, r.pubYear].filter(Boolean).join("/") || "—";
-      const billVendor = [r.billNo, r.vendor].filter(Boolean).join(" · ") || "—";
+      const edYr = [r.edition, r.pubYear].filter(Boolean).join("/") || "â€”";
+      const billVendor = [r.billNo, r.vendor].filter(Boolean).join(" Â· ") || "â€”";
       const vals = [
         String(i + 1),
         r.accessionNo,
         fmtDate(r.date),
         r.collegeCode,
         r.courseYear,
-        r.subject || "—",
+        r.subject || "â€”",
         r.title,
         r.author,
-        r.publisher || "—",
+        r.publisher || "â€”",
         edYr,
         billVendor,
         r.price > 0 ? Math.round(r.price).toLocaleString("en-IN") : "0",
@@ -179,7 +179,7 @@ export async function generateAccessionRegisterPdf(
     if (rows.length > 0) {
       if (y > 546) { doc.addPage(); y = 22; }
       doc.rect(m, y, w, 20).fillAndStroke("#dbeafe", "#93c5fd");
-      doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(7).text(`GRAND TOTAL — ${rows.length} VOLUMES`, m + 6, y + 6.5, { width: 500 });
+      doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(7).text(`GRAND TOTAL â€” ${rows.length} VOLUMES`, m + 6, y + 6.5, { width: 500 });
       doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(7).text(fmtInrPlain(totalValue), m + w - 180, y + 6.5, { width: 170, align: "right" });
     }
     doc.end();
@@ -214,7 +214,7 @@ export async function generateTitlesVsVolumesPdf(
       try { doc.image(logoBuffer, m + 10, 29, { fit: [40, 40] }); } catch { drawAmkaPdfEmblem(doc, m + 10, 29, 40); }
     } else drawAmkaPdfEmblem(doc, m + 10, 29, 40);
     doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(11.5).text(collegeName.toUpperCase(), m + 60, 27, { width: w - 80, lineBreak: false });
-    doc.fillColor("#fde68a").font("Helvetica-Bold").fontSize(8.5).text("TITLES VS VOLUMES SUMMARY — COURSE & YEAR-WISE AUDIT", m + 60, 43);
+    doc.fillColor("#fde68a").font("Helvetica-Bold").fontSize(8.5).text("TITLES VS VOLUMES SUMMARY â€” COURSE & YEAR-WISE AUDIT", m + 60, 43);
     doc.fillColor("#dbeafe").font("Helvetica").fontSize(6.9).text(filterSubtitle || `Generated: ${fmtDate(new Date())}`, m + 60, 57, { width: w - 80, lineBreak: false, ellipsis: true });
 
     let y = 92;
@@ -325,7 +325,7 @@ export async function generateNoDuesCertificatePdf(params: {
     const pillX = m + (w - pillW) / 2;
     doc.roundedRect(pillX, y, pillW, 28, 14).fillAndStroke(isCleared ? "#dcfce7" : "#fee2e2", isCleared ? "#16a34a" : "#dc2626");
     doc.fillColor(isCleared ? "#166534" : "#991b1b").font("Helvetica-Bold").fontSize(10.5).text(
-      isCleared ? "CLEARED — NO LIBRARY DUES" : "DUES PENDING — HOLD CLEARANCE",
+      isCleared ? "CLEARED â€” NO LIBRARY DUES" : "DUES PENDING â€” HOLD CLEARANCE",
       pillX,
       y + 8.5,
       { width: pillW, align: "center" }
@@ -338,10 +338,10 @@ export async function generateNoDuesCertificatePdf(params: {
       ["Borrower Type", params.borrowerType === "STUDENT" ? "Student" : "Faculty / Staff"],
       [params.borrowerType === "STUDENT" ? "Student Name" : "Faculty Name", params.name],
       [params.borrowerType === "STUDENT" ? "Enrollment / ID No." : "Employee Code", params.code],
-      [params.borrowerType === "STUDENT" ? "Course / Program" : "Designation", params.courseOrDesignation || "—"],
-      ["Academic Year", params.yearLabel || "—"],
-      ["Academic Session", params.sessionLabel || "—"],
-      ["Mobile Number", params.phone || "—"],
+      [params.borrowerType === "STUDENT" ? "Course / Program" : "Designation", params.courseOrDesignation || "â€”"],
+      ["Academic Year", params.yearLabel || "â€”"],
+      ["Academic Session", params.sessionLabel || "â€”"],
+      ["Mobile Number", params.phone || "â€”"],
       ["Affiliated College", params.collegeName],
     ];
     fields.forEach(([label, value], idx) => {
@@ -414,7 +414,7 @@ export async function generateNoDuesCertificatePdf(params: {
     });
 
     doc.fillColor("#94a3b8").font("Helvetica").fontSize(6.8).text(
-      `Digitally generated by ${params.brandName} ERP · Ref: ${params.refNo} · ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`,
+      `Digitally generated by ${params.brandName} ERP Â· Ref: ${params.refNo} Â· ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`,
       m,
       m + h - 22,
       { width: w, align: "center" }

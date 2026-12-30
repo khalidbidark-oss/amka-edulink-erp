@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { CollegeAccountSelector } from "@/components/shared/CollegeAccountSelector";
 import {
   amountToIndianWords,
   CASH_ISSUE_TYPE_LABELS,
@@ -399,14 +400,14 @@ export function IssueCashModal({
             </Select>
           </div>
           <div className="sm:col-span-2">
-            <Label>Source Account (Cash / Bank to Debit) *</Label>
-            <Select required value={form.sourceAccountId} onChange={(e) => setForm((f) => ({ ...f, sourceAccountId: e.target.value }))} className="mt-1">
-              {allBooks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} — {b.isTrustHq ? "AMKA HQ" : b.college.code} (Bal: {formatINR(b.currentBalance)})
-                </option>
-              ))}
-            </Select>
+            <CollegeAccountSelector
+              collegeId={form.targetCollegeId || null}
+              paymentMode={form.paymentMode}
+              value={form.sourceAccountId}
+              onChange={(id) => setForm((f) => ({ ...f, sourceAccountId: id }))}
+              label="Source Account (Cash / Bank to Debit)"
+              required
+            />
           </div>
           <div>
             <Label>Select Staff / Handler (Optional)</Label>

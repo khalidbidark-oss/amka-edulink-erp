@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { amountToIndianWords } from "@/lib/pdf/number-to-words";
 
 export interface ReceiptPdfData {
@@ -245,14 +245,14 @@ function drawReceiptHalf(
   });
 
   doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(7.5);
-  doc.text(`${data.paymentMethod}  ·  Ref: ${data.referenceNo}`, left + 20, y + 43.5, {
+  doc.text(`${data.paymentMethod}  Â·  Ref: ${data.referenceNo}`, left + 20, y + 43.5, {
     width: halfW - 14,
     lineBreak: false,
     ellipsis: true,
   });
   doc.font("Helvetica").fontSize(7.2).fillColor("#334155");
   doc.text(
-    `${data.collegeCode}  ·  By: ${data.receivedByName || "Accounts Office"}`,
+    `${data.collegeCode}  Â·  By: ${data.receivedByName || "Accounts Office"}`,
     col2X,
     y + 43.5,
     { width: halfW - 18, lineBreak: false, ellipsis: true }
@@ -342,14 +342,14 @@ function drawReceiptHalf(
       .stroke();
   }
 
-  const netFeeText = data.totalNetFee !== undefined ? formatPdfINR(data.totalNetFee) : "—";
+  const netFeeText = data.totalNetFee !== undefined ? formatPdfINR(data.totalNetFee) : "â€”";
   const paidNowText = formatPdfINR(data.totalAmount);
   const totalPaidText =
-    data.totalPaidTillDate !== undefined ? formatPdfINR(data.totalPaidTillDate) : "—";
+    data.totalPaidTillDate !== undefined ? formatPdfINR(data.totalPaidTillDate) : "â€”";
   const balVal = data.remainingBalance;
   const balText =
     balVal === undefined
-      ? "—"
+      ? "â€”"
       : balVal <= 0.01
         ? "PAID IN FULL"
         : formatPdfINR(balVal);
@@ -472,7 +472,7 @@ function drawReceiptHalf(
     .fontSize(5.9)
     .fillColor("#64748b")
     .text(
-      `Subject to realization in case of Cheque/Online Transfer.  ·  AMKA EduLink Official Fee Receipt (${data.collegeCode})`,
+      `Subject to realization in case of Cheque/Online Transfer.  Â·  AMKA EduLink Official Fee Receipt (${data.collegeCode})`,
       left + 12,
       topY + height - 13,
       { width: width - 24, align: "center", lineBreak: false }
@@ -494,7 +494,7 @@ export async function generateFeeReceiptPdf(data: ReceiptPdfData): Promise<Buffe
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    // Top Half — STUDENT COPY (y: 20 -> 402)
+    // Top Half â€” STUDENT COPY (y: 20 -> 402)
     drawReceiptHalf(doc, data, "STUDENT", 20);
 
     // Center Dashed Cut Line (exact vertical midpoint: y = 421)
@@ -524,7 +524,7 @@ export async function generateFeeReceiptPdf(data: ReceiptPdfData): Promise<Buffe
         lineBreak: false,
       });
 
-    // Bottom Half — COLLEGE COPY (y: 440 -> 822)
+    // Bottom Half â€” COLLEGE COPY (y: 440 -> 822)
     drawReceiptHalf(doc, data, "COLLEGE", 440);
 
     doc.end();

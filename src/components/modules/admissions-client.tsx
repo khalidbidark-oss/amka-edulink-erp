@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import * as React from "react";
 import {
@@ -605,7 +605,7 @@ export function AdmissionsClient({
       return;
     }
     const commMsg = json.data.accruedCommission
-      ? ` Commission ₹${json.data.accruedCommission} accrued.`
+      ? ` Commission â‚¹${json.data.accruedCommission} accrued.`
       : "";
     toast.success(
       `Confirmed! Enrollment No: ${json.data.enrollmentNo}.${commMsg}`
@@ -1042,8 +1042,8 @@ export function AdmissionsClient({
                         {a.course.name}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Session: {a.session.label} · {a._count.documents} docs
-                        {a.agent ? ` · Agent: ${a.agent.agentCode}` : ""}
+                        Session: {a.session.label} Â· {a._count.documents} docs
+                        {a.agent ? ` Â· Agent: ${a.agent.agentCode}` : ""}
                       </p>
                     </td>
                     <td className="px-4 py-3.5 text-xs tabular-nums">
@@ -1059,7 +1059,7 @@ export function AdmissionsClient({
                           )}
                         </>
                       ) : (
-                        "—"
+                        "â€”"
                       )}
                     </td>
                     <td className="px-4 py-3.5 font-mono text-xs text-slate-600 whitespace-nowrap">
@@ -1152,13 +1152,13 @@ export function AdmissionsClient({
             <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900 space-y-1">
               <p className="font-semibold flex items-center gap-1.5">
                 <AlertTriangle className="h-4 w-4 text-red-600" />
-                {deleteTarget.applicationNo} — {deleteTarget.applicantName}
+                {deleteTarget.applicationNo} â€” {deleteTarget.applicantName}
               </p>
               <p>
-                {deleteTarget.college.name} · {deleteTarget.course.name}
+                {deleteTarget.college.name} Â· {deleteTarget.course.name}
               </p>
               <p>
-                Status: <strong>{deleteTarget.status}</strong> · Phone:{" "}
+                Status: <strong>{deleteTarget.status}</strong> Â· Phone:{" "}
                 {deleteTarget.phone}
               </p>
             </div>
@@ -1177,7 +1177,7 @@ export function AdmissionsClient({
                     className="mt-0.5"
                   />
                   <span>
-                    <strong>Delete Application Only (Recommended)</strong> — Unlinks
+                    <strong>Delete Application Only (Recommended)</strong> â€” Unlinks
                     this application and keeps the enrolled student record intact.
                   </span>
                 </label>
@@ -1190,7 +1190,7 @@ export function AdmissionsClient({
                     className="mt-0.5"
                   />
                   <span>
-                    <strong>Delete Application + Linked Test Student</strong> —
+                    <strong>Delete Application + Linked Test Student</strong> â€”
                     Removes both records atomically and frees any hostel bed or
                     transport seat.
                   </span>
@@ -1316,404 +1316,22 @@ export function AdmissionsClient({
         </div>
       </Modal>
 
-      {/* Multi-Step Application Wizard Modal */}
+      {/* Unified New Admission Application Modal */}
       <Modal
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
-        title={`New Admission Application — Step ${step} of 3`}
+        title="New Admission Application"
         description="Aadhaar numbers are encrypted with AES-256-GCM and displayed masked."
-        size="lg"
+        size="xl"
       >
-        <form onSubmit={handleWizardSubmit} className="space-y-5">
-          <div className="flex items-center gap-2 text-xs font-medium">
-            {[1, 2, 3].map((s) => (
-              <div
-                key={s}
-                className={`flex-1 rounded-full h-1.5 ${
-                  s <= step ? "bg-blue-700" : "bg-slate-200"
-                }`}
-              />
-            ))}
-          </div>
-
-          {step === 1 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {canPickCollege && (
-                <div className="sm:col-span-2">
-                  <Label>College *</Label>
-                  <Select
-                    value={form.collegeId}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        collegeId: e.target.value,
-                        courseId: "",
-                        sessionId: "",
-                      })
-                    }
-                    required
-                  >
-                    <option value="">Select college...</option>
-                    {colleges.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              )}
-              <div>
-                <Label>Course *</Label>
-                <Select
-                  value={form.courseId}
-                  onChange={(e) =>
-                    setForm({ ...form, courseId: e.target.value })
-                  }
-                  required
-                >
-                  <option value="">Select course...</option>
-                  {courses
-                    .filter(
-                      (c) =>
-                        !canPickCollege ||
-                        !form.collegeId ||
-                        c.collegeId === form.collegeId
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.effectiveDurationLabel ? ` — ${c.effectiveDurationLabel}` : ` (${c.code})`}
-                        {typeof c.totalSeats === "number" ? ` (${c.totalSeats} seats)` : ""}
-                      </option>
-                    ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Session *</Label>
-                <Select
-                  value={form.sessionId}
-                  onChange={(e) =>
-                    setForm({ ...form, sessionId: e.target.value })
-                  }
-                  required
-                >
-                  <option value="">Select session...</option>
-                  {sessions
-                    .filter(
-                      (s) =>
-                        !canPickCollege ||
-                        !form.collegeId ||
-                        !s.collegeId ||
-                        s.collegeId === form.collegeId
-                    )
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                        {!s.collegeId ? " (Global)" : ""}
-                      </option>
-                    ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Applicant Full Name *</Label>
-                <Input
-                  value={form.applicantName}
-                  onChange={(e) =>
-                    setForm({ ...form, applicantName: e.target.value })
-                  }
-                  required
-                />
-              </div>
-              <div>
-                <Label>Email *</Label>
-                <Input
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  required
-                />
-              </div>
-              <div>
-                <Label>Mobile Number *</Label>
-                <Input
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="+91 98XXXXXXXX"
-                  required
-                />
-              </div>
-              <div>
-                <Label>Date of Birth</Label>
-                <Input
-                  type="date"
-                  value={form.dob}
-                  onChange={(e) => setForm({ ...form, dob: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Aadhaar Number (12 digits, encrypted)</Label>
-                <Input
-                  maxLength={12}
-                  inputMode="numeric"
-                  value={form.aadhaar}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      aadhaar: e.target.value.replace(/\D/g, ""),
-                    })
-                  }
-                  placeholder="Optional"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label>Aadhaar Address</Label>
-                <Textarea
-                  rows={2}
-                  value={form.address}
-                  onChange={(e) =>
-                    setForm({ ...form, address: e.target.value })
-                  }
-                  placeholder="Full address as printed on Aadhaar card"
-                />
-              </div>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <Label>10th Board</Label>
-                  <Input
-                    value={form.tenthBoard}
-                    onChange={(e) =>
-                      setForm({ ...form, tenthBoard: e.target.value })
-                    }
-                    placeholder="CBSE / ICSE / State"
-                  />
-                </div>
-                <div>
-                  <Label>10th Percentage (%)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    max={100}
-                    value={form.tenthPercent}
-                    onChange={(e) =>
-                      setForm({ ...form, tenthPercent: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-blue-900">
-                    12th Marks (Auto-calculated strictly from English, Physics,
-                    Chemistry &amp; Biology)
-                  </p>
-                  {eligibilityBadge && (
-                    <Badge
-                      variant={
-                        effectiveTwelfthPercent !== null &&
-                        effectiveTwelfthPercent >= 50
-                          ? "success"
-                          : "danger"
-                      }
-                    >
-                      {eligibilityBadge}
-                    </Badge>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <Label>English / 100</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={form.englishMarks}
-                      onChange={(e) =>
-                        setForm({ ...form, englishMarks: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Physics / 100</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={form.physicsMarks}
-                      onChange={(e) =>
-                        setForm({ ...form, physicsMarks: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Chemistry / 100</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={form.chemistryMarks}
-                      onChange={(e) =>
-                        setForm({ ...form, chemistryMarks: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Biology / 100</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={form.biologyMarks}
-                      onChange={(e) =>
-                        setForm({ ...form, biologyMarks: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <Label>12th Percentage (%)</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      max={100}
-                      readOnly={computedTwelfthPercent !== null}
-                      value={
-                        computedTwelfthPercent !== null
-                          ? String(computedTwelfthPercent)
-                          : form.twelfthPercent
-                      }
-                      onChange={(e) =>
-                        setForm({ ...form, twelfthPercent: e.target.value })
-                      }
-                      placeholder="Auto-filled from 4 subjects"
-                      className={
-                        computedTwelfthPercent !== null
-                          ? "bg-white font-semibold text-blue-900"
-                          : ""
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>12th Board</Label>
-                    <Input
-                      value={form.twelfthBoard}
-                      onChange={(e) =>
-                        setForm({ ...form, twelfthBoard: e.target.value })
-                      }
-                      placeholder="CBSE / ISC / State"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <Label>Entrance / NEET Score (optional)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={form.entranceScore}
-                    onChange={(e) =>
-                      setForm({ ...form, entranceScore: e.target.value })
-                    }
-                  />
-                </div>
-                <div>
-                  <Label>Father / Guardian Name</Label>
-                  <Input
-                    value={form.guardianName}
-                    onChange={(e) =>
-                      setForm({ ...form, guardianName: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-4 text-xs text-slate-700 space-y-1">
-                <p>
-                  <strong>Applicant:</strong> {form.applicantName} ({form.email})
-                </p>
-                <p>
-                  <strong>10th / 12th:</strong> {form.tenthPercent || "—"}% /{" "}
-                  {effectiveTwelfthPercent !== null
-                    ? `${effectiveTwelfthPercent}%`
-                    : "—"}
-                  {eligibilityBadge ? ` — ${eligibilityBadge}` : ""}
-                </p>
-                <p>
-                  <strong>Aadhaar:</strong>{" "}
-                  {form.aadhaar
-                    ? `XXXX-XXXX-${form.aadhaar.slice(-4)}`
-                    : "Not provided"}
-                </p>
-                <p className="text-slate-500 pt-1">
-                  You can upload marksheets, ID proofs, and photo right after
-                  saving inside Review / Docs.
-                </p>
-              </div>
-              <label className="flex items-start gap-2.5 rounded-lg border border-slate-200 p-3 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.consentAccepted}
-                  onChange={(e) =>
-                    setForm({ ...form, consentAccepted: e.target.checked })
-                  }
-                  className="mt-0.5 h-4 w-4 rounded"
-                />
-                <span>
-                  I confirm the student has given explicit consent for Amka
-                  EduLink and the college to store and process personal,
-                  academic, and Aadhaar verification data (Policy v1.0).
-                </span>
-              </label>
-              <label className="flex items-center gap-2.5 text-xs text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.whatsappOptIn}
-                  onChange={(e) =>
-                    setForm({ ...form, whatsappOptIn: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded"
-                />
-                <span>
-                  Opt in for admission status &amp; fee reminders via WhatsApp
-                </span>
-              </label>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={step === 1}
-              onClick={() => setStep((s) => s - 1)}
-            >
-              Back
-            </Button>
-            {step < 3 ? (
-              <Button type="button" onClick={() => setStep((s) => s + 1)}>
-                Next Step
-              </Button>
-            ) : (
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "Submitting..." : "Submit Application"}
-              </Button>
-            )}
-          </div>
-        </form>
+        <UnifiedStudentRegistrationForm
+          mode="ONLINE_ADMISSION"
+          onSuccess={async () => {
+            setWizardOpen(false);
+            await load();
+          }}
+          onCancel={() => setWizardOpen(false)}
+        />
       </Modal>
 
       {/* Application Detail, Document Upload & Verification Modal */}
@@ -1747,7 +1365,7 @@ export function AdmissionsClient({
                 <p className="mt-1 font-semibold text-slate-800">
                   {detailApp.meritScore
                     ? `${Number(detailApp.meritScore).toFixed(2)}%`
-                    : "—"}
+                    : "â€”"}
                   {detailApp.meritRank ? ` (Rank #${detailApp.meritRank})` : ""}
                 </p>
               </div>
@@ -1772,10 +1390,10 @@ export function AdmissionsClient({
               <div>
                 <p className="text-slate-400">Parents / Contact</p>
                 <p className="text-slate-800 mt-0.5">
-                  Father: {detailApp.guardianName || "—"}
+                  Father: {detailApp.guardianName || "â€”"}
                 </p>
                 <p className="text-slate-800">
-                  Mother: {detailApp.motherName || "—"}
+                  Mother: {detailApp.motherName || "â€”"}
                 </p>
                 <p className="text-slate-600">{detailApp.phone}</p>
               </div>
@@ -1786,11 +1404,11 @@ export function AdmissionsClient({
                     10th:{" "}
                     {detailApp.tenthPercent !== null
                       ? `${Number(detailApp.tenthPercent)}%`
-                      : "—"}{" "}
-                    · 12th:{" "}
+                      : "â€”"}{" "}
+                    Â· 12th:{" "}
                     {detailApp.twelfthPercent !== null
                       ? `${Number(detailApp.twelfthPercent)}%`
-                      : "—"}
+                      : "â€”"}
                   </p>
                   {detailApp.neetRank && (
                     <p className="text-slate-600">NEET Rank: {detailApp.neetRank}</p>
@@ -1873,7 +1491,7 @@ export function AdmissionsClient({
                     >
                       <div>
                         <p className="font-semibold text-slate-800">
-                          {doc.docType.replace(/_/g, " ")} ·{" "}
+                          {doc.docType.replace(/_/g, " ")} Â·{" "}
                           <span className="font-normal text-slate-500">
                             {doc.originalName}
                           </span>
@@ -1881,7 +1499,7 @@ export function AdmissionsClient({
                         <p className="text-slate-400">
                           {(doc.sizeBytes / 1024).toFixed(1)} KB
                           {doc.rejectionReason
-                            ? ` · Reason: ${doc.rejectionReason}`
+                            ? ` Â· Reason: ${doc.rejectionReason}`
                             : ""}
                         </p>
                       </div>

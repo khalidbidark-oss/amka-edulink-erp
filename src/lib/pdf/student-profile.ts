@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 
 export interface StudentProfilePdfData {
   enrollmentNo: string;
@@ -37,7 +37,7 @@ export interface StudentProfilePdfData {
 }
 
 function fmtDate(d: Date | null): string {
-  if (!d) return "—";
+  if (!d) return "â€”";
   return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(d);
 }
 
@@ -85,7 +85,7 @@ export async function generateStudentProfilePdf(data: StudentProfilePdfData): Pr
     doc.fillColor("#64748b").font("Helvetica-Bold").fontSize(6.5).text("ENROLLMENT NO.", left + 26, y + 10, { lineBreak: false });
     doc.fillColor("#1e3a8a").font("Helvetica-Bold").fontSize(13).text(data.enrollmentNo, left + 26, y + 20, { lineBreak: false });
     doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(12).text(data.fullName, left + 26, y + 40, { width: width - 146, lineBreak: false, ellipsis: true });
-    doc.fillColor("#475569").font("Helvetica").fontSize(8).text(`${data.courseName} (${data.courseCode})  ·  Session ${data.sessionLabel}`, left + 26, y + 57, { width: width - 146, lineBreak: false, ellipsis: true });
+    doc.fillColor("#475569").font("Helvetica").fontSize(8).text(`${data.courseName} (${data.courseCode})  Â·  Session ${data.sessionLabel}`, left + 26, y + 57, { width: width - 146, lineBreak: false, ellipsis: true });
 
     const photoX = left + width - 98;
     doc.roundedRect(photoX, y, 82, 78, 6).fillAndStroke("#f1f5f9", "#cbd5e1");
@@ -117,24 +117,24 @@ export async function generateStudentProfilePdf(data: StudentProfilePdfData): Pr
       doc.moveTo(tblX + halfW, y).lineTo(tblX + halfW, y + 25).strokeColor("#e2e8f0").lineWidth(0.6).stroke();
       doc.fillColor("#64748b").font("Helvetica-Bold").fontSize(5.9).text(l1, tblX + 8, y + 4.5, { lineBreak: false });
       doc.text(l2, tblX + halfW + 8, y + 4.5, { lineBreak: false });
-      doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.1).text(v1 || "—", tblX + 8, y + 12.5, { width: halfW - 14, lineBreak: false, ellipsis: true });
-      doc.text(v2 || "—", tblX + halfW + 8, y + 12.5, { width: halfW - 14, lineBreak: false, ellipsis: true });
+      doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.1).text(v1 || "â€”", tblX + 8, y + 12.5, { width: halfW - 14, lineBreak: false, ellipsis: true });
+      doc.text(v2 || "â€”", tblX + halfW + 8, y + 12.5, { width: halfW - 14, lineBreak: false, ellipsis: true });
       y += 25;
     };
 
     section("1. PERSONAL & IDENTITY DETAILS");
-    pairRow("FATHER'S NAME", data.guardianName || "—", "MOTHER'S NAME", data.motherName || "—");
-    pairRow("DATE OF BIRTH", fmtDate(data.dob), "GENDER / BLOOD GROUP", `${data.gender || "—"} / ${data.bloodGroup || "—"}`);
+    pairRow("FATHER'S NAME", data.guardianName || "â€”", "MOTHER'S NAME", data.motherName || "â€”");
+    pairRow("DATE OF BIRTH", fmtDate(data.dob), "GENDER / BLOOD GROUP", `${data.gender || "â€”"} / ${data.bloodGroup || "â€”"}`);
     pairRow("MOBILE / WHATSAPP", data.phone, "EMAIL ADDRESS", data.email);
-    pairRow("AADHAAR (MASKED)", data.aadhaarMasked, "STATUS / ADMITTED DATE", `${data.status} · ${fmtDate(data.admittedAt)}`);
+    pairRow("AADHAAR (MASKED)", data.aadhaarMasked, "STATUS / ADMITTED DATE", `${data.status} Â· ${fmtDate(data.admittedAt)}`);
     doc.rect(tblX, y, tblW, 28).fillAndStroke("#ffffff", "#e2e8f0");
     doc.fillColor("#64748b").font("Helvetica-Bold").fontSize(5.9).text("ADDRESS", tblX + 8, y + 4.5, { lineBreak: false });
-    doc.fillColor("#0f172a").font("Helvetica").fontSize(7.8).text([data.address, data.city, data.state].filter(Boolean).join(", ") || "—", tblX + 8, y + 13, { width: tblW - 16, lineBreak: false, ellipsis: true });
+    doc.fillColor("#0f172a").font("Helvetica").fontSize(7.8).text([data.address, data.city, data.state].filter(Boolean).join(", ") || "â€”", tblX + 8, y + 13, { width: tblW - 16, lineBreak: false, ellipsis: true });
     y += 38;
 
     section("2. ACADEMIC & ENROLLMENT DETAILS");
-    pairRow("CURRENT YEAR / SEM", data.currentSemester || "—", "REFERRED BY AGENT", data.agentCode || "Direct Admission");
-    pairRow("10TH % / 12TH %", `${data.tenthPercent ?? "—"}% / ${data.twelfthPercent ?? "—"}%`, "NEET RANK", data.neetRank || "N/A");
+    pairRow("CURRENT YEAR / SEM", data.currentSemester || "â€”", "REFERRED BY AGENT", data.agentCode || "Direct Admission");
+    pairRow("10TH % / 12TH %", `${data.tenthPercent ?? "â€”"}% / ${data.twelfthPercent ?? "â€”"}%`, "NEET RANK", data.neetRank || "N/A");
     y += 10;
 
     section("3. FEE LEDGER SUMMARY");
@@ -170,7 +170,7 @@ export async function generateStudentProfilePdf(data: StudentProfilePdfData): Pr
     doc.moveTo(left + width - 208, sigY).lineTo(left + width - 28, sigY).strokeColor("#64748b").lineWidth(0.8).stroke();
     doc.fillColor("#334155").font("Helvetica-Bold").fontSize(7.4).text("Student Signature", left + 28, sigY + 5, { width: 170, align: "center", lineBreak: false });
     doc.text("Principal / Authorized Signatory", left + width - 208, sigY + 5, { width: 180, align: "center", lineBreak: false });
-    doc.fillColor("#64748b").font("Helvetica-Oblique").fontSize(6.5).text(`AMKA EduLink Student Admission Profile · ${data.enrollmentNo}`, left + 16, 804, { width: width - 32, align: "center", lineBreak: false });
+    doc.fillColor("#64748b").font("Helvetica-Oblique").fontSize(6.5).text(`AMKA EduLink Student Admission Profile Â· ${data.enrollmentNo}`, left + 16, 804, { width: width - 32, align: "center", lineBreak: false });
 
     doc.end();
   });

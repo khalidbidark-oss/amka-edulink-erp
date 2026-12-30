@@ -1,11 +1,11 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import { amountToIndianWords, CASH_ISSUE_TYPE_LABELS, PAYMENT_MODE_LABELS } from "@/lib/accounts-2026";
 
 function fmtDate(d: Date | string | null | undefined): string {
-  if (!d) return "—";
+  if (!d) return "â€”";
   const dt = typeof d === "string" ? new Date(d) : d;
-  if (Number.isNaN(dt.getTime())) return "—";
+  if (Number.isNaN(dt.getTime())) return "â€”";
   return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
@@ -77,10 +77,10 @@ export async function generateCashIssueSlipPdf(params: {
       ["Issue Date", fmtDate(params.issueDate)],
       ["Target College", `${params.targetCollegeName} (${params.targetCollegeCode})`],
       ["Issue Type", CASH_ISSUE_TYPE_LABELS[params.issueType] || params.issueType],
-      ["Source Account (Debited)", `${params.sourceAccountName} — ${params.sourceScopeLabel}`],
+      ["Source Account (Debited)", `${params.sourceAccountName} â€” ${params.sourceScopeLabel}`],
       ["Issued To (Recipient)", params.issuedToName],
       ["Payment Mode", PAYMENT_MODE_LABELS[params.paymentMode] || params.paymentMode],
-      ["Ref / Cheque No.", params.referenceNo || "—"],
+      ["Ref / Cheque No.", params.referenceNo || "â€”"],
     ];
     fields.forEach(([l, v], i) => {
       const col = i % 2;
@@ -122,7 +122,7 @@ export async function generateCashIssueSlipPdf(params: {
     });
 
     doc.fillColor("#94a3b8").font("Helvetica").fontSize(6.8).text(
-      `AMKA EduLink ERP · Status: ${params.status} · Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`,
+      `AMKA EduLink ERP Â· Status: ${params.status} Â· Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`,
       m, y + 92, { width: w, align: "center" }
     );
     doc.end();
@@ -155,7 +155,7 @@ export async function generateAccountPassbookPdf(params: {
       doc, m, w,
       params.brandName,
       `PASSBOOK: ${params.accountName}`,
-      `${params.scopeLabel}${params.bankDetails ? ` · ${params.bankDetails}` : ""} · ${params.periodLabel}`,
+      `${params.scopeLabel}${params.bankDetails ? ` Â· ${params.bankDetails}` : ""} Â· ${params.periodLabel}`,
       `Closing: ${fmtInr(params.closingBalance)}`,
       params.logoBuffer
     );
@@ -202,8 +202,8 @@ export async function generateAccountPassbookPdf(params: {
         e.voucherNo,
         e.partyName,
         e.particulars,
-        e.debit > 0 ? e.debit.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "—",
-        e.credit > 0 ? e.credit.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "—",
+        e.debit > 0 ? e.debit.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "â€”",
+        e.credit > 0 ? e.credit.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "â€”",
         e.runningBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 }),
       ].forEach((v, ci) => {
         doc.fillColor(ci === 5 && e.credit > 0 ? "#166534" : "#0f172a")
@@ -239,7 +239,7 @@ export async function generateFinancialStatementPdf(params: {
 
     const m = 28;
     const w = doc.page.width - m * 2;
-    drawHeader(doc, m, w, params.brandName, params.title, `${params.scopeLabel} · ${params.periodLabel}`, fmtDate(new Date()), params.logoBuffer);
+    drawHeader(doc, m, w, params.brandName, params.title, `${params.scopeLabel} Â· ${params.periodLabel}`, fmtDate(new Date()), params.logoBuffer);
 
     let y = 92;
     const drawHead = () => {
@@ -323,8 +323,8 @@ export async function generateVoucherSlipPdf(params: {
       ["Voucher No.", params.voucherNo],
       ["Date", fmtDate(params.txnDate)],
       ["Account Book", params.bookName],
-      ["Category", params.categoryName || "—"],
-      ["Party / Name", params.partyName || "—"],
+      ["Category", params.categoryName || "â€”"],
+      ["Party / Name", params.partyName || "â€”"],
       ["Type", params.direction],
     ].forEach(([l, v], i) => {
       const fx = m + 16 + (i % 2) * (w / 2 - 8);

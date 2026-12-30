@@ -1,6 +1,8 @@
 import { getPublicSiteSettings } from "@/lib/site-settings";
 import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
 
+export { drawAmkaPdfEmblem };
+
 export interface OfficialPdfBranding {
   brandName: string;
   tagline: string;

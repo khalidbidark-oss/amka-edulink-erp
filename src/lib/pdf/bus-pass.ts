@@ -1,6 +1,6 @@
-import PDFDocument from "pdfkit";
+﻿import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 
 export interface BusPassData {
   passNo: string;
@@ -49,7 +49,7 @@ export async function generateBusPassPdf(data: BusPassData): Promise<Buffer> {
         .fillColor("#ffffff")
         .font("Helvetica-Bold")
         .fontSize(15)
-        .text("AMKA EduLink — Student Bus Pass", 86, 31);
+        .text("AMKA EduLink â€” Student Bus Pass", 86, 31);
       doc
         .fillColor("#bfdbfe")
         .font("Helvetica")
@@ -82,7 +82,7 @@ export async function generateBusPassPdf(data: BusPassData): Promise<Buffer> {
       doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(14).text(data.studentName, 126, 98, { width: 290 });
       doc.fillColor("#1d4ed8").font("Helvetica-Bold").fontSize(10).text(`ID: ${data.enrollmentNo}`, 126, 118);
       doc.fillColor("#475569").font("Helvetica").fontSize(9.5).text(`Course: ${data.courseName}`, 126, 134);
-      doc.fillColor("#475569").text(`Phone: ${data.phone || "—"}`, 126, 149);
+      doc.fillColor("#475569").text(`Phone: ${data.phone || "â€”"}`, 126, 149);
       doc.fillColor("#475569").text(`Valid From: ${data.startDate.toISOString().slice(0, 10)}`, 126, 164);
 
       // QR Code on right
@@ -123,7 +123,7 @@ export async function generateBusPassPdf(data: BusPassData): Promise<Buffer> {
         gridY + 26
       );
       doc.fillColor("#334155").font("Helvetica").fontSize(9.5).text(`Stop: ${data.stopName}`, leftX, gridY + 44);
-      doc.text(`Pickup: ${data.pickupTime || "—"}   Drop: ${data.dropTime || "—"}`, leftX, gridY + 61);
+      doc.text(`Pickup: ${data.pickupTime || "â€”"}   Drop: ${data.dropTime || "â€”"}`, leftX, gridY + 61);
       doc.fillColor("#1e40af").font("Helvetica-Bold").text(
         `Fee: INR ${data.feeAmount.toLocaleString("en-IN")} / ${data.billingCycle.toLowerCase()}`,
         leftX,
@@ -142,7 +142,7 @@ export async function generateBusPassPdf(data: BusPassData): Promise<Buffer> {
         .font("Helvetica")
         .fontSize(8)
         .text(
-          "Issued by AMKA EduLink Multi-College ERP · This pass is non-transferable.",
+          "Issued by AMKA EduLink Multi-College ERP Â· This pass is non-transferable.",
           34,
           pageH - 42,
           { width: pageW - 68, align: "center" }

@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import { EmptyState, TableSkeleton } from "@/components/states/states";
 import { YearFeeBuilderModal } from "@/components/modules/courses/year-fee-builder-modal";
 import { formatINR } from "@/lib/utils";
@@ -455,49 +456,26 @@ export function FeeStructureClient({
           {/* Quick Selector Bar */}
           <Card className="p-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-              <div>
-                <Label>College *</Label>
-                <Select
-                  value={filterCollegeId}
-                  onChange={(e) => {
-                    setFilterCollegeId(e.target.value);
-                    setSelectedCourseId("");
+              <div className="md:col-span-3">
+                <AcademicCascadeSelector
+                  showCollege
+                  showCourse
+                  showSession
+                  allowAllOption
+                  value={{
+                    collegeId: filterCollegeId || "ALL",
+                    courseId: selectedCourseId,
+                    sessionId: selectedSessionId,
                   }}
-                >
-                  <option value="">All Affiliated Colleges</option>
-                  {colleges.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Assigned Course *</Label>
-                <Select
-                  value={selectedCourseId}
-                  onChange={(e) => setSelectedCourseId(e.target.value)}
-                >
-                  <option value="">Select course...</option>
-                  {offeringsForFilterCollege.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name} ({o.college.code})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Academic Session</Label>
-                <Select
-                  value={selectedSessionId}
-                  onChange={(e) => setSelectedSessionId(e.target.value)}
-                >
-                  {sessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label} {s.isCurrent ? "(Current)" : s.collegeId === null ? "(Global)" : ""}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(next) => {
+                    setFilterCollegeId(next.collegeId === "ALL" ? "" : next.collegeId);
+                    setSelectedCourseId(next.courseId === "ALL" ? "" : next.courseId);
+                    if (next.sessionId && next.sessionId !== "ALL") {
+                      setSelectedSessionId(next.sessionId);
+                    }
+                  }}
+                  gridClassName="grid grid-cols-1 md:grid-cols-3 gap-3"
+                />
               </div>
               <div className="flex gap-2">
                 {canWriteFee && selectedOffering && (

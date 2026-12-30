@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import {
   AddCopiesModal,
   BookFormModal,
@@ -471,35 +472,35 @@ export function LibraryClient({
 
       {/* Cascading Filter Bar (shared by Catalog & Reports) */}
       {(tab === "catalog" || tab === "reports") && (
-        <Card className="p-3.5">
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
-            <div className="relative col-span-2 md:col-span-2 lg:col-span-1">
+        <Card className="p-3.5 space-y-2.5">
+          <AcademicCascadeSelector
+            showCollege
+            showSession
+            showCourse
+            showYear
+            showSubject
+            allowAllOption
+            value={{
+              collegeId: collegeFilter || "ALL",
+              sessionId: sessionFilter || "ALL",
+              courseId: courseFilter || "ALL",
+              year: yearFilter || "ALL",
+              subjectId: subjectFilter || "ALL",
+            }}
+            onChange={(next) => {
+              setCollegeFilter(next.collegeId === "ALL" ? "" : next.collegeId);
+              setSessionFilter(next.sessionId === "ALL" ? "" : next.sessionId);
+              setCourseFilter(next.courseId === "ALL" ? "" : next.courseId);
+              setYearFilter(next.year === "ALL" ? "" : next.year);
+              setSubjectFilter(next.subjectId === "ALL" ? "" : next.subjectId);
+            }}
+            gridClassName="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs"
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div className="relative">
               <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-slate-400" />
               <Input placeholder="Title, author, ACC..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 h-8 text-xs" />
             </div>
-            <Select value={collegeFilter} onChange={(e) => { setCollegeFilter(e.target.value); setSessionFilter(""); setCourseFilter(""); setYearFilter(""); setSubjectFilter(""); }} className="h-8 text-xs">
-              <option value="">All Colleges</option>
-              {colleges.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
-            </Select>
-            <Select value={sessionFilter} onChange={(e) => setSessionFilter(e.target.value)} className="h-8 text-xs">
-              <option value="">All Sessions</option>
-              {(cascade?.sessions || []).map((s) => <option key={s.id} value={s.id}>{s.label}{s.isCurrent ? " *" : ""}</option>)}
-            </Select>
-            <Select value={courseFilter} onChange={(e) => { setCourseFilter(e.target.value); setYearFilter(""); setSubjectFilter(""); }} className="h-8 text-xs">
-              <option value="">All Courses</option>
-              <option value="COMMON">Common / All Courses</option>
-              {(cascade?.courses || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            <Select value={yearFilter} onChange={(e) => { setYearFilter(e.target.value); setSubjectFilter(""); }} className="h-8 text-xs">
-              <option value="">All Years</option>
-              {(cascade?.courseYears || [
-                { value: 1, label: "1st Year" }, { value: 2, label: "2nd Year" }, { value: 3, label: "3rd Year" }, { value: 4, label: "4th Year" }, { value: 0, label: "Common / All Years" },
-              ]).map((y) => <option key={y.value} value={String(y.value)}>{y.label}</option>)}
-            </Select>
-            <Select value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} className="h-8 text-xs">
-              <option value="">All Subjects</option>
-              {(cascade?.subjects || []).map((s) => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
-            </Select>
             <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-8 text-xs">
               <option value="">All Categories</option>
               {Object.entries(BOOK_CATEGORY_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}

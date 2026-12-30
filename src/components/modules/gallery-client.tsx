@@ -23,7 +23,8 @@ import {
   engineBadgeLabel,
   SmartPhotoUploader,
   type EnhancedPhotoResult,
-} from "@/components/ui/smart-photo-uploader";
+} from "@/components/shared/SmartPhotoUploader";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 
 interface CollegeOption {
   id: string;
@@ -373,10 +374,16 @@ export function GalleryClient({
             ))}
           </div>
 
-          <Select value={collegeFilter} onChange={(e) => setCollegeFilter(e.target.value)} className="sm:w-64">
-            <option value="">All Colleges</option>
-            {colleges.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
-          </Select>
+          <div className="sm:w-72">
+            <AcademicCascadeSelector
+              showCollege
+              showCourse={false}
+              allowAllOption
+              value={{ collegeId: collegeFilter || "ALL" }}
+              onChange={(next) => setCollegeFilter(next.collegeId === "ALL" ? "" : next.collegeId)}
+              gridClassName="grid grid-cols-1"
+            />
+          </div>
         </div>
 
         {loading ? (

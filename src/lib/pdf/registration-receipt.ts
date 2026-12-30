@@ -1,5 +1,5 @@
-import PDFDocument from "pdfkit";
-import { drawAmkaPdfEmblem } from "@/lib/pdf/logo-emblem";
+﻿import PDFDocument from "pdfkit";
+import { drawAmkaPdfEmblem } from "@/lib/pdf/officialHeader";
 import {
   getDocumentsChecklistForCourse,
   getProgramCategoryLabel,
@@ -38,7 +38,7 @@ export interface RegistrationReceiptPdfData {
 }
 
 function fmtDate(d: Date | null): string {
-  if (!d) return "—";
+  if (!d) return "â€”";
   return new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
     month: "short",
@@ -59,7 +59,7 @@ function fmtDateTime(d: Date): string {
 }
 
 function fmtNum(v: number | null, suffix = ""): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  if (v === null || v === undefined || !Number.isFinite(v)) return "â€”";
   return `${Number.isInteger(v) ? v : v.toFixed(2)}${suffix}`;
 }
 
@@ -193,7 +193,7 @@ export async function generateRegistrationReceiptPdf(
     // Provisional Status Badge
     y += stripH + 8;
     const badgeLabel =
-      data.statusLabel || "PROVISIONAL REGISTRATION  —  PENDING DOCUMENT VERIFICATION";
+      data.statusLabel || "PROVISIONAL REGISTRATION  â€”  PENDING DOCUMENT VERIFICATION";
     doc.roundedRect(left + 16, y, width - 32, 22, 4).fillAndStroke("#fef3c7", "#f59e0b");
     doc
       .fillColor("#92400e")
@@ -238,12 +238,12 @@ export async function generateRegistrationReceiptPdf(
       doc.text(labelR, tblX + halfW + 8, y + 5, { width: halfW - 14, lineBreak: false });
 
       doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.4);
-      doc.text(valL || "—", tblX + 8, y + 13.5, {
+      doc.text(valL || "â€”", tblX + 8, y + 13.5, {
         width: halfW - 14,
         lineBreak: false,
         ellipsis: true,
       });
-      doc.text(valR || "—", tblX + halfW + 8, y + 13.5, {
+      doc.text(valR || "â€”", tblX + halfW + 8, y + 13.5, {
         width: halfW - 14,
         lineBreak: false,
         ellipsis: true,
@@ -252,8 +252,8 @@ export async function generateRegistrationReceiptPdf(
     };
 
     drawPairRow("STUDENT FULL NAME", data.studentName, "DATE OF BIRTH", fmtDate(data.dob));
-    drawPairRow("FATHER'S NAME", data.fatherName || "—", "MOTHER'S NAME", data.motherName || "—");
-    drawPairRow("MOBILE / WHATSAPP NUMBER", data.phone, "EMAIL ADDRESS", data.email || "—");
+    drawPairRow("FATHER'S NAME", data.fatherName || "â€”", "MOTHER'S NAME", data.motherName || "â€”");
+    drawPairRow("MOBILE / WHATSAPP NUMBER", data.phone, "EMAIL ADDRESS", data.email || "â€”");
     drawPairRow(
       "AADHAAR NUMBER (MASKED FOR PRIVACY)",
       data.aadhaarMasked,
@@ -278,7 +278,7 @@ export async function generateRegistrationReceiptPdf(
     doc.fillColor("#64748b").font("Helvetica-Bold").fontSize(6.1);
     doc.text("RESIDENTIAL / AADHAAR ADDRESS", tblX + 8, y + 5, { lineBreak: false });
     doc.fillColor("#0f172a").font("Helvetica").fontSize(7.8);
-    doc.text(data.address || "—", tblX + 8, y + 14, {
+    doc.text(data.address || "â€”", tblX + 8, y + 14, {
       width: tblW - 16,
       height: 14,
       ellipsis: true,
@@ -352,7 +352,7 @@ export async function generateRegistrationReceiptPdf(
       });
     y += 34;
 
-    // PROMINENT HIGHLIGHTED "IMPORTANT NOTE — VISIT COLLEGE WITH ORIGINAL DOCUMENTS" CALLOUT
+    // PROMINENT HIGHLIGHTED "IMPORTANT NOTE â€” VISIT COLLEGE WITH ORIGINAL DOCUMENTS" CALLOUT
     const calloutH = 92;
     doc.roundedRect(tblX, y, tblW, calloutH, 6).fillAndStroke("#fffbeb", "#d97706");
     doc.save();
@@ -364,7 +364,7 @@ export async function generateRegistrationReceiptPdf(
       .fillColor("#92400e")
       .font("Helvetica-Bold")
       .fontSize(8.8)
-      .text("IMPORTANT NOTE — MANDATORY ORIGINAL DOCUMENT SUBMISSION:", tblX + 16, y + 11, {
+      .text("IMPORTANT NOTE â€” MANDATORY ORIGINAL DOCUMENT SUBMISSION:", tblX + 16, y + 11, {
         width: tblW - 28,
         lineBreak: false,
       });
@@ -399,7 +399,7 @@ export async function generateRegistrationReceiptPdf(
       .fontSize(7.6)
       .text(
         data.receiptVisitTimings?.trim()
-          ? `Visiting Hours: ${data.receiptVisitTimings.trim()}  ·  Without original verification, admission will NOT be confirmed.`
+          ? `Visiting Hours: ${data.receiptVisitTimings.trim()}  Â·  Without original verification, admission will NOT be confirmed.`
           : "Without submitting your original documents for physical verification at the college, your admission will NOT be confirmed.",
         tblX + 16,
         y + 69,
@@ -462,7 +462,7 @@ export async function generateRegistrationReceiptPdf(
       .font("Helvetica-Oblique")
       .fontSize(7.1)
       .text(
-        "Please carry 1–2 sets of self-attested photocopies along with all original documents for verification.",
+        "Please carry 1â€“2 sets of self-attested photocopies along with all original documents for verification.",
         tblX + 14,
         listBoxStartY + listBoxH - 13,
         { width: tblW - 28, lineBreak: false }
@@ -513,7 +513,7 @@ export async function generateRegistrationReceiptPdf(
       .font("Helvetica-Oblique")
       .fontSize(6.8)
       .text(
-        `This is a computer-generated provisional registration confirmation receipt.  ·  Ref: ${data.referenceId}  ·  ${data.brandName || "AMKA EduLink"}`,
+        `This is a computer-generated provisional registration confirmation receipt.  Â·  Ref: ${data.referenceId}  Â·  ${data.brandName || "AMKA EduLink"}`,
         left + 16,
         805,
         { width: width - 32, align: "center", lineBreak: false }

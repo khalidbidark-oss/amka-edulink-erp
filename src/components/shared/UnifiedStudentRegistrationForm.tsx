@@ -45,6 +45,7 @@ export interface UnifiedAgentOption {
 
 export function UnifiedStudentRegistrationForm({
   mode,
+  submitUrl,
   publicCourses = [],
   agents = [],
   agentBannerLabel,
@@ -55,6 +56,7 @@ export function UnifiedStudentRegistrationForm({
   onCancel,
 }: {
   mode: UnifiedRegistrationMode;
+  submitUrl?: string;
   publicCourses?: PublicCourseOption[];
   agents?: UnifiedAgentOption[];
   agentBannerLabel?: string;
@@ -303,11 +305,13 @@ export function UnifiedStudentRegistrationForm({
       }
 
       if (isAgentSubmit) {
-        const res = await fetch("/api/leads", {
+        const targetUrl = submitUrl || "/api/leads";
+        const res = await fetch(targetUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             collegeId: cascade.collegeId,
+            sessionId: cascade.sessionId || undefined,
             courseId: cascade.courseId,
             fullName: fullName.trim(),
             fatherName: fatherName.trim(),
@@ -323,6 +327,7 @@ export function UnifiedStudentRegistrationForm({
             twelfthPercent: twelfthCalc.percentage,
             eligibilityStatus: twelfthCalc.eligible ? "Eligible" : "Not Eligible",
             neetRank: neetRank.trim() || undefined,
+            aadhaarNumber: cleanAadhaar,
             aadhaarAddress: aadhaarAddress.trim(),
             source: "AGENT",
             notes: notes.trim() || undefined,
@@ -333,9 +338,17 @@ export function UnifiedStudentRegistrationForm({
           setFormError(json.error || "Could not submit student lead.");
           return;
         }
-        toast.success("Student submitted to admission queue!");
+        toast.success(
+          json.data?.referenceNo
+            ? `Student submitted! Ref: ${json.data.referenceNo}`
+            : "Student submitted to admission queue!"
+        );
         resetForm();
-        await onSuccess?.({ id: json.data?.id, mode });
+        await onSuccess?.({
+          id: json.data?.id,
+          referenceId: json.data?.referenceNo,
+          mode,
+        });
         return;
       }
 
@@ -836,16 +849,19 @@ export function UnifiedStudentRegistrationForm({
             />
             Auto-assign active course fee structure on enrollment
           </label>
+        </div>
+      )}
 
-          <div className="pt-1">
-            <Label className="mb-1.5 block">Student Passport Photo (Optional)</Label>
-            <SmartPhotoUploader
-              module="students"
-              value={photoResult}
-              onEnhanced={setPhotoResult}
-              onClear={() => setPhotoResult(null)}
-            />
-          </div>
+      {/* Smart Photo Uploader across all internal ERP modes (DIRECT_ENROLL, AGENT_SUBMIT, ONLINE_ADMISSION) */}
+      {!isPublic && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+          <Label className="mb-1.5 block">Student Passport Photo (Optional — Auto-Clear Supported)</Label>
+          <SmartPhotoUploader
+            module="students"
+            value={photoResult}
+            onEnhanced={setPhotoResult}
+            onClear={() => setPhotoResult(null)}
+          />
         </div>
       )}
 

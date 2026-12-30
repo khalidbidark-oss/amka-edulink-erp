@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
+import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
 import { EmptyState, ErrorAlert, TableSkeleton } from "@/components/states/states";
 import { formatDate } from "@/lib/utils";
 import type { AttendanceStatus, UserRole } from "@prisma/client";
@@ -1076,34 +1077,24 @@ export function AttendanceClient({
                 required
               />
             </div>
-            <div>
-              <Label>Course *</Label>
-              <Select
-                value={courseId}
-                onChange={(e) => {
-                  setCourseId(e.target.value);
-                  setSubjectId("");
+            <div className="sm:col-span-2">
+              <AcademicCascadeSelector
+                showCollege={false}
+                showCourse
+                showYear
+                showSubject
+                allowAllOption
+                requiredCourse
+                value={{
+                  courseId,
+                  subjectId,
                 }}
-                required
-              >
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name}
-                    {isSuperAdmin && c.college?.code ? ` (${c.college.code})` : ""}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label>Subject (or Daily)</Label>
-              <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-                <option value="">Daily Attendance</option>
-                {filteredSubjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(next) => {
+                  setCourseId(next.courseId === "ALL" ? "" : next.courseId);
+                  setSubjectId(next.subjectId === "ALL" ? "" : next.subjectId);
+                }}
+                gridClassName="grid grid-cols-1 sm:grid-cols-3 gap-3"
+              />
             </div>
           </div>
 
