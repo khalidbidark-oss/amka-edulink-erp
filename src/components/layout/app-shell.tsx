@@ -238,13 +238,23 @@ export function AppShell({
     return !effectiveSet.has(currentModuleKey);
   }, [isSuperAdmin, isAgentRole, pathname, currentModuleKey, effectiveSet]);
 
+  // Immediately redirect AGENT away from /dashboard to /agent-portal
+  React.useEffect(() => {
+    if (isAgentRole && pathname === "/dashboard" && typeof window !== "undefined") {
+      window.location.replace("/agent-portal");
+    }
+  }, [isAgentRole, pathname]);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
       toast.success("Signed out safely");
-      router.push("/login");
-      router.refresh();
+      if (typeof window !== "undefined") {
+        window.location.assign("/login");
+      } else {
+        router.push("/login");
+      }
     } catch {
       toast.error("Failed to sign out");
       setLoggingOut(false);
@@ -424,12 +434,12 @@ export function AppShell({
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-900">
-              {user.fullName}
+              {liveUser.fullName}
             </p>
-            <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+            <p className="truncate text-[11px] text-slate-500">{liveUser.email}</p>
           </div>
         </div>
-        {(user.role === "SUPER_ADMIN" || user.role === "COLLEGE_ADMIN") && (
+        {(liveUser.role === "SUPER_ADMIN" || liveUser.role === "COLLEGE_ADMIN") && (
           <Link
             href="/security"
             onClick={() => setMobileOpen(false)}
@@ -507,12 +517,16 @@ export function AppShell({
             </button>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">
-                {user.role === "SUPER_ADMIN"
-                  ? `${brandName} — Executive Command Center`
-                  : user.collegeName ?? brandName}
+                {isAgentRole
+                  ? `${brandName} — Agent Partner Portal`
+                  : liveUser.role === "SUPER_ADMIN"
+                    ? `${brandName} — Executive Command Center`
+                    : liveUser.collegeName ?? brandName}
               </p>
               <p className="hidden sm:block text-xs text-slate-500">
-                Multi-College Management &amp; Admissions ERP
+                {isAgentRole
+                  ? "Central AMKA EduLink Partner Portal & Student Status"
+                  : "Multi-College Management & Admissions ERP"}
               </p>
             </div>
           </div>
@@ -521,10 +535,10 @@ export function AppShell({
             <span
               className={cn(
                 "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium",
-                ROLE_BADGE_COLORS[user.role]
+                ROLE_BADGE_COLORS[liveUser.role]
               )}
             >
-              {ROLE_LABELS[user.role]}
+              {isAgentRole ? "Agent Partner" : ROLE_LABELS[liveUser.role]}
             </span>
           </div>
         </header>

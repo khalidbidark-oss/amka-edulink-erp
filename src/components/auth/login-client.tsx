@@ -163,7 +163,17 @@ function LoginForm({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Sign in failed");
+        if (
+          res.status === 403 &&
+          selectedOption &&
+          String(data.error || "").toLowerCase().includes("does not match")
+        ) {
+          setError(
+            `These credentials do not match the selected account (${selectedOption.label}). Please enter the registered email & password for this account.`
+          );
+        } else {
+          setError(data.error || "Sign in failed");
+        }
         setLoading(false);
         return;
       }
@@ -180,10 +190,13 @@ function LoginForm({
       }
       toast.success(`Welcome back, ${data.user.fullName}`);
       const destination = data.redirectTo || requestedNext || "/dashboard";
-      router.push(
-        data.user.role === "SUPER_ADMIN" && requestedNext ? requestedNext : destination
-      );
-      router.refresh();
+      const finalTarget =
+        data.user.role === "SUPER_ADMIN" && requestedNext ? requestedNext : destination;
+      if (typeof window !== "undefined") {
+        window.location.assign(finalTarget);
+      } else {
+        router.push(finalTarget);
+      }
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
@@ -224,10 +237,13 @@ function LoginForm({
         toast.success(`Welcome back, ${data.user.fullName}`);
       }
       const destination = data.redirectTo || requestedNext || "/dashboard";
-      router.push(
-        data.user.role === "SUPER_ADMIN" && requestedNext ? requestedNext : destination
-      );
-      router.refresh();
+      const finalTarget =
+        data.user.role === "SUPER_ADMIN" && requestedNext ? requestedNext : destination;
+      if (typeof window !== "undefined") {
+        window.location.assign(finalTarget);
+      } else {
+        router.push(finalTarget);
+      }
     } catch {
       setError("Network error during verification. Please try again.");
       setLoading(false);
@@ -479,6 +495,8 @@ function LoginForm({
                         value={selectedValue}
                         onChange={(e) => {
                           setSelectedValue(e.target.value);
+                          setEmail("");
+                          setPassword("");
                           setError(null);
                         }}
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
@@ -511,7 +529,22 @@ function LoginForm({
                   </div>
 
                   <div>
-                    <Label htmlFor="login_email_field">Registered Email Address *</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login_email_field">Registered Email Address *</Label>
+                      {(email || password) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEmail("");
+                            setPassword("");
+                            setError(null);
+                          }}
+                          className="text-[11px] font-medium text-slate-500 hover:text-blue-700 hover:underline mb-1.5 cursor-pointer"
+                        >
+                          Clear Fields
+                        </button>
+                      )}
+                    </div>
                     <Input
                       id="login_email_field"
                       name="login_email_field"

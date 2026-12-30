@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { UnifiedStudentRegistrationForm } from "@/components/shared/UnifiedStudentRegistrationForm";
 
 export function AgentPortalSubmitClient() {
   const [successRef, setSuccessRef] = React.useState<{ referenceNo: string } | null>(null);
+  const [formKey, setFormKey] = React.useState(0);
   const [agentLabel, setAgentLabel] = React.useState("Authenticated Partner Agent");
 
   React.useEffect(() => {
@@ -34,22 +36,42 @@ export function AgentPortalSubmitClient() {
       </div>
 
       {successRef && (
-        <Card className="p-4 border-emerald-200 bg-emerald-50 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm text-emerald-900">
-            <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0" />
-            <span>
-              Student submitted to AMKA Admissions Queue! Reference:{" "}
-              <strong className="font-mono">{successRef.referenceNo}</strong>
-            </span>
+        <Card className="p-5 border-emerald-300 bg-emerald-50 space-y-3">
+          <div className="flex items-start gap-2.5 text-sm text-emerald-950">
+            <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Student Submitted to AMKA EduLink HQ — Pending College Assignment ✓
+              </p>
+              <p className="text-xs text-emerald-800 mt-0.5">
+                Reference ID: <strong className="font-mono">{successRef.referenceNo}</strong>
+              </p>
+            </div>
           </div>
-          <Button size="sm" variant="outline" onClick={() => setSuccessRef(null)}>
-            Dismiss
-          </Button>
+          <div className="flex flex-wrap gap-2 pl-7">
+            <Link
+              href="/agent-portal/students"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              <Users className="h-3.5 w-3.5" /> View My Students
+            </Link>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSuccessRef(null);
+                setFormKey((k) => k + 1);
+              }}
+            >
+              + Submit Another Student
+            </Button>
+          </div>
         </Card>
       )}
 
       <Card className="p-6">
         <UnifiedStudentRegistrationForm
+          key={formKey}
           mode="AGENT_SUBMIT"
           submitUrl="/api/agent-portal/submit"
           agentBannerLabel={agentLabel}
