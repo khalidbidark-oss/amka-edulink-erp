@@ -4,10 +4,12 @@ export type PortalRoleKey =
   | "super_admin"
   | "admin"
   | "accountant"
-  | "admission_handler";
+  | "admission_handler"
+  | "agent";
 
 export interface PortalRoleConfig {
   key: PortalRoleKey;
+  dbRole: UserRole;
   label: string;
   description: string;
   allowedDbRoles: UserRole[];
@@ -17,6 +19,7 @@ export interface PortalRoleConfig {
 export const PORTAL_ROLES: PortalRoleConfig[] = [
   {
     key: "super_admin",
+    dbRole: "SUPER_ADMIN",
     label: "Super Admin",
     description: "Full multi-college consultancy control, settings & reports",
     allowedDbRoles: ["SUPER_ADMIN"],
@@ -24,6 +27,7 @@ export const PORTAL_ROLES: PortalRoleConfig[] = [
   },
   {
     key: "admin",
+    dbRole: "COLLEGE_ADMIN",
     label: "Admin",
     description: "College administration, academics, users & admissions oversight",
     allowedDbRoles: ["COLLEGE_ADMIN", "SUPER_ADMIN"],
@@ -31,6 +35,7 @@ export const PORTAL_ROLES: PortalRoleConfig[] = [
   },
   {
     key: "accountant",
+    dbRole: "ACCOUNTANT",
     label: "Accountant",
     description: "Fee collection, receipts, ledgers, expenses & payroll",
     allowedDbRoles: ["ACCOUNTANT"],
@@ -38,10 +43,19 @@ export const PORTAL_ROLES: PortalRoleConfig[] = [
   },
   {
     key: "admission_handler",
+    dbRole: "ADMISSION_STAFF",
     label: "Admission Handler",
     description: "Website registrations, lead follow-ups, verification & admissions",
     allowedDbRoles: ["ADMISSION_STAFF"],
     badgeClass: "bg-cyan-50 text-cyan-700 border-cyan-200",
+  },
+  {
+    key: "agent",
+    dbRole: "AGENT",
+    label: "Agent Partner",
+    description: "Submit students to AMKA EduLink, track college assignment & view own student accounts",
+    allowedDbRoles: ["AGENT"],
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
   },
 ];
 
@@ -57,10 +71,17 @@ export function parsePortalRole(raw: string | null | undefined): PortalRoleKey |
   if (
     normalized === "super_admin" ||
     normalized === "admin" ||
+    normalized === "college_admin" ||
     normalized === "accountant" ||
-    normalized === "admission_handler"
+    normalized === "admission_handler" ||
+    normalized === "admission_staff" ||
+    normalized === "agent" ||
+    normalized === "agent_partner"
   ) {
-    return normalized;
+    if (normalized === "college_admin") return "admin";
+    if (normalized === "admission_staff") return "admission_handler";
+    if (normalized === "agent_partner") return "agent";
+    return normalized as PortalRoleKey;
   }
   return null;
 }

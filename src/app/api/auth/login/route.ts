@@ -45,6 +45,9 @@ export async function POST(req: NextRequest) {
       where: { email: parsed.email },
       include: {
         college: { select: { id: true, name: true, code: true, isActive: true } },
+        agentProfile: {
+          select: { id: true, agentCode: true, agencyName: true, status: true, isActive: true },
+        },
         twoFaSetting: {
           select: {
             twoFaEnabled: true,
@@ -73,6 +76,16 @@ export async function POST(req: NextRequest) {
     if (!user.isActive) {
       return NextResponse.json(
         { error: "Your account has been deactivated. Contact your administrator." },
+        { status: 403 }
+      );
+    }
+
+    if (
+      user.role === "AGENT" &&
+      (!user.agentProfile || !user.agentProfile.isActive || user.agentProfile.status !== "ACTIVE")
+    ) {
+      return NextResponse.json(
+        { error: "Your partner agent account is currently suspended or inactive." },
         { status: 403 }
       );
     }

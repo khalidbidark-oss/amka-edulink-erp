@@ -88,13 +88,15 @@ function LoginForm({
           const targetRole =
             qRole === "super_admin"
               ? "SUPER_ADMIN"
-              : qRole === "admin"
+              : qRole === "admin" || qRole === "college_admin"
                 ? "COLLEGE_ADMIN"
                 : qRole === "accountant"
                   ? "ACCOUNTANT"
-                  : qRole === "admission_handler"
+                  : qRole === "admission_handler" || qRole === "admission_staff"
                     ? "ADMISSION_STAFF"
-                    : "";
+                    : qRole === "agent" || qRole === "agent_partner"
+                      ? "AGENT"
+                      : "";
           if (targetRole) {
             const match = list.find((o) => o.role === targetRole);
             if (match) {

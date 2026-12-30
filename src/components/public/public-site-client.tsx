@@ -53,12 +53,13 @@ const NAV_LINKS = [
   { label: "Contact", href: "#contact" },
 ];
 
-const ROLE_ICONS = {
+const ROLE_ICONS: Record<string, typeof ShieldCheck> = {
   super_admin: ShieldCheck,
   admin: Building2,
   accountant: Wallet,
   admission_handler: UserCheck,
-} as const;
+  agent: Handshake,
+};
 
 const LEVEL_LABELS: Record<string, string> = {
   ALL: "All Levels",
@@ -123,6 +124,23 @@ export function PublicSiteClient({
   const [loginOpen, setLoginOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const loginRef = React.useRef<HTMLDivElement>(null);
+  const [portalRoles, setPortalRoles] = React.useState<
+    Array<{ key: string; role?: string; label: string; description: string }>
+  >(PORTAL_ROLES.map((r) => ({ key: r.key, role: r.dbRole, label: r.label, description: r.description })));
+
+  React.useEffect(() => {
+    let mounted = true;
+    fetch("/api/auth/login-options", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!mounted || !j?.active_roles?.length) return;
+        setPortalRoles(j.active_roles);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Registration area tab ("student" | "agent")
   const [regTab, setRegTab] = React.useState<"student" | "agent">(
@@ -600,13 +618,14 @@ export function PublicSiteClient({
                   <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Select Portal Role
                   </p>
-                  {PORTAL_ROLES.map((portal) => {
-                    const Icon = ROLE_ICONS[portal.key];
+                  {portalRoles.map((portal) => {
+                    const Icon = ROLE_ICONS[portal.key] ?? ShieldCheck;
+                    const roleParam = portal.role || portal.key;
                     return (
                       <Link
                         key={portal.key}
                         role="menuitem"
-                        href={`/login?role=${portal.key}`}
+                        href={`/login?role=${roleParam}`}
                         onClick={() => setLoginOpen(false)}
                         className="flex items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-blue-50/70 transition-colors"
                       >
@@ -663,10 +682,10 @@ export function PublicSiteClient({
                 Staff Portal Login
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {PORTAL_ROLES.map((portal) => (
+                {portalRoles.map((portal) => (
                   <Link
                     key={portal.key}
-                    href={`/login?role=${portal.key}`}
+                    href={`/login?role=${portal.role || portal.key}`}
                     onClick={() => setMobileMenuOpen(false)}
                     className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-300 hover:bg-blue-50"
                   >
@@ -1786,10 +1805,10 @@ export function PublicSiteClient({
                 ERP Portal Login
               </h3>
               <ul className="mt-3 space-y-2 text-xs">
-                {PORTAL_ROLES.map((portal) => (
+                {portalRoles.map((portal) => (
                   <li key={portal.key}>
                     <Link
-                      href={`/login?role=${portal.key}`}
+                      href={`/login?role=${portal.role || portal.key}`}
                       className="hover:text-white transition-colors"
                     >
                       {portal.label} Login
