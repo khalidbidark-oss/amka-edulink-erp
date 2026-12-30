@@ -6,9 +6,11 @@ import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
 import {
   DEFAULT_MOU_TERMS,
-  ensureAgentFixedRates2026Schema,
+  ensureAgentMouForAgent,
+  ensureSimplifiedMou2026Schema,
   generateNextMouNumber,
   normalizeFeeInclusions,
+  normalizePaymentSchedule,
 } from "@/lib/agent-fixed-rates";
 
 export const dynamic = "force-dynamic";
@@ -20,13 +22,24 @@ const feeItemSchema = z.object({
   note: z.string().trim().max(240).optional().default(""),
 });
 
+const paymentStageSchema = z.object({
+  key: z.string().trim().min(1),
+  stage: z.string().trim().min(1).max(160),
+  dueDate: z.string().trim().max(120).optional().default(""),
+  amountNote: z.string().trim().max(160).optional().default(""),
+});
+
 const createMouSchema = z.object({
   agentId: z.string().trim().min(1, "Agent is required"),
   academicSessionId: z.string().trim().optional().nullable(),
   effectiveFrom: z.string().trim().optional().nullable(),
   validUntil: z.string().trim().optional().nullable(),
+  finalSettlementDeadline: z.string().trim().optional().nullable(),
+  authorizedRepName: z.string().trim().max(120).optional().nullable(),
+  authorizedRepDesignation: z.string().trim().max(120).optional().nullable(),
   feeInclusions: z.array(feeItemSchema).optional(),
-  termsAndConditions: z.string().trim().max(6000).optional(),
+  paymentSchedule: z.array(paymentStageSchema).optional(),
+  termsAndConditions: z.string().trim().max(12000).optional(),
   status: z.enum(["DRAFT", "ACTIVE_ISSUED", "SIGNED"]).optional().default("DRAFT"),
   signedCopyUrl: z.string().trim().url().optional().nullable().or(z.literal("")),
 });
@@ -34,11 +47,15 @@ const createMouSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     await requirePermission("agents:read");
-    await ensureAgentFixedRates2026Schema();
+    await ensureSimplifiedMou2026Schema();
 
     const { searchParams } = new URL(req.url);
     const agentId = searchParams.get("agentId")?.trim() || undefined;
     const sessionId = searchParams.get("sessionId")?.trim() || undefined;
+
+    if (agentId) {
+      await ensureAgentMouForAgent(agentId).catch(() => undefined);
+    }
 
     const where: Record<string, unknown> = {};
     if (agentId) where.agentId = agentId;
@@ -52,7 +69,12 @@ export async function GET(req: NextRequest) {
             id: true,
             agentCode: true,
             agencyName: true,
+            address: true,
             city: true,
+            state: true,
+            whatsappPhone: true,
+            panNumber: true,
+            panMasked: true,
             user: { select: { fullName: true, phone: true, email: true } },
           },
         },
@@ -70,11 +92,23 @@ export async function GET(req: NextRequest) {
           agencyName: m.agent.agencyName,
           agentCode: m.agent.agentCode,
           agentName: m.agent.user.fullName,
+          agentAddress: m.agent.address,
+          agentCity: m.agent.city,
+          agentState: m.agent.state,
+          agentPhone: m.agent.user.phone || m.agent.whatsappPhone,
+          agentEmail: m.agent.user.email,
+          agentPanNumber: m.agent.panNumber || m.agent.panMasked,
           academicSessionId: m.academicSessionId,
           sessionLabel: m.academicSession?.label ?? "All Sessions",
           effectiveFrom: m.effectiveFrom ? m.effectiveFrom.toISOString().slice(0, 10) : null,
           validUntil: m.validUntil ? m.validUntil.toISOString().slice(0, 10) : null,
+          finalSettlementDeadline: m.finalSettlementDeadline
+            ? m.finalSettlementDeadline.toISOString().slice(0, 10)
+            : null,
+          authorizedRepName: m.authorizedRepName,
+          authorizedRepDesignation: m.authorizedRepDesignation || "Director",
           feeInclusions: normalizeFeeInclusions(m.feeInclusionsJson),
+          paymentSchedule: normalizePaymentSchedule(m.paymentScheduleJson),
           termsAndConditions: m.termsAndConditions || DEFAULT_MOU_TERMS,
           status: m.status,
           signedCopyUrl: m.signedCopyUrl,
@@ -93,20 +127,27 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await requirePermission("agents:manage");
-    await ensureAgentFixedRates2026Schema();
+    await ensureSimplifiedMou2026Schema();
 
     const parsed = createMouSchema.parse(await req.json());
     const mouNumber = await generateNextMouNumber(db);
     const feeInclusions = normalizeFeeInclusions(parsed.feeInclusions);
+    const paymentSchedule = normalizePaymentSchedule(parsed.paymentSchedule);
 
     const created = await db.agentMouAgreement.create({
       data: {
         mouNumber,
         agentId: parsed.agentId,
         academicSessionId: parsed.academicSessionId || null,
-        effectiveFrom: parsed.effectiveFrom ? new Date(parsed.effectiveFrom) : null,
+        effectiveFrom: parsed.effectiveFrom ? new Date(parsed.effectiveFrom) : new Date(),
         validUntil: parsed.validUntil ? new Date(parsed.validUntil) : null,
+        finalSettlementDeadline: parsed.finalSettlementDeadline
+          ? new Date(parsed.finalSettlementDeadline)
+          : null,
+        authorizedRepName: parsed.authorizedRepName || null,
+        authorizedRepDesignation: parsed.authorizedRepDesignation || "Director",
         feeInclusionsJson: feeInclusions as unknown as object,
+        paymentScheduleJson: paymentSchedule as unknown as object,
         termsAndConditions: parsed.termsAndConditions || DEFAULT_MOU_TERMS,
         status: parsed.status,
         signedCopyUrl: parsed.signedCopyUrl || null,

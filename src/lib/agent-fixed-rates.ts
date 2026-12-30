@@ -22,11 +22,28 @@ export const DEFAULT_MOU_FEE_INCLUSIONS: MouFeeInclusionItem[] = [
   { key: "transport_bus_fees", label: "Transport / Bus Fees", status: "EXCLUDED", note: "Separate if opted" },
 ];
 
-export const DEFAULT_MOU_TERMS = `1. Partner Agent agrees to remit the agreed Course-Wise Fixed Net Rate to AMKA EduLink HQ as per the admission payment schedule.
-2. Final affiliated college allocation rests solely with AMKA EduLink HQ based on seat availability, course eligibility, and university norms.
-3. Original academic certificates (10th, 12th, TC/Migration, Aadhaar) must be submitted for verification before university registration.
-4. Any fee items marked as EXCLUDED in Schedule B are payable separately by the student directly to the college/AMKA EduLink as applicable.
-5. In case of admission cancellation or non-eligibility, refund/adjustment shall be governed strictly by AMKA EduLink and university rules.`;
+export interface MouPaymentStage {
+  key: string;
+  stage: string;
+  dueDate: string;
+  amountNote: string;
+}
+
+export const DEFAULT_MOU_PAYMENT_SCHEDULE: MouPaymentStage[] = [
+  { key: "initial", stage: "Initial Payment", dueDate: "At Admission Submission", amountNote: "Booking / Initial Installment" },
+  { key: "second", stage: "Second Payment", dueDate: "Within 30 Days of Approval", amountNote: "Second Installment" },
+  { key: "third", stage: "Third Payment", dueDate: "Before University Registration", amountNote: "Third Installment" },
+  { key: "final", stage: "Final Settlement — Remaining 100% balance", dueDate: "Before Final Exam / Deadline", amountNote: "Remaining 100% Balance" },
+];
+
+export const DEFAULT_MOU_TERMS = `1. Purpose & Scope: The Partner Agent shall submit genuine student applications through the AMKA EduLink ERP platform. Final affiliated college allocation rests solely with AMKA EduLink HQ based on seat availability, course eligibility, and university norms.
+2. Course-Wise Fixed Rate & Student Fee Freedom: The Partner Agent agrees to remit the agreed Course-Wise Fixed Net Rate to AMKA EduLink as specified in Annexure A. The Agent is free to decide the student selling fee, which shall be recorded transparently in the ERP and locked permanently at admission approval.
+3. Payment Terms & 100% Yearly Commitment: All remittances to AMKA EduLink must be made via authorized Bank Transfer, UPI, Cheque, or receipted Cash with Student Admission ID, Student Name, and Course. The Agent commits to 100% yearly settlement per Annexure C; all previous year dues must be cleared before annual renewal.
+4. Admission Approval & Cancellation Policy: An admission is official only after Super Admin approval and college assignment in the ERP. No unilateral cancellation is permitted post-approval; full agreed AMKA liability applies, subject strictly to mandatory legal or university refund rules.
+5. Student Fee Collection & ERP Discipline: Student fee collections by the Agent are recorded in the separate Student Collection Ledger in the ERP with official receipts issued to students. Both parties shall maintain strict credential confidentiality, with zero tolerance for forgery or misrepresentation.
+6. Mutual Responsibilities: The Agent shall verify authentic student documents, counsel students accurately, and remit AMKA dues on schedule. AMKA EduLink shall provide ERP portal access, coordinate college allocation, issue official receipts, and support university registration.
+7. Validity, Termination & Confidentiality: This MoU remains valid for the designated Academic Session unless terminated with 30 days' written notice, or immediately upon fraud, forgery, or payment default. All accrued financial dues survive termination, and commercial terms remain strictly confidential.
+8. Dispute Resolution & Jurisdiction: Any dispute shall first be resolved through mutual written discussion between both parties. Failing settlement, disputes shall be governed by Indian law under the exclusive jurisdiction of competent courts in Bidar, Karnataka.`;
 
 const FIXED_RATE_SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "agent_quoted_student_fee" DECIMAL(12,2);`,
@@ -172,9 +189,14 @@ export async function ensureAgentFixedRates2026Schema(): Promise<void> {
 
 export async function generateNextMouNumber(tx: TxClient = db): Promise<string> {
   const year = new Date().getFullYear();
-  const prefix = `AMKA-MOU-${year}-`;
+  const prefix = `AMKA/MOU/${year}-`;
   const rows = await tx.agentMouAgreement.findMany({
-    where: { mouNumber: { startsWith: prefix } },
+    where: {
+      OR: [
+        { mouNumber: { startsWith: prefix } },
+        { mouNumber: { startsWith: `AMKA-MOU-${year}-` } },
+      ],
+    },
     select: { mouNumber: true },
   });
   let maxSeq = 0;
@@ -569,6 +591,96 @@ export function normalizeFeeInclusions(raw: unknown): MouFeeInclusionItem[] {
       return { key, label, status, note } as MouFeeInclusionItem;
     })
     .filter((x): x is MouFeeInclusionItem => x !== null);
+}
+
+export function normalizePaymentSchedule(raw: unknown): MouPaymentStage[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return DEFAULT_MOU_PAYMENT_SCHEDULE.map((item) => ({ ...item }));
+  }
+  return raw
+    .map((item, idx) => {
+      const obj = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+      const stage = String(obj.stage ?? "").trim();
+      if (!stage) return null;
+      return {
+        key: String(obj.key ?? `stage_${idx + 1}`).trim() || `stage_${idx + 1}`,
+        stage,
+        dueDate: String(obj.dueDate ?? "").trim(),
+        amountNote: String(obj.amountNote ?? "").trim(),
+      };
+    })
+    .filter((x): x is MouPaymentStage => x !== null);
+}
+
+const SIMPLIFIED_MOU_STATEMENTS: string[] = [
+  `ALTER TABLE "agent_mou_agreements"
+    ADD COLUMN IF NOT EXISTS "payment_schedule_json" JSONB NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS "final_settlement_deadline" DATE,
+    ADD COLUMN IF NOT EXISTS "authorized_rep_name" TEXT,
+    ADD COLUMN IF NOT EXISTS "authorized_rep_designation" TEXT;`,
+];
+
+const simplifiedMouGlobalKey = "__amkaSimplifiedMou2026SchemaReady";
+type GlobalWithMou = typeof globalThis & { [simplifiedMouGlobalKey]?: Promise<void> | null };
+
+export async function ensureSimplifiedMou2026Schema(): Promise<void> {
+  await ensureAgentFixedRates2026Schema();
+  const g = globalThis as GlobalWithMou;
+  if (!g[simplifiedMouGlobalKey]) {
+    g[simplifiedMouGlobalKey] = (async () => {
+      try {
+        const probe = await db.$queryRawUnsafe<Array<{ ok: boolean }>>(`
+          SELECT (
+            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'agent_mou_agreements' AND column_name = 'payment_schedule_json')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'agent_mou_agreements' AND column_name = 'authorized_rep_name')
+          ) AS ok
+        `);
+        if (probe[0]?.ok === true) return;
+      } catch {
+        // fall through
+      }
+      for (const stmt of SIMPLIFIED_MOU_STATEMENTS) {
+        await db.$executeRawUnsafe(stmt);
+      }
+    })().catch((err) => {
+      g[simplifiedMouGlobalKey] = null;
+      console.error("[SimplifiedMou2026Schema] Failed:", err);
+      throw err;
+    });
+  }
+  await g[simplifiedMouGlobalKey];
+}
+
+export async function ensureAgentMouForAgent(
+  agentId: string,
+  createdBy?: string | null
+) {
+  await ensureSimplifiedMou2026Schema();
+  const existing = await db.agentMouAgreement.findFirst({
+    where: { agentId },
+    orderBy: { createdAt: "desc" },
+  });
+  if (existing) return existing;
+
+  const currentSession = await db.academicSession.findFirst({
+    where: { isCurrent: true, isActive: true },
+    select: { id: true },
+  });
+  const mouNumber = await generateNextMouNumber(db);
+  return db.agentMouAgreement.create({
+    data: {
+      mouNumber,
+      agentId,
+      academicSessionId: currentSession?.id ?? null,
+      effectiveFrom: new Date(),
+      feeInclusionsJson: DEFAULT_MOU_FEE_INCLUSIONS as unknown as object,
+      paymentScheduleJson: DEFAULT_MOU_PAYMENT_SCHEDULE as unknown as object,
+      termsAndConditions: DEFAULT_MOU_TERMS,
+      authorizedRepDesignation: "Director",
+      status: "ACTIVE_ISSUED",
+      createdBy: createdBy ?? null,
+    },
+  });
 }
 
 export function toNum(val: Prisma.Decimal | number | string | null | undefined): number {

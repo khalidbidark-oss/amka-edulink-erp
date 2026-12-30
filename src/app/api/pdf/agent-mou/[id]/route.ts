@@ -4,8 +4,9 @@ import { requireAuth, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import {
   DEFAULT_MOU_TERMS,
-  ensureAgentFixedRates2026Schema,
+  ensureSimplifiedMou2026Schema,
   normalizeFeeInclusions,
+  normalizePaymentSchedule,
   toNum,
 } from "@/lib/agent-fixed-rates";
 import { generateAgentMouPdfBuffer } from "@/lib/pdf/agent-mou-pdf";
@@ -18,7 +19,7 @@ export async function GET(
 ) {
   try {
     const ctx = await requireAuth();
-    await ensureAgentFixedRates2026Schema();
+    await ensureSimplifiedMou2026Schema();
     const { id } = await context.params;
 
     const mou = await db.agentMouAgreement.findUnique({
@@ -79,14 +80,21 @@ export async function GET(
       sessionLabel: mou.academicSession?.label ?? "All Academic Sessions",
       effectiveFrom: mou.effectiveFrom ? mou.effectiveFrom.toISOString().slice(0, 10) : "Immediate",
       validUntil: mou.validUntil ? mou.validUntil.toISOString().slice(0, 10) : "Ongoing",
+      authorizedRepName: mou.authorizedRepName,
+      authorizedRepDesignation: mou.authorizedRepDesignation || "Director",
+      finalSettlementDeadline: mou.finalSettlementDeadline
+        ? mou.finalSettlementDeadline.toISOString().slice(0, 10)
+        : null,
       agent: {
         agencyName: mou.agent.agencyName,
         agentCode: mou.agent.agentCode,
         agentName: mou.agent.user.fullName,
         phone: mou.agent.user.phone || mou.agent.whatsappPhone || "",
         email: mou.agent.user.email,
+        address: mou.agent.address || "",
         city: mou.agent.city || "",
-        panNumber: mou.agent.panMasked || mou.agent.panNumber,
+        state: mou.agent.state || "",
+        panNumber: mou.agent.panNumber || mou.agent.panMasked,
       },
       fixedRates: Array.from(bestByCourse.values()).map((r) => ({
         department: r.department || r.masterCourse.department,
@@ -100,6 +108,7 @@ export async function GET(
         remarks: r.remarks,
       })),
       feeInclusions: normalizeFeeInclusions(mou.feeInclusionsJson),
+      paymentSchedule: normalizePaymentSchedule(mou.paymentScheduleJson),
       termsAndConditions: mou.termsAndConditions || DEFAULT_MOU_TERMS,
     });
 

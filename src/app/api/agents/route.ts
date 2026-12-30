@@ -8,6 +8,7 @@ import { handleApiError } from "@/lib/api-response";
 import { encryptPasswordVault } from "@/lib/crypto";
 import { generateNextAgentCode } from "@/lib/agent-code";
 import { ensureAgents2026Schema } from "@/lib/agents-schema-bootstrap";
+import { ensureAgentMouForAgent } from "@/lib/agent-fixed-rates";
 import {
   computeStudentFeeTotals,
   maskBankAcc,
@@ -505,6 +506,8 @@ export async function POST(req: NextRequest) {
         { status: 500 }
       );
     }
+
+    await ensureAgentMouForAgent(created.profile.id, ctx.userId).catch(() => undefined);
 
     const appUrl =
       process.env.APP_URL?.replace(/\/+$/, "") ||

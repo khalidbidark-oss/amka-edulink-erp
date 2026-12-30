@@ -4,8 +4,10 @@ import { handleApiError } from "@/lib/api-response";
 import { requireAgentSession } from "@/lib/agent-portal-auth";
 import {
   DEFAULT_MOU_TERMS,
-  ensureAgentFixedRates2026Schema,
+  ensureAgentMouForAgent,
+  ensureSimplifiedMou2026Schema,
   normalizeFeeInclusions,
+  normalizePaymentSchedule,
   toNum,
 } from "@/lib/agent-fixed-rates";
 
@@ -14,7 +16,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const { agent } = await requireAgentSession();
-    await ensureAgentFixedRates2026Schema();
+    await ensureSimplifiedMou2026Schema();
+    await ensureAgentMouForAgent(agent.id).catch(() => undefined);
 
     const { searchParams } = new URL(req.url);
     const sessionId = searchParams.get("sessionId")?.trim() || undefined;
@@ -98,7 +101,11 @@ export async function GET(req: NextRequest) {
           sessionLabel: m.academicSession?.label ?? "All Sessions",
           effectiveFrom: m.effectiveFrom ? m.effectiveFrom.toISOString().slice(0, 10) : null,
           validUntil: m.validUntil ? m.validUntil.toISOString().slice(0, 10) : null,
+          finalSettlementDeadline: m.finalSettlementDeadline
+            ? m.finalSettlementDeadline.toISOString().slice(0, 10)
+            : null,
           feeInclusions: normalizeFeeInclusions(m.feeInclusionsJson),
+          paymentSchedule: normalizePaymentSchedule(m.paymentScheduleJson),
           termsAndConditions: m.termsAndConditions || DEFAULT_MOU_TERMS,
           status: m.status,
           signedCopyUrl: m.signedCopyUrl,

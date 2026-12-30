@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getRequestIp, hashPassword, requirePermission } from "@/lib/auth";
 import { encryptPasswordVault } from "@/lib/crypto";
 import { generateNextAgentCode } from "@/lib/agent-code";
+import { ensureAgentMouForAgent } from "@/lib/agent-fixed-rates";
 import { handleApiError } from "@/lib/api-response";
 
 export const dynamic = "force-dynamic";
@@ -172,6 +173,8 @@ export async function POST(
         { status: 500 }
       );
     }
+
+    await ensureAgentMouForAgent(created.agentId, ctx.userId).catch(() => undefined);
 
     return NextResponse.json({
       success: true,

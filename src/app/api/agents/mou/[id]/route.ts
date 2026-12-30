@@ -4,7 +4,11 @@ import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { ensureAgentFixedRates2026Schema, normalizeFeeInclusions } from "@/lib/agent-fixed-rates";
+import {
+  ensureSimplifiedMou2026Schema,
+  normalizeFeeInclusions,
+  normalizePaymentSchedule,
+} from "@/lib/agent-fixed-rates";
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +19,23 @@ const feeItemSchema = z.object({
   note: z.string().trim().max(240).optional().default(""),
 });
 
+const paymentStageSchema = z.object({
+  key: z.string().trim().min(1),
+  stage: z.string().trim().min(1).max(160),
+  dueDate: z.string().trim().max(120).optional().default(""),
+  amountNote: z.string().trim().max(160).optional().default(""),
+});
+
 const patchMouSchema = z.object({
   academicSessionId: z.string().trim().optional().nullable(),
   effectiveFrom: z.string().trim().optional().nullable(),
   validUntil: z.string().trim().optional().nullable(),
+  finalSettlementDeadline: z.string().trim().optional().nullable(),
+  authorizedRepName: z.string().trim().max(120).optional().nullable(),
+  authorizedRepDesignation: z.string().trim().max(120).optional().nullable(),
   feeInclusions: z.array(feeItemSchema).optional(),
-  termsAndConditions: z.string().trim().max(6000).optional(),
+  paymentSchedule: z.array(paymentStageSchema).optional(),
+  termsAndConditions: z.string().trim().max(12000).optional(),
   status: z.enum(["DRAFT", "ACTIVE_ISSUED", "SIGNED"]).optional(),
   signedCopyUrl: z.string().trim().url().optional().nullable().or(z.literal("")),
 });
@@ -31,7 +46,7 @@ export async function PATCH(
 ) {
   try {
     const ctx = await requirePermission("agents:manage");
-    await ensureAgentFixedRates2026Schema();
+    await ensureSimplifiedMou2026Schema();
     const { id } = await context.params;
     const parsed = patchMouSchema.parse(await req.json());
 
@@ -52,8 +67,24 @@ export async function PATCH(
         ...(parsed.validUntil !== undefined
           ? { validUntil: parsed.validUntil ? new Date(parsed.validUntil) : null }
           : {}),
+        ...(parsed.finalSettlementDeadline !== undefined
+          ? {
+              finalSettlementDeadline: parsed.finalSettlementDeadline
+                ? new Date(parsed.finalSettlementDeadline)
+                : null,
+            }
+          : {}),
+        ...(parsed.authorizedRepName !== undefined
+          ? { authorizedRepName: parsed.authorizedRepName || null }
+          : {}),
+        ...(parsed.authorizedRepDesignation !== undefined
+          ? { authorizedRepDesignation: parsed.authorizedRepDesignation || null }
+          : {}),
         ...(parsed.feeInclusions !== undefined
           ? { feeInclusionsJson: normalizeFeeInclusions(parsed.feeInclusions) as unknown as object }
+          : {}),
+        ...(parsed.paymentSchedule !== undefined
+          ? { paymentScheduleJson: normalizePaymentSchedule(parsed.paymentSchedule) as unknown as object }
           : {}),
         ...(parsed.termsAndConditions !== undefined
           ? { termsAndConditions: parsed.termsAndConditions }
@@ -98,7 +129,7 @@ export async function DELETE(
         { status: 403 }
       );
     }
-    await ensureAgentFixedRates2026Schema();
+    await ensureSimplifiedMou2026Schema();
     const { id } = await context.params;
     await db.agentMouAgreement.delete({ where: { id } });
 

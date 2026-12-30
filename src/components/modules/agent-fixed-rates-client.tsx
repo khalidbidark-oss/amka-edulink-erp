@@ -71,21 +71,46 @@ interface MouFeeItem {
   note?: string;
 }
 
+interface MouPaymentStage {
+  key: string;
+  stage: string;
+  dueDate: string;
+  amountNote: string;
+}
+
 interface MouRow {
   id: string;
   mouNumber: string;
   agentId: string;
   agencyName: string;
   agentCode: string;
+  agentName?: string;
+  agentAddress?: string | null;
+  agentCity?: string | null;
+  agentState?: string | null;
+  agentPhone?: string | null;
+  agentEmail?: string | null;
+  agentPanNumber?: string | null;
   academicSessionId: string | null;
   sessionLabel: string;
   effectiveFrom: string | null;
   validUntil: string | null;
+  finalSettlementDeadline?: string | null;
+  authorizedRepName?: string | null;
+  authorizedRepDesignation?: string | null;
   feeInclusions: MouFeeItem[];
+  paymentSchedule?: MouPaymentStage[];
   termsAndConditions: string;
   status: string;
   signedCopyUrl: string | null;
 }
+
+const DEFAULT_SCHEDULE: MouPaymentStage[] = [
+  { key: "initial", stage: "Initial Payment", dueDate: "At Admission Submission", amountNote: "Booking / Initial Installment" },
+  { key: "second", stage: "Second Payment", dueDate: "Within 30 Days of Approval", amountNote: "Second Installment" },
+  { key: "third", stage: "Third Payment", dueDate: "Before University Registration", amountNote: "Third Installment" },
+  { key: "final", stage: "Final Settlement — Remaining 100% balance", dueDate: "Before Final Exam / Deadline", amountNote: "Remaining 100% Balance" },
+];
 
 const DEFAULT_MATRIX: MouFeeItem[] = [
   { key: "registration_fees", label: "Registration Fees", status: "INCLUDED", note: "" },
@@ -138,7 +163,11 @@ export function AgentFixedRatesClient({
   const [mouStatus, setMouStatus] = React.useState("ACTIVE_ISSUED");
   const [mouTerms, setMouTerms] = React.useState("");
   const [mouSignedUrl, setMouSignedUrl] = React.useState("");
+  const [mouFinalDeadline, setMouFinalDeadline] = React.useState("");
+  const [mouRepName, setMouRepName] = React.useState("");
+  const [mouRepDesig, setMouRepDesig] = React.useState("Director");
   const [mouMatrix, setMouMatrix] = React.useState<MouFeeItem[]>(DEFAULT_MATRIX);
+  const [mouSchedule, setMouSchedule] = React.useState<MouPaymentStage[]>(DEFAULT_SCHEDULE);
   const [customFeeLabel, setCustomFeeLabel] = React.useState("");
   const [savingMou, setSavingMou] = React.useState(false);
 
@@ -248,7 +277,11 @@ export function AgentFixedRatesClient({
     setMouStatus(m.status);
     setMouTerms(m.termsAndConditions);
     setMouSignedUrl(m.signedCopyUrl || "");
+    setMouFinalDeadline(m.finalSettlementDeadline || "");
+    setMouRepName(m.authorizedRepName || "");
+    setMouRepDesig(m.authorizedRepDesignation || "Director");
     setMouMatrix(m.feeInclusions.length > 0 ? m.feeInclusions : DEFAULT_MATRIX);
+    setMouSchedule(m.paymentSchedule && m.paymentSchedule.length > 0 ? m.paymentSchedule : DEFAULT_SCHEDULE);
     setTab("MOU");
   }
 
@@ -280,7 +313,11 @@ export function AgentFixedRatesClient({
         academicSessionId: mouSessionId || null,
         effectiveFrom: mouFrom || null,
         validUntil: mouUntil || null,
+        finalSettlementDeadline: mouFinalDeadline || null,
+        authorizedRepName: mouRepName || null,
+        authorizedRepDesignation: mouRepDesig || "Director",
         feeInclusions: mouMatrix,
+        paymentSchedule: mouSchedule,
         termsAndConditions: mouTerms || undefined,
         status: mouStatus,
         signedCopyUrl: mouSignedUrl || null,
@@ -493,6 +530,8 @@ export function AgentFixedRatesClient({
                     setMouId(null);
                     setMouAgentId("");
                     setMouMatrix(DEFAULT_MATRIX.map((x) => ({ ...x })));
+                    setMouSchedule(DEFAULT_SCHEDULE.map((x) => ({ ...x })));
+                    setMouFinalDeadline("");
                     setMouTerms("");
                   }}
                 >
@@ -625,6 +664,89 @@ export function AgentFixedRatesClient({
                   value={mouSignedUrl}
                   onChange={(e) => setMouSignedUrl(e.target.value)}
                 />
+              </div>
+              <div>
+                <Label>AMKA Authorized Rep</Label>
+                <Input
+                  placeholder="Director Name"
+                  value={mouRepName}
+                  onChange={(e) => setMouRepName(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Rep Designation</Label>
+                <Input
+                  placeholder="Director"
+                  value={mouRepDesig}
+                  onChange={(e) => setMouRepDesig(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Final Settlement Deadline</Label>
+                <Input
+                  type="date"
+                  value={mouFinalDeadline}
+                  onChange={(e) => setMouFinalDeadline(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Live Auto-Synced Party Preview */}
+            {mouId && (() => {
+              const currentMou = mous.find((m) => m.id === mouId);
+              if (!currentMou) return null;
+              return (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-emerald-900">
+                      Second Party: {currentMou.agencyName} ({currentMou.agentCode})
+                    </span>
+                    <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                      Auto-Synced Live from Agent Profile ✓
+                    </span>
+                  </div>
+                  <p className="text-emerald-900/80">
+                    Owner: {currentMou.agentName || "—"} · Mobile: {currentMou.agentPhone || "—"} · Email: {currentMou.agentEmail || "—"} · Address: {[currentMou.agentAddress, currentMou.agentCity, currentMou.agentState].filter(Boolean).join(", ") || "—"} · PAN/GSTIN: {currentMou.agentPanNumber || "—"}
+                  </p>
+                </div>
+              );
+            })()}
+
+            {/* Annexure C: Yearly Payment Schedule */}
+            <div className="space-y-2">
+              <Label className="text-sm font-bold text-slate-900">
+                Annexure C — Yearly Payment Schedule
+              </Label>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {mouSchedule.map((st, idx) => (
+                  <div key={st.key} className="grid gap-2 sm:grid-cols-12 items-center px-3 py-2 text-xs">
+                    <div className="sm:col-span-4 font-semibold text-slate-800">{st.stage}</div>
+                    <div className="sm:col-span-4">
+                      <Input
+                        value={st.dueDate}
+                        onChange={(e) =>
+                          setMouSchedule((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, dueDate: e.target.value } : x))
+                          )
+                        }
+                        placeholder="Due date / milestone"
+                        className="h-7 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <Input
+                        value={st.amountNote}
+                        onChange={(e) =>
+                          setMouSchedule((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, amountNote: e.target.value } : x))
+                          )
+                        }
+                        placeholder="Amount / installment note"
+                        className="h-7 text-xs"
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
