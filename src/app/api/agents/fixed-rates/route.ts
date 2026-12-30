@@ -4,12 +4,13 @@ import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { ensureAgentFixedRates2026Schema, toNum } from "@/lib/agent-fixed-rates";
+import { ensureThreeLedgerAgent2026Schema, toNum } from "@/lib/agent-fixed-rates";
 
 export const dynamic = "force-dynamic";
 
 const createFixedRateSchema = z.object({
   agentId: z.string().trim().optional().nullable(),
+  collegeId: z.string().trim().optional().nullable(),
   academicSessionId: z.string().trim().optional().nullable(),
   department: z.string().trim().max(120).optional().nullable(),
   masterCourseId: z.string().trim().min(1, "Master Course is required"),
@@ -23,10 +24,11 @@ const createFixedRateSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     await requirePermission("agents:read");
-    await ensureAgentFixedRates2026Schema();
+    await ensureThreeLedgerAgent2026Schema();
 
     const { searchParams } = new URL(req.url);
     const agentId = searchParams.get("agentId")?.trim() || undefined;
+    const collegeId = searchParams.get("collegeId")?.trim() || undefined;
     const sessionId = searchParams.get("sessionId")?.trim() || undefined;
     const department = searchParams.get("department")?.trim() || undefined;
 
@@ -35,6 +37,11 @@ export async function GET(req: NextRequest) {
       where.agentId = null;
     } else if (agentId) {
       where.agentId = agentId;
+    }
+    if (collegeId === "ANY") {
+      where.collegeId = null;
+    } else if (collegeId) {
+      where.collegeId = collegeId;
     }
     if (sessionId) {
       where.academicSessionId = sessionId;
@@ -55,6 +62,7 @@ export async function GET(req: NextRequest) {
               user: { select: { fullName: true } },
             },
           },
+          college: { select: { id: true, name: true, code: true } },
           academicSession: { select: { id: true, label: true, isCurrent: true } },
           masterCourse: {
             select: {
@@ -89,6 +97,8 @@ export async function GET(req: NextRequest) {
           agentLabel: r.agent
             ? `${r.agent.agencyName} (${r.agent.agentCode})`
             : "Global Default (All Agents)",
+          collegeId: r.collegeId,
+          collegeLabel: r.college ? `${r.college.name} (${r.college.code})` : "All / Any College",
           academicSessionId: r.academicSessionId,
           sessionLabel: r.academicSession?.label ?? "All Sessions",
           department: r.department || r.masterCourse.department,
@@ -123,10 +133,11 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await requirePermission("agents:manage");
-    await ensureAgentFixedRates2026Schema();
+    await ensureThreeLedgerAgent2026Schema();
 
     const parsed = createFixedRateSchema.parse(await req.json());
     const agentId = parsed.agentId || null;
+    const collegeId = parsed.collegeId || null;
     const academicSessionId = parsed.academicSessionId || null;
 
     const course = await db.masterCourse.findUnique({
@@ -140,6 +151,7 @@ export async function POST(req: NextRequest) {
     const existing = await db.agentCourseFixedRate.findFirst({
       where: {
         agentId,
+        collegeId,
         academicSessionId,
         masterCourseId: parsed.masterCourseId,
       },
@@ -147,7 +159,7 @@ export async function POST(req: NextRequest) {
     });
     if (existing) {
       return NextResponse.json(
-        { error: "A fixed rate for this Agent + Session + Course combination already exists. Please edit it instead." },
+        { error: "A fixed rate for this Agent + College + Session + Course combination already exists." },
         { status: 409 }
       );
     }
@@ -155,6 +167,7 @@ export async function POST(req: NextRequest) {
     const created = await db.agentCourseFixedRate.create({
       data: {
         agentId,
+        collegeId,
         academicSessionId,
         department: parsed.department || course.department,
         masterCourseId: parsed.masterCourseId,

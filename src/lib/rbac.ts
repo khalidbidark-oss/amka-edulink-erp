@@ -562,6 +562,20 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
   },
   {
+    label: "College Payments",
+    href: "/agents/college-payments",
+    icon: "Building2",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
+  },
+  {
+    label: "Consolidated 3-Ledger",
+    href: "/agents/consolidated",
+    icon: "Layers",
+    group: "admissions",
+    roles: ["SUPER_ADMIN", "COLLEGE_ADMIN", "ACCOUNTANT"],
+  },
+  {
     label: "Agent Reports",
     href: "/agents/reports",
     icon: "BarChart3",

@@ -208,10 +208,11 @@ export async function generateNextAgentAmkaVoucherNo(tx: TxClient = db): Promise
 
 export async function resolveEffectiveFixedRate(params: {
   agentId?: string | null;
+  collegeId?: string | null;
   masterCourseId: string;
   academicSessionId?: string | null;
 }) {
-  await ensureAgentFixedRates2026Schema();
+  await ensureThreeLedgerAgent2026Schema();
   const candidates = await db.agentCourseFixedRate.findMany({
     where: {
       masterCourseId: params.masterCourseId,
@@ -222,24 +223,297 @@ export async function resolveEffectiveFixedRate(params: {
       ],
     },
     include: {
+      college: { select: { id: true, name: true, code: true } },
       masterCourse: { select: { id: true, name: true, code: true, department: true } },
       academicSession: { select: { id: true, label: true } },
     },
   });
 
-  if (candidates.length === 0) return null;
+  // Filter out rates bound to a DIFFERENT college when collegeId is known
+  const filtered = candidates.filter(
+    (c) => c.collegeId === null || (params.collegeId && c.collegeId === params.collegeId)
+  );
+  if (filtered.length === 0) return null;
 
-  const score = (r: (typeof candidates)[number]) => {
+  const score = (r: (typeof filtered)[number]) => {
     let s = 0;
-    if (params.agentId && r.agentId === params.agentId) s += 10;
-    else if (r.agentId === null) s += 1;
-    if (params.academicSessionId && r.academicSessionId === params.academicSessionId) s += 5;
+    // Priority: 1) agent+college+course, 2) agent+course, 3) global+college+course, 4) global+course
+    if (params.agentId && r.agentId === params.agentId) s += 100;
+    else if (r.agentId === null) s += 10;
+    if (params.collegeId && r.collegeId === params.collegeId) s += 40;
+    else if (r.collegeId === null) s += 5;
+    if (params.academicSessionId && r.academicSessionId === params.academicSessionId) s += 8;
     else if (r.academicSessionId === null) s += 1;
     return s;
   };
 
-  candidates.sort((a, b) => score(b) - score(a));
+  filtered.sort((a, b) => score(b) - score(a));
+  return filtered[0] ?? null;
+}
+
+export async function resolveEffectiveCollegeRate(params: {
+  collegeId: string;
+  masterCourseId: string;
+  academicSessionId?: string | null;
+}) {
+  await ensureThreeLedgerAgent2026Schema();
+  const candidates = await db.collegeCourseAgreedRate.findMany({
+    where: {
+      collegeId: params.collegeId,
+      masterCourseId: params.masterCourseId,
+      isActive: true,
+    },
+    include: {
+      college: { select: { id: true, name: true, code: true } },
+      masterCourse: { select: { id: true, name: true, code: true } },
+      academicSession: { select: { id: true, label: true } },
+    },
+  });
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => {
+    const sa = params.academicSessionId && a.academicSessionId === params.academicSessionId ? 10 : 1;
+    const sb = params.academicSessionId && b.academicSessionId === params.academicSessionId ? 10 : 1;
+    return sb - sa;
+  });
   return candidates[0] ?? null;
+}
+
+const THREE_LEDGER_STATEMENTS: string[] = [
+  `ALTER TABLE "agent_course_fixed_rates" ADD COLUMN IF NOT EXISTS "college_id" TEXT;`,
+  `CREATE INDEX IF NOT EXISTS "agent_course_fixed_rates_agent_college_course_session_idx" ON "agent_course_fixed_rates"("agent_id", "college_id", "master_course_id", "academic_session_id");`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_course_fixed_rates_college_id_fkey') THEN
+      ALTER TABLE "agent_course_fixed_rates" ADD CONSTRAINT "agent_course_fixed_rates_college_id_fkey" FOREIGN KEY ("college_id") REFERENCES "College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+  END $$;`,
+  `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "locked_amka_rate_inr" DECIMAL(12,2);`,
+  `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "locked_college_rate_inr" DECIMAL(12,2);`,
+  `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "rate_locked_at" TIMESTAMP(3);`,
+  `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "rate_locked_by" TEXT;`,
+  `UPDATE "Student" SET "locked_amka_rate_inr" = "amka_fixed_net_rate", "rate_locked_at" = COALESCE("rate_locked_at", "admittedAt") WHERE "locked_amka_rate_inr" IS NULL AND "amka_fixed_net_rate" IS NOT NULL;`,
+  `CREATE TABLE IF NOT EXISTS "college_course_agreed_rates" (
+    "id" TEXT NOT NULL,
+    "college_id" TEXT NOT NULL,
+    "master_course_id" TEXT NOT NULL,
+    "academic_session_id" TEXT,
+    "agreed_college_rate_inr" DECIMAL(12,2) NOT NULL,
+    "subsequent_year_college_rate_inr" DECIMAL(12,2),
+    "remarks" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_by" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "college_course_agreed_rates_pkey" PRIMARY KEY ("id")
+  );`,
+  `CREATE INDEX IF NOT EXISTS "college_course_agreed_rates_college_course_session_idx" ON "college_course_agreed_rates"("college_id", "master_course_id", "academic_session_id");`,
+  `CREATE INDEX IF NOT EXISTS "college_course_agreed_rates_is_active_idx" ON "college_course_agreed_rates"("is_active");`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'college_course_agreed_rates_college_id_fkey') THEN
+      ALTER TABLE "college_course_agreed_rates" ADD CONSTRAINT "college_course_agreed_rates_college_id_fkey" FOREIGN KEY ("college_id") REFERENCES "College"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'college_course_agreed_rates_master_course_id_fkey') THEN
+      ALTER TABLE "college_course_agreed_rates" ADD CONSTRAINT "college_course_agreed_rates_master_course_id_fkey" FOREIGN KEY ("master_course_id") REFERENCES "master_courses"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'college_course_agreed_rates_academic_session_id_fkey') THEN
+      ALTER TABLE "college_course_agreed_rates" ADD CONSTRAINT "college_course_agreed_rates_academic_session_id_fkey" FOREIGN KEY ("academic_session_id") REFERENCES "AcademicSession"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+  END $$;`,
+  `CREATE TABLE IF NOT EXISTS "agent_student_collections" (
+    "id" TEXT NOT NULL,
+    "receipt_no" TEXT NOT NULL,
+    "agent_id" TEXT NOT NULL,
+    "student_id" TEXT,
+    "lead_id" TEXT,
+    "college_id" TEXT,
+    "master_course_id" TEXT,
+    "payment_date" DATE NOT NULL,
+    "amount_inr" DECIMAL(12,2) NOT NULL,
+    "payment_mode" TEXT NOT NULL,
+    "reference_utr" TEXT,
+    "remarks" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'POSTED',
+    "recorded_by" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "agent_student_collections_pkey" PRIMARY KEY ("id")
+  );`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "agent_student_collections_receipt_no_key" ON "agent_student_collections"("receipt_no");`,
+  `CREATE INDEX IF NOT EXISTS "agent_student_collections_agent_id_payment_date_idx" ON "agent_student_collections"("agent_id", "payment_date");`,
+  `CREATE INDEX IF NOT EXISTS "agent_student_collections_student_id_idx" ON "agent_student_collections"("student_id");`,
+  `CREATE INDEX IF NOT EXISTS "agent_student_collections_lead_id_idx" ON "agent_student_collections"("lead_id");`,
+  `CREATE INDEX IF NOT EXISTS "agent_student_collections_status_idx" ON "agent_student_collections"("status");`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_student_collections_agent_id_fkey') THEN
+      ALTER TABLE "agent_student_collections" ADD CONSTRAINT "agent_student_collections_agent_id_fkey" FOREIGN KEY ("agent_id") REFERENCES "AgentProfile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_student_collections_student_id_fkey') THEN
+      ALTER TABLE "agent_student_collections" ADD CONSTRAINT "agent_student_collections_student_id_fkey" FOREIGN KEY ("student_id") REFERENCES "Student"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_student_collections_lead_id_fkey') THEN
+      ALTER TABLE "agent_student_collections" ADD CONSTRAINT "agent_student_collections_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "Lead"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_student_collections_college_id_fkey') THEN
+      ALTER TABLE "agent_student_collections" ADD CONSTRAINT "agent_student_collections_college_id_fkey" FOREIGN KEY ("college_id") REFERENCES "College"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_student_collections_master_course_id_fkey') THEN
+      ALTER TABLE "agent_student_collections" ADD CONSTRAINT "agent_student_collections_master_course_id_fkey" FOREIGN KEY ("master_course_id") REFERENCES "master_courses"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+  END $$;`,
+  `CREATE TABLE IF NOT EXISTS "amka_college_payments" (
+    "id" TEXT NOT NULL,
+    "voucher_no" TEXT NOT NULL,
+    "college_id" TEXT NOT NULL,
+    "student_id" TEXT,
+    "agent_id" TEXT,
+    "master_course_id" TEXT,
+    "payment_date" DATE NOT NULL,
+    "amount_inr" DECIMAL(12,2) NOT NULL,
+    "payment_mode" TEXT NOT NULL,
+    "reference_utr" TEXT,
+    "source_account_id" TEXT NOT NULL,
+    "journal_voucher_id" TEXT,
+    "remarks" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'POSTED',
+    "recorded_by" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "amka_college_payments_pkey" PRIMARY KEY ("id")
+  );`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "amka_college_payments_voucher_no_key" ON "amka_college_payments"("voucher_no");`,
+  `CREATE INDEX IF NOT EXISTS "amka_college_payments_college_id_payment_date_idx" ON "amka_college_payments"("college_id", "payment_date");`,
+  `CREATE INDEX IF NOT EXISTS "amka_college_payments_student_id_idx" ON "amka_college_payments"("student_id");`,
+  `CREATE INDEX IF NOT EXISTS "amka_college_payments_agent_id_idx" ON "amka_college_payments"("agent_id");`,
+  `CREATE INDEX IF NOT EXISTS "amka_college_payments_status_idx" ON "amka_college_payments"("status");`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'amka_college_payments_college_id_fkey') THEN
+      ALTER TABLE "amka_college_payments" ADD CONSTRAINT "amka_college_payments_college_id_fkey" FOREIGN KEY ("college_id") REFERENCES "College"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'amka_college_payments_student_id_fkey') THEN
+      ALTER TABLE "amka_college_payments" ADD CONSTRAINT "amka_college_payments_student_id_fkey" FOREIGN KEY ("student_id") REFERENCES "Student"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'amka_college_payments_agent_id_fkey') THEN
+      ALTER TABLE "amka_college_payments" ADD CONSTRAINT "amka_college_payments_agent_id_fkey" FOREIGN KEY ("agent_id") REFERENCES "AgentProfile"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'amka_college_payments_master_course_id_fkey') THEN
+      ALTER TABLE "amka_college_payments" ADD CONSTRAINT "amka_college_payments_master_course_id_fkey" FOREIGN KEY ("master_course_id") REFERENCES "master_courses"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'amka_college_payments_source_account_id_fkey') THEN
+      ALTER TABLE "amka_college_payments" ADD CONSTRAINT "amka_college_payments_source_account_id_fkey" FOREIGN KEY ("source_account_id") REFERENCES "AccountBook"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'amka_college_payments_journal_voucher_id_fkey') THEN
+      ALTER TABLE "amka_college_payments" ADD CONSTRAINT "amka_college_payments_journal_voucher_id_fkey" FOREIGN KEY ("journal_voucher_id") REFERENCES "journal_vouchers"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+  END $$;`,
+];
+
+const threeLedgerGlobalKey = "__amkaThreeLedger2026SchemaReady";
+type GlobalWith3L = typeof globalThis & { [threeLedgerGlobalKey]?: Promise<void> | null };
+
+export async function ensureThreeLedgerAgent2026Schema(): Promise<void> {
+  await ensureAgentFixedRates2026Schema();
+  const g = globalThis as GlobalWith3L;
+  if (!g[threeLedgerGlobalKey]) {
+    g[threeLedgerGlobalKey] = (async () => {
+      try {
+        const probe = await db.$queryRawUnsafe<Array<{ ok: boolean }>>(`
+          SELECT (
+            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'agent_course_fixed_rates' AND column_name = 'college_id')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'Student' AND column_name = 'locked_college_rate_inr')
+            AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'college_course_agreed_rates')
+            AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'agent_student_collections')
+            AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'amka_college_payments')
+          ) AS ok
+        `);
+        if (probe[0]?.ok === true) return;
+      } catch {
+        // fall through
+      }
+      for (const stmt of THREE_LEDGER_STATEMENTS) {
+        await db.$executeRawUnsafe(stmt);
+      }
+    })().catch((err) => {
+      g[threeLedgerGlobalKey] = null;
+      console.error("[ThreeLedger2026Schema] Failed:", err);
+      throw err;
+    });
+  }
+  await g[threeLedgerGlobalKey];
+}
+
+export async function generateNextStudentCollectionReceiptNo(
+  tx: TxClient = db
+): Promise<string> {
+  const year = new Date().getFullYear();
+  const prefix = `ASR-${year}-`;
+  const rows = await tx.agentStudentCollection.findMany({
+    where: { receiptNo: { startsWith: prefix } },
+    select: { receiptNo: true },
+  });
+  let maxSeq = 0;
+  for (const r of rows) {
+    const m = r.receiptNo.match(/(\d+)$/);
+    if (m) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+export async function generateNextAmkaCollegeVoucherNo(
+  tx: TxClient = db
+): Promise<string> {
+  const year = new Date().getFullYear();
+  const prefix = `CPAY-${year}-`;
+  const rows = await tx.amkaCollegePayment.findMany({
+    where: { voucherNo: { startsWith: prefix } },
+    select: { voucherNo: true },
+  });
+  let maxSeq = 0;
+  for (const r of rows) {
+    const m = r.voucherNo.match(/(\d+)$/);
+    if (m) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+export async function ensureAmkaCollegePaymentChartAccounts(
+  tx: TxClient,
+  collegeId: string | null,
+  bookType: AccountBookType
+) {
+  const expenseCode = "5301-COLLEGE-PAYOUT";
+  const assetCode = bookType === AccountBookType.CASH ? "1001-CASH-BOOK" : "1002-BANK-BOOK";
+
+  const [expenseAcc, assetAcc] = await Promise.all([
+    tx.chartOfAccount.upsert({
+      where: { code: expenseCode },
+      update: {},
+      create: {
+        code: expenseCode,
+        name: "College Institutional Payouts (AMKA EduLink)",
+        group: AccountGroup.EXPENSE,
+        collegeId,
+        isSystem: true,
+        isActive: true,
+      },
+    }),
+    tx.chartOfAccount.upsert({
+      where: { code: assetCode },
+      update: {},
+      create: {
+        code: assetCode,
+        name: bookType === AccountBookType.CASH ? "Cash in Hand" : "Bank / UPI Accounts",
+        group: AccountGroup.ASSET,
+        collegeId,
+        isSystem: true,
+        isActive: true,
+      },
+    }),
+  ]);
+
+  return { expenseAcc, assetAcc };
 }
 
 export async function ensureAgentAmkaPaymentChartAccounts(

@@ -221,10 +221,15 @@ export function AppShell({
     () => [
       { label: "My Dashboard", href: "/agent-portal", icon: "LayoutDashboard" },
       { label: "Submit New Student", href: "/agent-portal/submit", icon: "UserPlus" },
-      { label: "My Students & Fee History", href: "/agent-portal/students", icon: "ContactRound" },
-      { label: "Fixed Rates & MoU", href: "/agent-portal/fixed-rates", icon: "FileCheck2" },
-      { label: "Paid to AMKA EduLink", href: "/agent-portal/payments", icon: "IndianRupee" },
-      { label: "My Reports (Course & College)", href: "/agent-portal/reports", icon: "BarChart3" },
+      { label: "My Admissions", href: "/agent-portal/students", icon: "ContactRound" },
+      { label: "Student Fee Collection", href: "/agent-portal/student-collection", icon: "Wallet" },
+      { label: "Student Payment History", href: "/agent-portal/student-history", icon: "FileCheck2" },
+      { label: "Student Pending Fees", href: "/agent-portal/student-pending", icon: "IndianRupee" },
+      { label: "Course-wise Agreement Rates", href: "/agent-portal/fixed-rates", icon: "Layers" },
+      { label: "AMKA Payment Due", href: "/agent-portal/amka-due", icon: "IndianRupee" },
+      { label: "AMKA Payment History", href: "/agent-portal/payments", icon: "Receipt" },
+      { label: "Payment Receipts", href: "/agent-portal/receipts", icon: "FileCheck2" },
+      { label: "Course-wise Reports", href: "/agent-portal/reports", icon: "BarChart3" },
       { label: "My Profile & Referral Kit", href: "/agent-portal/profile", icon: "Handshake" },
     ],
     []
@@ -403,6 +408,8 @@ export function AppShell({
                     !pathname.startsWith("/agents/requests") &&
                     !pathname.startsWith("/agents/fixed-rates") &&
                     !pathname.startsWith("/agents/payments") &&
+                    !pathname.startsWith("/agents/college-payments") &&
+                    !pathname.startsWith("/agents/consolidated") &&
                     !pathname.startsWith("/agents/reports")) ||
                   (item.href === "/students" &&
                     pathname.startsWith("/students/") &&

@@ -7,6 +7,11 @@ import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
 import { assignYearFeesToStudentInTx } from "@/lib/year-fees";
 import { accrueAgentCommissionForStudent } from "@/lib/agent-commission-engine";
+import {
+  ensureThreeLedgerAgent2026Schema,
+  resolveEffectiveCollegeRate,
+  resolveEffectiveFixedRate,
+} from "@/lib/agent-fixed-rates";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +23,7 @@ const approveSchema = z.object({
   sessionId: z.string().trim().min(1, "Please select an Academic Session"),
   agentQuotedStudentFee: z.coerce.number().min(0).optional().nullable(),
   amkaFixedNetRate: z.coerce.number().min(0).optional().nullable(),
+  lockedCollegeRateInr: z.coerce.number().min(0).optional().nullable(),
 });
 
 /**
@@ -43,6 +49,7 @@ export async function POST(
     if (!isSuperAdmin) {
       assertCollegeAccess(ctx, parsed.collegeId);
     }
+    await ensureThreeLedgerAgent2026Schema();
     const ipAddress = await getRequestIp();
 
     const result = await db.$transaction(async (tx) => {
@@ -62,7 +69,7 @@ export async function POST(
 
       const [college, course, session] = await Promise.all([
         tx.college.findUnique({ where: { id: parsed.collegeId }, select: { id: true, code: true, name: true, isActive: true } }),
-        tx.course.findFirst({ where: { id: parsed.courseId, collegeId: parsed.collegeId }, select: { id: true, code: true, name: true, totalSeats: true, filledSeats: true } }),
+        tx.course.findFirst({ where: { id: parsed.courseId, collegeId: parsed.collegeId }, select: { id: true, code: true, name: true, masterCourseId: true, totalSeats: true, filledSeats: true } }),
         tx.academicSession.findFirst({
           where: { id: parsed.sessionId, OR: [{ collegeId: parsed.collegeId }, { collegeId: null }] },
           select: { id: true, label: true },
@@ -150,6 +157,41 @@ export async function POST(
             },
           });
 
+      const resolvedAmkaRateObj =
+        lead.agentId && course.masterCourseId
+          ? await resolveEffectiveFixedRate({
+              agentId: lead.agentId,
+              collegeId: college.id,
+              masterCourseId: course.masterCourseId,
+              academicSessionId: session.id,
+            })
+          : null;
+      const resolvedColRateObj = course.masterCourseId
+        ? await resolveEffectiveCollegeRate({
+            collegeId: college.id,
+            masterCourseId: course.masterCourseId,
+            academicSessionId: session.id,
+          })
+        : null;
+
+      const finalLockedAmkaRate =
+        isSuperAdmin &&
+        parsed.amkaFixedNetRate !== undefined &&
+        parsed.amkaFixedNetRate !== null
+          ? parsed.amkaFixedNetRate
+          : resolvedAmkaRateObj
+            ? Number(resolvedAmkaRateObj.year1FixedRateInr)
+            : lead.amkaFixedNetRate;
+
+      const finalLockedCollegeRate =
+        isSuperAdmin &&
+        parsed.lockedCollegeRateInr !== undefined &&
+        parsed.lockedCollegeRateInr !== null
+          ? parsed.lockedCollegeRateInr
+          : resolvedColRateObj
+            ? Number(resolvedColRateObj.agreedCollegeRateInr)
+            : null;
+
       const student = await tx.student.create({
         data: {
           collegeId: college.id,
@@ -186,15 +228,20 @@ export async function POST(
             parsed.agentQuotedStudentFee !== undefined && parsed.agentQuotedStudentFee !== null
               ? parsed.agentQuotedStudentFee
               : lead.agentQuotedStudentFee,
-          amkaFixedNetRate:
-            isSuperAdmin &&
-            parsed.amkaFixedNetRate !== undefined &&
-            parsed.amkaFixedNetRate !== null
-              ? parsed.amkaFixedNetRate
-              : lead.amkaFixedNetRate,
+          amkaFixedNetRate: finalLockedAmkaRate,
+          lockedAmkaRateInr: finalLockedAmkaRate,
+          lockedCollegeRateInr: finalLockedCollegeRate,
+          rateLockedAt: new Date(),
+          rateLockedBy: ctx.userId,
           agentFeePackageNotes: lead.agentFeePackageNotes,
           whatsappOptIn: true,
         },
+      });
+
+      // Link any pre-approval Ledger 1 collections onto the newly created Student record
+      await tx.agentStudentCollection.updateMany({
+        where: { leadId: lead.id, studentId: null },
+        data: { studentId: student.id, collegeId: college.id },
       });
 
       const autoFees = await assignYearFeesToStudentInTx(tx, {

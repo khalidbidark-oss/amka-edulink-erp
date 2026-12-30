@@ -176,6 +176,7 @@ export function ApprovalsClient({
   const [approveStudent, setApproveStudent] = React.useState<StudentRegRow | null>(null);
   const [admQuotedFee, setAdmQuotedFee] = React.useState("");
   const [admFixedRate, setAdmFixedRate] = React.useState("");
+  const [admCollegeRate, setAdmCollegeRate] = React.useState("");
   const [rejectStudent, setRejectStudent] = React.useState<StudentRegRow | null>(null);
   const [viewAgent, setViewAgent] = React.useState<AgentRegRow | null>(null);
   const [approveAgent, setApproveAgent] = React.useState<AgentRegRow | null>(null);
@@ -309,8 +310,31 @@ export function ApprovalsClient({
         ? String(row.amkaFixedNetRate)
         : ""
     );
+    setAdmCollegeRate("");
     setApproveStudent(row);
   }
+
+  React.useEffect(() => {
+    if (!approveStudent || !admCollegeId || !admCourseId) return;
+    const qs = new URLSearchParams({
+      collegeId: admCollegeId,
+      courseId: admCourseId,
+    });
+    if (approveStudent.agent?.id) qs.set("agentId", approveStudent.agent.id);
+    if (admSessionId) qs.set("sessionId", admSessionId);
+    fetch(`/api/agents/rate-preview?${qs.toString()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        if (j.lockedAmkaRateInr !== null && j.lockedAmkaRateInr !== undefined) {
+          setAdmFixedRate(String(j.lockedAmkaRateInr));
+        }
+        if (j.lockedCollegeRateInr !== null && j.lockedCollegeRateInr !== undefined) {
+          setAdmCollegeRate(String(j.lockedCollegeRateInr));
+        }
+      })
+      .catch(() => {});
+  }, [approveStudent, admCollegeId, admCourseId, admSessionId]);
 
   function handleAdmCollegeChange(newColId: string) {
     setAdmCollegeId(newColId);
@@ -342,6 +366,7 @@ export function ApprovalsClient({
           sessionId: admSessionId,
           agentQuotedStudentFee: admQuotedFee ? Number(admQuotedFee) : null,
           amkaFixedNetRate: admFixedRate ? Number(admFixedRate) : null,
+          lockedCollegeRateInr: admCollegeRate ? Number(admCollegeRate) : null,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -1162,30 +1187,47 @@ export function ApprovalsClient({
                   <strong>Fee Package Note:</strong> {approveStudent.agentFeePackageNotes}
                 </p>
               )}
-              <div className="grid grid-cols-2 gap-2 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2">
                 <div>
-                  <Label className="text-[11px] text-blue-900">Agent Student Fee (₹)</Label>
+                  <Label className="text-[11px] text-blue-900">Student Quoted Fee (₹)</Label>
                   <Input
                     type="number"
                     min={0}
                     value={admQuotedFee}
                     onChange={(e) => setAdmQuotedFee(e.target.value)}
-                    placeholder="e.g. 95000"
+                    placeholder="e.g. 80000"
                     className="h-8 bg-white text-xs"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] text-blue-900">AMKA Fixed Net Rate (₹)</Label>
+                  <Label className="text-[11px] text-blue-900">Locked AMKA Rate (₹)</Label>
                   <Input
                     type="number"
                     min={0}
                     value={admFixedRate}
                     onChange={(e) => setAdmFixedRate(e.target.value)}
-                    placeholder="e.g. 70000"
+                    placeholder="e.g. 60000"
+                    className="h-8 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] text-blue-900">Locked College Rate (₹)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={admCollegeRate}
+                    onChange={(e) => setAdmCollegeRate(e.target.value)}
+                    placeholder="e.g. 45000"
                     className="h-8 bg-white text-xs"
                   />
                 </div>
               </div>
+              {(admFixedRate || admCollegeRate) && (
+                <p className="pt-1 text-[11px] font-semibold text-emerald-800">
+                  AMKA Gross Difference (Locked Margin): ₹
+                  {((Number(admFixedRate) || 0) - (Number(admCollegeRate) || 0)).toLocaleString("en-IN")}
+                </p>
+              )}
             </div>
           )}
           {actionError && (
