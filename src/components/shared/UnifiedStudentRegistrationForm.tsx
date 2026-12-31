@@ -23,6 +23,7 @@ import {
   SmartPhotoUploader,
   type EnhancedPhotoResult,
 } from "@/components/shared/SmartPhotoUploader";
+import { DynamicFormFieldsSection } from "@/components/shared/DynamicFormFieldsSection";
 
 export type UnifiedRegistrationMode =
   | "PUBLIC"
@@ -178,6 +179,7 @@ export function UnifiedStudentRegistrationForm({
   const [tuitionDiscountAmount, setTuitionDiscountAmount] = React.useState("0");
   const [tuitionDiscountReason, setTuitionDiscountReason] = React.useState("");
   const [photoResult, setPhotoResult] = React.useState<EnhancedPhotoResult | null>(null);
+  const [customFormData, setCustomFormData] = React.useState<Record<string, unknown>>({});
 
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -1084,6 +1086,14 @@ export function UnifiedStudentRegistrationForm({
           </label>
         </div>
       )}
+
+      <DynamicFormFieldsSection
+        targetForm="STUDENT_ADMISSION"
+        collegeId={cascade.collegeId || null}
+        masterCourseId={selectedAgentMasterCourse?.id || null}
+        values={customFormData}
+        onChange={setCustomFormData}
+      />
 
       {/* Smart Photo Uploader across all internal ERP modes (DIRECT_ENROLL, AGENT_SUBMIT, ONLINE_ADMISSION) */}
       {!isPublic && (

@@ -4,7 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Bell,
   CheckCircle2,
+  FileText,
   GitBranch,
   History,
   Layers,
@@ -15,6 +17,7 @@ import {
   Search,
   ShieldCheck,
   Sliders,
+  Workflow,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Card } from "@/components/ui/card";
@@ -104,7 +107,14 @@ interface MatrixRow {
   trace: string[];
 }
 
-type TabKey = "overview" | "registry" | "assignments" | "simulator";
+type TabKey =
+  | "overview"
+  | "registry"
+  | "assignments"
+  | "simulator"
+  | "workflows"
+  | "forms"
+  | "notifications";
 
 const QUICK_LAUNCH_LINKS = [
   { title: "Organizations", desc: "Multi-org tenants & ORG_ADMIN", href: "/organizations" },
@@ -176,15 +186,60 @@ export function MasterControlClient() {
   const [simLoading, setSimLoading] = React.useState(false);
   const [defaultNewTab, setDefaultNewTab] = React.useState(true);
 
+  // Phase 5: Workflows, Form Builder & Notification Templates
+  const [workflows, setWorkflows] = React.useState<
+    Array<{
+      id: string;
+      code: string;
+      name: string;
+      entityType: string;
+      version: number;
+      steps: Array<{ id: string; stepOrder: number; stepName: string; assignedRole: string; slaHours: number | null }>;
+    }>
+  >([]);
+  const [wfInstances, setWfInstances] = React.useState<
+    Array<{
+      id: string;
+      entityType: string;
+      entityId: string;
+      status: string;
+      currentStepOrder: number;
+      workflow: { code: string; name: string };
+    }>
+  >([]);
+  const [dynForms, setDynForms] = React.useState<
+    Array<{ id: string; code: string; name: string; targetForm: string; version: number; fieldsSchemaJson: unknown[] }>
+  >([]);
+  const [notifTemplates, setNotifTemplates] = React.useState<
+    Array<{ id: string; code: string; name: string; channel: string; subject: string | null; bodyTemplate: string; isActive: boolean }>
+  >([]);
+  const [formCode, setFormCode] = React.useState("STUDENT_ADMISSION_EXTRA");
+  const [formName, setFormName] = React.useState("Additional Admission Fields");
+  const [formCascade, setFormCascade] = React.useState<AcademicCascadeValue>({
+    collegeId: "",
+    sessionId: "",
+    courseId: "",
+    department: "",
+    year: "",
+    subjectId: "",
+  });
+  const [newFieldKey, setNewFieldKey] = React.useState("");
+  const [newFieldLabel, setNewFieldLabel] = React.useState("");
+  const [newFieldType, setNewFieldType] = React.useState("text");
+  const [newFieldRequired, setNewFieldRequired] = React.useState(false);
+
   const loadAll = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [modRes, assignRes, histRes, masterOpts, navRes] = await Promise.all([
+      const [modRes, assignRes, histRes, masterOpts, navRes, wfRes, formRes, tplRes] = await Promise.all([
         fetch("/api/v1/master/modules", { cache: "no-store" }),
         fetch("/api/v1/master/assignments", { cache: "no-store" }),
         fetch("/api/v1/master/assignments/history", { cache: "no-store" }),
         fetchMasterOptions(true),
         fetch("/api/v1/navigation", { cache: "no-store" }),
+        fetch("/api/v1/master/workflows", { cache: "no-store" }),
+        fetch("/api/v1/master/forms", { cache: "no-store" }),
+        fetch("/api/v1/master/notification-templates", { cache: "no-store" }),
       ]);
       const modJson = await modRes.json();
       const assignJson = await assignRes.json();
@@ -194,6 +249,19 @@ export function MasterControlClient() {
         if (typeof navJson.defaultOpenInNewTab === "boolean") {
           setDefaultNewTab(navJson.defaultOpenInNewTab);
         }
+      }
+      if (wfRes.ok) {
+        const wfJson = await wfRes.json();
+        setWorkflows(wfJson.workflows ?? []);
+        setWfInstances(wfJson.instances ?? []);
+      }
+      if (formRes.ok) {
+        const formJson = await formRes.json();
+        setDynForms(formJson.forms ?? []);
+      }
+      if (tplRes.ok) {
+        const tplJson = await tplRes.json();
+        setNotifTemplates(tplJson.templates ?? []);
       }
 
       if (modRes.ok) {
@@ -418,6 +486,9 @@ export function MasterControlClient() {
             { key: "registry", label: "Module Registry & Versions", icon: GitBranch },
             { key: "assignments", label: "Master Assignment Engine", icon: Sliders },
             { key: "simulator", label: "Permission Simulator (15 Actions)", icon: Lock },
+            { key: "workflows", label: "Workflows", icon: Workflow },
+            { key: "forms", label: "Form Builder", icon: FileText },
+            { key: "notifications", label: "Notifications & Templates", icon: Bell },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -781,6 +852,223 @@ export function MasterControlClient() {
               ))}
             </div>
           )}
+        </Card>
+      )}
+
+      {/* TAB 5: Workflows */}
+      {activeTab === "workflows" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {workflows.map((wf) => (
+              <Card key={wf.id} className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-bold text-slate-900 text-sm">{wf.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {wf.code} · {wf.entityType} · v{wf.version}
+                    </p>
+                  </div>
+                  <Badge variant="info">{wf.steps.length} Steps</Badge>
+                </div>
+                <div className="space-y-1.5">
+                  {wf.steps.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5 text-xs"
+                    >
+                      <span>
+                        <strong>#{s.stepOrder}</strong> {s.stepName}
+                      </span>
+                      <span className="text-slate-500">
+                        {s.assignedRole} {s.slaHours ? `· ${s.slaHours}h SLA` : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <Card className="p-4 space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Active Workflow Instances ({wfInstances.length})
+            </h3>
+            {wfInstances.length === 0 ? (
+              <p className="text-xs text-slate-500">No active workflow instances yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {wfInstances.map((inst) => (
+                  <div key={inst.id} className="py-2 flex items-center justify-between">
+                    <span>
+                      <strong>{inst.workflow.name}</strong> · {inst.entityType} ({inst.entityId})
+                    </span>
+                    <Badge variant={inst.status === "APPROVED" ? "success" : "warning"}>
+                      {inst.status} · Step {inst.currentStepOrder}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 6: Dynamic Form Builder */}
+      {activeTab === "forms" && (
+        <div className="space-y-4">
+          <Card className="p-4 space-y-4">
+            <h3 className="text-sm font-bold text-slate-900">
+              Add Custom Field to Student Admission Form (SSOT)
+            </h3>
+            <AcademicCascadeSelector
+              value={formCascade}
+              onChange={setFormCascade}
+              showCollege={true}
+              showCourse={true}
+              allowAllOption={true}
+            />
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const existing = dynForms.find((f) => f.code === formCode);
+                const prevFields = Array.isArray(existing?.fieldsSchemaJson)
+                  ? existing.fieldsSchemaJson
+                  : [];
+                const nextFields = [
+                  ...prevFields,
+                  {
+                    key: newFieldKey.trim().toLowerCase().replace(/\s+/g, "_"),
+                    label: newFieldLabel.trim(),
+                    type: newFieldType,
+                    required: newFieldRequired,
+                    order: prevFields.length + 1,
+                  },
+                ];
+                const res = await fetch("/api/v1/master/forms", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    code: formCode,
+                    name: formName,
+                    targetForm: "STUDENT_ADMISSION",
+                    collegeId: formCascade.collegeId || null,
+                    fields: nextFields,
+                  }),
+                });
+                if (res.ok) {
+                  toast.success("Custom field added & form version incremented");
+                  setNewFieldKey("");
+                  setNewFieldLabel("");
+                  await loadAll();
+                } else {
+                  toast.error("Failed to save form field");
+                }
+              }}
+              className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+            >
+              <div>
+                <Label>Form Code</Label>
+                <Input value={formCode} onChange={(e) => setFormCode(e.target.value)} required />
+              </div>
+              <div>
+                <Label>Field Key</Label>
+                <Input
+                  value={newFieldKey}
+                  onChange={(e) => setNewFieldKey(e.target.value)}
+                  placeholder="e.g. hostel_needed"
+                  required
+                />
+              </div>
+              <div>
+                <Label>Field Label</Label>
+                <Input
+                  value={newFieldLabel}
+                  onChange={(e) => setNewFieldLabel(e.target.value)}
+                  placeholder="Hostel Required?"
+                  required
+                />
+              </div>
+              <div>
+                <Label>Type</Label>
+                <Select value={newFieldType} onChange={(e) => setNewFieldType(e.target.value)}>
+                  <option value="text">Text</option>
+                  <option value="number">Number</option>
+                  <option value="date">Date</option>
+                  <option value="email">Email</option>
+                  <option value="phone">Phone</option>
+                  <option value="checkbox">Checkbox</option>
+                  <option value="textarea">Textarea</option>
+                </Select>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={newFieldRequired}
+                    onChange={(e) => setNewFieldRequired(e.target.checked)}
+                  />
+                  Req
+                </label>
+                <Button type="submit" size="sm">
+                  Add Field
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          <Card className="p-4 space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Configured Dynamic Forms ({dynForms.length})
+            </h3>
+            {dynForms.map((f) => (
+              <div key={f.id} className="rounded-lg border border-slate-200 p-3 text-xs">
+                <div className="flex justify-between font-bold text-slate-900">
+                  <span>{f.name} ({f.code})</span>
+                  <Badge variant="info">
+                    v{f.version} · {Array.isArray(f.fieldsSchemaJson) ? f.fieldsSchemaJson.length : 0} fields
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 7: Notification Templates */}
+      {activeTab === "notifications" && (
+        <Card className="p-4 space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">
+            Central Notification Templates ({notifTemplates.length})
+          </h3>
+          <div className="divide-y divide-slate-100">
+            {notifTemplates.map((t) => (
+              <div key={t.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5 max-w-2xl">
+                  <p className="font-bold text-slate-900">
+                    {t.name} ({t.code}) <Badge variant="info" className="ml-1">{t.channel}</Badge>
+                  </p>
+                  <p className="text-slate-600">{t.bodyTemplate}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const res = await fetch("/api/v1/master/notification-templates", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ id: t.id, isActive: !t.isActive }),
+                    });
+                    if (res.ok) {
+                      toast.success("Template updated");
+                      await loadAll();
+                    }
+                  }}
+                >
+                  {t.isActive ? "Active" : "Disabled"}
+                </Button>
+              </div>
+            ))}
+          </div>
         </Card>
       )}
 

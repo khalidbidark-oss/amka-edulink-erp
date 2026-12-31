@@ -16,6 +16,7 @@ import {
 } from "../../src/lib/tenant";
 import { evaluatePermissionSnapshot } from "../../src/lib/permission-engine";
 import { filterNavigationFromRegistry } from "../../src/lib/navigation-engine";
+import { runPhase5EnginesTests } from "./phase5-engines.test";
 import { canAssignRole, hasPermission } from "../../src/lib/rbac";
 import {
   decryptSecret,
@@ -766,5 +767,7 @@ test("Phase 3 RBAC blocks unauthorized finance access", () => {
   passed += 1;
   console.log("  PASS  DB-driven navigation hides UNPUBLISHED & non-rentable HQ/Platform modules");
 
-  console.log(`\nAll ${passed} Phase 1–7 + Multi-Org + Master Registry + Student/Nav isolation tests PASSED.\n`);
+  passed += runPhase5EnginesTests();
+
+  console.log(`\nAll ${passed} Phase 1–7 + Multi-Org + Master Registry + Student/Nav + Phase 5 Engine tests PASSED.\n`);
 })();

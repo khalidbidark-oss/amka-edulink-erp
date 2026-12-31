@@ -7,6 +7,7 @@ import {
   Award,
   BadgeIndianRupee,
   BarChart3,
+  Bell,
   BookMarked,
   BookOpen,
   BookOpenCheck,
@@ -120,6 +121,19 @@ export function AppShell({
   const [dbNavGroups, setDbNavGroups] = React.useState<ResolvedNavGroup[] | null>(null);
   const [unpublishedCodes, setUnpublishedCodes] = React.useState<string[]>([]);
   const [newTabMode, setNewTabMode] = React.useState<boolean>(true);
+  const [notifOpen, setNotifOpen] = React.useState(false);
+  const [unreadNotifs, setUnreadNotifs] = React.useState(0);
+  const [notifs, setNotifs] = React.useState<
+    Array<{
+      id: string;
+      category: string;
+      title: string;
+      message: string;
+      actionUrl: string | null;
+      isRead: boolean;
+      createdAt: string;
+    }>
+  >([]);
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
@@ -154,6 +168,15 @@ export function AppShell({
         if (typeof window !== "undefined" && window.localStorage.getItem("amka_new_tab_mode") === null) {
           setNewTabMode(window.innerWidth >= 1024 ? nav.defaultOpenInNewTab : false);
         }
+      })
+      .catch(() => undefined);
+
+    fetch("/api/v1/notifications", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!active || !j) return;
+        setNotifs(j.notifications ?? []);
+        setUnreadNotifs(Number(j.unreadCount ?? 0));
       })
       .catch(() => undefined);
 
@@ -809,7 +832,66 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0 relative">
+            <button
+              type="button"
+              onClick={() => setNotifOpen((prev) => !prev)}
+              aria-label="Notifications"
+              className="relative rounded-full border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadNotifs > 0 && (
+                <span className="absolute -top-1 -right-1 rounded-full bg-rose-600 px-1.5 text-[9px] font-bold text-white leading-4">
+                  {unreadNotifs > 9 ? "9+" : unreadNotifs}
+                </span>
+              )}
+            </button>
+            {notifOpen && (
+              <div className="absolute right-0 top-11 z-40 w-80 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="text-xs font-bold text-slate-900">Notifications</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch("/api/v1/notifications", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ markAll: true }),
+                      });
+                      setUnreadNotifs(0);
+                      setNotifs((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                    }}
+                    className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    Mark All Read
+                  </button>
+                </div>
+                <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                  {notifs.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-slate-500">No notifications yet.</p>
+                  ) : (
+                    notifs.map((n) => (
+                      <div
+                        key={n.id}
+                        className={cn("py-2 text-xs space-y-0.5", !n.isRead && "bg-blue-50/40 px-1.5 rounded")}
+                      >
+                        <p className="font-semibold text-slate-900">{n.title}</p>
+                        <p className="text-slate-600 text-[11px]">{n.message}</p>
+                        {n.actionUrl && (
+                          <Link
+                            href={n.actionUrl}
+                            onClick={() => setNotifOpen(false)}
+                            className="text-[11px] font-semibold text-blue-700 hover:underline inline-block"
+                          >
+                            Open →
+                          </Link>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
             {!isAgentRole && !isStudentRole && (
               <button
                 type="button"

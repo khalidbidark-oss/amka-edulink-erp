@@ -136,6 +136,17 @@ export async function GET() {
           totalCommissionReceived: round2(Number(payouts._sum.netPaidAmount || 0)),
         },
         attentionStudents: attentionStudents.slice(0, 12),
+        subAgents: await db.agentProfile.findMany({
+          where: { parentAgentId: agent.id },
+          select: {
+            id: true,
+            agentCode: true,
+            agencyName: true,
+            status: true,
+            _count: { select: { students: true, leads: true } },
+          },
+          orderBy: { createdAt: "desc" },
+        }),
       },
       { headers: { "Cache-Control": "no-store" } }
     );
