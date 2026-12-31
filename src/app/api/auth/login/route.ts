@@ -8,7 +8,9 @@ import {
   revokeCurrentSession,
   verifyPassword,
 } from "@/lib/auth";
-import { writeAuditLog } from "@/lib/audit";
+import { writeAuditLog, ensureAuditLog2026Schema } from "@/lib/audit";
+import { ensureMultiOrgPhase2Schema } from "@/lib/org-bootstrap";
+import { ensurePhase5Engines2026Schema } from "@/lib/phase5-bootstrap";
 import { handleApiError } from "@/lib/api-response";
 import { generateNumericOtp, generateOpaqueToken, hashToken } from "@/lib/crypto";
 import { sendTwoFactorOtpEmail } from "@/lib/mailer";
@@ -38,6 +40,12 @@ export async function POST(req: NextRequest) {
         { status: 429 }
       );
     }
+
+    await Promise.all([
+      ensureAuditLog2026Schema(),
+      ensureMultiOrgPhase2Schema(),
+      ensurePhase5Engines2026Schema(),
+    ]);
 
     const body = await req.json();
     const parsed = loginSchema.parse(body);

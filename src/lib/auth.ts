@@ -2,6 +2,8 @@ import bcrypt from "bcryptjs";
 import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { ensureAuditLog2026Schema } from "@/lib/audit";
+import { ensureMultiOrgPhase2Schema } from "@/lib/org-bootstrap";
 import { generateOpaqueToken, hashToken } from "@/lib/crypto";
 import { hasPermission, type Permission } from "@/lib/rbac";
 import {
@@ -101,6 +103,11 @@ export async function getSessionContext(): Promise<AuthContext | null> {
   const store = await cookies();
   const raw = store.get(SESSION_COOKIE_NAME)?.value;
   if (!raw) return null;
+
+  await Promise.all([
+    ensureAuditLog2026Schema(),
+    ensureMultiOrgPhase2Schema(),
+  ]);
 
   const tokenHash = hashToken(raw);
 
