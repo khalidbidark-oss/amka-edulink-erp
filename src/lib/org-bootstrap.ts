@@ -1,0 +1,193 @@
+import { db } from "@/lib/db";
+
+let phase2ReadyPromise: Promise<void> | null = null;
+
+/**
+ * Idempotent runtime DDL + safe backfill for Phase 2 Multi-Organization & Multi-Campus schema.
+ * Ensures primary organization ORG-AMKA exists and backfills NULL organization_id columns
+ * without touching any existing production data.
+ */
+export async function ensureMultiOrgPhase2Schema(): Promise<void> {
+  if (!phase2ReadyPromise) {
+    phase2ReadyPromise = (async () => {
+      try {
+        await db.$executeRawUnsafe(`
+          DO $$ BEGIN
+            ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'ORG_ADMIN';
+          EXCEPTION WHEN duplicate_object THEN NULL;
+          END $$;
+        `);
+
+        await db.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "organizations" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "code" TEXT NOT NULL UNIQUE,
+            "slug" TEXT NOT NULL UNIQUE,
+            "name" TEXT NOT NULL,
+            "legal_name" TEXT,
+            "logo_url" TEXT,
+            "contact_email" TEXT,
+            "contact_phone" TEXT,
+            "address" TEXT,
+            "city" TEXT,
+            "state" TEXT,
+            "is_primary" BOOLEAN NOT NULL DEFAULT false,
+            "status" TEXT NOT NULL DEFAULT 'ACTIVE',
+            "created_by" TEXT,
+            "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+
+        await db.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "organization_settings" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "organization_id" TEXT NOT NULL UNIQUE,
+            "branding_json" JSONB,
+            "default_timezone" TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+            "currency" TEXT NOT NULL DEFAULT 'INR',
+            "features_json" JSONB,
+            "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+
+        await db.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "organization_domains" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "organization_id" TEXT NOT NULL,
+            "domain" TEXT NOT NULL UNIQUE,
+            "is_primary" BOOLEAN NOT NULL DEFAULT false,
+            "is_verified" BOOLEAN NOT NULL DEFAULT false,
+            "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+
+        await db.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "organization_subscriptions" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "organization_id" TEXT NOT NULL,
+            "plan_name" TEXT NOT NULL,
+            "billing_cycle" TEXT NOT NULL DEFAULT 'YEARLY',
+            "price_inr" DECIMAL(12,2) NOT NULL DEFAULT 0,
+            "max_colleges" INTEGER,
+            "max_students" INTEGER,
+            "status" TEXT NOT NULL DEFAULT 'ACTIVE',
+            "start_date" DATE,
+            "expiry_date" DATE,
+            "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+
+        await db.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "campuses" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "organization_id" TEXT,
+            "college_id" TEXT NOT NULL,
+            "code" TEXT NOT NULL,
+            "name" TEXT NOT NULL,
+            "address" TEXT,
+            "city" TEXT,
+            "phone" TEXT,
+            "is_main_campus" BOOLEAN NOT NULL DEFAULT false,
+            "is_active" BOOLEAN NOT NULL DEFAULT true,
+            "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT "campuses_college_id_code_key" UNIQUE ("college_id", "code")
+          );
+        `);
+
+        await db.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "semesters" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "organization_id" TEXT,
+            "college_id" TEXT,
+            "master_course_id" TEXT,
+            "course_id" TEXT,
+            "semester_number" INTEGER NOT NULL,
+            "name" TEXT NOT NULL,
+            "is_active" BOOLEAN NOT NULL DEFAULT true,
+            "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+
+        await db.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "sections" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "organization_id" TEXT,
+            "college_id" TEXT NOT NULL,
+            "campus_id" TEXT,
+            "course_id" TEXT,
+            "semester_id" TEXT,
+            "name" TEXT NOT NULL,
+            "capacity" INTEGER,
+            "is_active" BOOLEAN NOT NULL DEFAULT true,
+            "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+
+        // Additive nullable tenant columns
+        await db.$executeRawUnsafe(`ALTER TABLE "College" ADD COLUMN IF NOT EXISTS "organization_id" TEXT;`);
+        await db.$executeRawUnsafe(`ALTER TABLE "AcademicSession" ADD COLUMN IF NOT EXISTS "organization_id" TEXT;`);
+        await db.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "organization_id" TEXT;`);
+        await db.$executeRawUnsafe(`ALTER TABLE "AgentProfile" ADD COLUMN IF NOT EXISTS "organization_id" TEXT;`);
+        await db.$executeRawUnsafe(`ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "organization_id" TEXT;`);
+        await db.$executeRawUnsafe(`ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "campus_id" TEXT;`);
+        await db.$executeRawUnsafe(`ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "section_id" TEXT;`);
+
+        // Ensure default primary Organization exists
+        const primaryOrg = await db.organization.upsert({
+          where: { code: "ORG-AMKA" },
+          update: {},
+          create: {
+            code: "ORG-AMKA",
+            slug: "amka-edulink",
+            name: "AMKA EduLink",
+            legalName: "AMKA EduLink Education Consultancy",
+            isPrimary: true,
+            status: "ACTIVE",
+          },
+          select: { id: true },
+        });
+
+        await db.organizationSetting.upsert({
+          where: { organizationId: primaryOrg.id },
+          update: {},
+          create: {
+            organizationId: primaryOrg.id,
+            defaultTimezone: "Asia/Kolkata",
+            currency: "INR",
+          },
+        });
+
+        // Safe idempotent backfill of NULL organization_id only
+        await db.$executeRawUnsafe(
+          `UPDATE "College" SET "organization_id" = $1 WHERE "organization_id" IS NULL;`,
+          primaryOrg.id
+        );
+        await db.$executeRawUnsafe(
+          `UPDATE "AcademicSession" SET "organization_id" = $1 WHERE "organization_id" IS NULL;`,
+          primaryOrg.id
+        );
+        await db.$executeRawUnsafe(
+          `UPDATE "User" SET "organization_id" = $1 WHERE "organization_id" IS NULL;`,
+          primaryOrg.id
+        );
+        await db.$executeRawUnsafe(
+          `UPDATE "AgentProfile" SET "organization_id" = $1 WHERE "organization_id" IS NULL;`,
+          primaryOrg.id
+        );
+        await db.$executeRawUnsafe(
+          `UPDATE "Student" SET "organization_id" = $1 WHERE "organization_id" IS NULL;`,
+          primaryOrg.id
+        );
+      } catch (err) {
+        phase2ReadyPromise = null;
+        throw err;
+      }
+    })();
+  }
+  return phase2ReadyPromise;
+}

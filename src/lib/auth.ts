@@ -109,6 +109,14 @@ export async function getSessionContext(): Promise<AuthContext | null> {
     include: {
       user: {
         include: {
+          organization: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              colleges: { where: { isActive: true }, select: { id: true } },
+            },
+          },
           college: { select: { id: true, name: true, code: true, isActive: true } },
           agentColleges: {
             where: { isActive: true },
@@ -150,14 +158,22 @@ export async function getSessionContext(): Promise<AuthContext | null> {
   );
 
   const explicitCollegeIds = sanitizeAssignedCollegeIds(session.user.assignedCollegeIds);
+  const orgCollegeIds =
+    session.user.role === "ORG_ADMIN" && session.user.organization?.colleges
+      ? session.user.organization.colleges.map((c) => c.id)
+      : [];
   const mergedCollegeIds =
-    explicitCollegeIds.length > 0
-      ? explicitCollegeIds
-      : session.user.agentColleges.length > 0
-        ? session.user.agentColleges.map((ac) => ac.collegeId)
-        : session.user.collegeId
-          ? [session.user.collegeId]
-          : [];
+    session.user.role === "ORG_ADMIN"
+      ? orgCollegeIds.length > 0
+        ? orgCollegeIds
+        : ["__org_no_colleges__"]
+      : explicitCollegeIds.length > 0
+        ? explicitCollegeIds
+        : session.user.agentColleges.length > 0
+          ? session.user.agentColleges.map((ac) => ac.collegeId)
+          : session.user.collegeId
+            ? [session.user.collegeId]
+            : [];
 
   return {
     userId: session.user.id,
@@ -165,6 +181,9 @@ export async function getSessionContext(): Promise<AuthContext | null> {
     fullName: session.user.fullName,
     workTitle: session.user.workTitle ?? null,
     role: session.user.role,
+    organizationId: session.user.organizationId ?? session.user.organization?.id ?? null,
+    organizationName: session.user.organization?.name ?? null,
+    organizationStatus: session.user.organization?.status ?? null,
     collegeId: session.user.collegeId,
     collegeName: session.user.college?.name ?? null,
     collegeCode: session.user.college?.code ?? null,

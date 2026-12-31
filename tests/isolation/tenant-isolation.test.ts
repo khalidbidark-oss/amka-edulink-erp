@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import {
   assertCollegeAccess,
+  assertOrganizationAccess,
   assertRecordOwnership,
   buildAgentScopedWhere,
   buildCollegeWhere,
+  buildOrganizationWhere,
   buildSelfCollegeWhere,
   getAccessibleCollegeIds,
   resolveWriteCollegeId,
@@ -584,5 +586,40 @@ test("Phase 3 RBAC blocks unauthorized finance access", () => {
   passed += 1;
   console.log("  PASS  Phase 7 RBAC restricts WhatsApp settings/sending to admins");
 
-  console.log(`\nAll ${passed} Phase 1–7 isolation, payment, PDF, WhatsApp & security tests PASSED.\n`);
+  // Phase 2 Master Multi-Organization Isolation checks
+  const orgAdminA: AuthContext = {
+    userId: "u_org_a",
+    email: "orgadmin@orgA.in",
+    fullName: "Org A Admin",
+    role: "ORG_ADMIN",
+    organizationId: "org_a",
+    organizationName: "Org A",
+    organizationStatus: "ACTIVE",
+    collegeId: null,
+    collegeName: null,
+    collegeCode: null,
+    assignedCollegeIds: [COLLEGE_AITM],
+    effectiveModules: ["dashboard", "colleges", "students"],
+    firstAccessibleRoute: "/dashboard",
+    agentProfileId: null,
+    studentProfileId: null,
+    sessionId: "sess_org_a",
+  };
+
+  assertOrganizationAccess(superAdmin, "org_a");
+  assertOrganizationAccess(superAdmin, "org_b");
+  assert.deepEqual(buildOrganizationWhere(superAdmin, "org_b"), { organizationId: "org_b" });
+
+  assertOrganizationAccess(orgAdminA, "org_a");
+  assert.deepEqual(buildOrganizationWhere(orgAdminA), { organizationId: "org_a" });
+  assert.throws(() => assertOrganizationAccess(orgAdminA, "org_b"), TenantAccessError);
+  assert.throws(() => buildOrganizationWhere(orgAdminA, "org_b"), TenantAccessError);
+  assert.throws(() => assertCollegeAccess(orgAdminA, COLLEGE_GVCSC), TenantAccessError);
+  assert.equal(hasPermission("ORG_ADMIN", "agents:manage"), false);
+  assert.equal(hasPermission("ORG_ADMIN", "settings:manage"), false);
+  assert.equal(hasPermission("ORG_ADMIN", "colleges:read"), true);
+  passed += 1;
+  console.log("  PASS  ORG_ADMIN is strictly isolated to own organization & blocked from cross-org/AMKA HQ");
+
+  console.log(`\nAll ${passed} Phase 1–7 + Multi-Org isolation, payment, PDF, WhatsApp & security tests PASSED.\n`);
 })();

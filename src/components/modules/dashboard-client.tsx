@@ -716,6 +716,21 @@ export function DashboardClient({ user }: { user: AuthContext }) {
       ) : execData ? (
         /* ==================== EXECUTIVE / ADMIN / ACCOUNTANT / ADMISSION ==================== */
         <div className="space-y-6">
+          {user.role === "ORG_ADMIN" && (
+            <Card className="border-purple-200 bg-purple-50/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-purple-800">
+                    Organization Workspace — {user.organizationName ?? "Assigned Organization"}
+                  </p>
+                  <p className="text-xs text-purple-700 mt-0.5">
+                    Strictly isolated to your organization&apos;s colleges, campuses, students, and finance records.
+                  </p>
+                </div>
+                <Badge variant="info">ORG_ADMIN</Badge>
+              </div>
+            </Card>
+          )}
           {/* 6 Live KPI Bento Cards (Role-Aware) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             <KpiBentoCard

@@ -7,6 +7,9 @@ export interface AuthContext {
   fullName: string;
   workTitle?: string | null;
   role: UserRole;
+  organizationId?: string | null;
+  organizationName?: string | null;
+  organizationStatus?: string | null;
   collegeId: string | null;
   collegeName: string | null;
   collegeCode: string | null;
@@ -90,6 +93,56 @@ export function buildCollegeWhere(
   }
 
   return { collegeId: { in: allowed } };
+}
+
+/**
+ * Enforces strict Organization-level tenant isolation.
+ * SUPER_ADMIN has global access; ORG_ADMIN and all org-bound users are strictly
+ * scoped to their own `ctx.organizationId`.
+ */
+export function assertOrganizationAccess(
+  ctx: AuthContext,
+  recordOrganizationId: string | null | undefined
+): void {
+  if (ctx.role === "SUPER_ADMIN") return;
+  if (!ctx.organizationId) {
+    throw new TenantAccessError(
+      "Forbidden: user account is not assigned to an organization",
+      403
+    );
+  }
+  if (!recordOrganizationId || recordOrganizationId !== ctx.organizationId) {
+    throw new TenantAccessError(
+      "Forbidden: cross-organization access denied",
+      403
+    );
+  }
+}
+
+/**
+ * Builds a Prisma `where` filter scoping queries strictly to `ctx.organizationId`
+ * for ORG_ADMIN and other non-SUPER_ADMIN users.
+ */
+export function buildOrganizationWhere(
+  ctx: AuthContext,
+  requestedOrganizationId?: string | null
+): { organizationId?: string } {
+  if (ctx.role === "SUPER_ADMIN") {
+    return requestedOrganizationId ? { organizationId: requestedOrganizationId } : {};
+  }
+  if (!ctx.organizationId) {
+    throw new TenantAccessError(
+      "Forbidden: user account is not assigned to an organization",
+      403
+    );
+  }
+  if (requestedOrganizationId && requestedOrganizationId !== ctx.organizationId) {
+    throw new TenantAccessError(
+      "Forbidden: cross-organization filter denied",
+      403
+    );
+  }
+  return { organizationId: ctx.organizationId };
 }
 
 /**

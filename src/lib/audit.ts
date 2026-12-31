@@ -98,7 +98,7 @@ export async function writeAuditLog(input: AuditInput): Promise<void> {
     const correlationId = await resolveCorrelationId(input.correlationId);
     await db.auditLog.create({
       data: {
-        organizationId: input.organizationId ?? null,
+        organizationId: input.organizationId ?? input.ctx?.organizationId ?? null,
         collegeId: input.collegeId ?? input.ctx?.collegeId ?? null,
         actorUserId: input.actorUserId ?? input.ctx?.userId ?? null,
         actorEmail: input.actorEmail ?? input.ctx?.email ?? null,

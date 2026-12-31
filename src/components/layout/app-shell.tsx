@@ -220,7 +220,11 @@ export function AppShell({
   }
 
   const isSuperAdmin = String(liveUser.role).trim().toUpperCase() === "SUPER_ADMIN";
+  const isOrgAdmin = String(liveUser.role).trim().toUpperCase() === "ORG_ADMIN";
   const isAgentRole = String(liveUser.role).trim().toUpperCase() === "AGENT";
+  const isOrgSuspended =
+    !isSuperAdmin &&
+    String(liveUser.organizationStatus ?? "").trim().toUpperCase() === "SUSPENDED";
   const effectiveSet = React.useMemo(
     () => new Set(liveUser.effectiveModules ?? []),
     [liveUser.effectiveModules]
@@ -262,11 +266,11 @@ export function AppShell({
     return SIDEBAR_NAV.filter((item) => {
       const modKey = getModuleKeyForPath(item.href);
       if (!modKey) return false;
-      if (["settings", "users", "audit_logs", "subscriptions"].includes(modKey)) return false;
-      if (isRentedCollege && modKey === "agents") return false;
+      if (["settings", "users", "audit_logs", "subscriptions", "organizations"].includes(modKey)) return false;
+      if ((isRentedCollege || isOrgAdmin) && modKey === "agents") return false;
       return effectiveSet.has(modKey);
     });
-  }, [isSuperAdmin, isAgentRole, isRentedCollege, effectiveSet]);
+  }, [isSuperAdmin, isOrgAdmin, isAgentRole, isRentedCollege, effectiveSet]);
 
   const activeGroupKey = React.useMemo(() => {
     const match = visibleNav.find(
@@ -306,10 +310,10 @@ export function AppShell({
     }
     if (pathname === "/security" || pathname.startsWith("/security/")) return false;
     if (!currentModuleKey) return false;
-    if (["settings", "users", "audit_logs", "subscriptions"].includes(currentModuleKey)) return true;
-    if (isRentedCollege && currentModuleKey === "agents") return true;
+    if (["settings", "users", "audit_logs", "subscriptions", "organizations"].includes(currentModuleKey)) return true;
+    if ((isRentedCollege || isOrgAdmin) && currentModuleKey === "agents") return true;
     return !effectiveSet.has(currentModuleKey);
-  }, [isSuperAdmin, isAgentRole, isRentedCollege, isAgentDashboardRedirect, pathname, currentModuleKey, effectiveSet]);
+  }, [isSuperAdmin, isOrgAdmin, isAgentRole, isRentedCollege, isAgentDashboardRedirect, pathname, currentModuleKey, effectiveSet]);
 
   // Immediately redirect AGENT away from /dashboard to /agent-portal
   React.useEffect(() => {
@@ -371,13 +375,15 @@ export function AppShell({
           <p className="mt-0.5 text-xs font-semibold text-slate-900 truncate">
             {isAgentRole
               ? "My Referred Students Only"
-              : isRentedCollege
-                ? liveUser.collegeName ?? "Subscribed Campus"
-                : liveUser.assignedCollegeIds?.includes("ALL") || isSuperAdmin
-                  ? "All Affiliated Colleges"
-                  : liveUser.assignedCollegeIds && liveUser.assignedCollegeIds.length > 1
-                    ? `${liveUser.assignedCollegeIds.length} Assigned Colleges`
-                    : liveUser.collegeName ?? "Unassigned College"}
+              : isOrgAdmin
+                ? `${liveUser.organizationName ?? "Organization"} (${liveUser.assignedCollegeIds?.filter((id) => id !== "__org_no_colleges__").length ?? 0} Colleges)`
+                : isRentedCollege
+                  ? liveUser.collegeName ?? "Subscribed Campus"
+                  : liveUser.assignedCollegeIds?.includes("ALL") || isSuperAdmin
+                    ? "All Affiliated Colleges"
+                    : liveUser.assignedCollegeIds && liveUser.assignedCollegeIds.length > 1
+                      ? `${liveUser.assignedCollegeIds.length} Assigned Colleges`
+                      : liveUser.collegeName ?? "Unassigned College"}
           </p>
           {isAgentRole ? (
             <p className="text-[11px] text-amber-800/80">Strictly isolated read-only fees</p>
@@ -674,7 +680,30 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {isRentedCollege && subscription?.isLocked ? (
+          {isOrgSuspended ? (
+            <div className="mx-auto my-12 max-w-lg rounded-2xl border border-red-200 bg-white p-8 text-center shadow-xs space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-100 text-red-700">
+                <Lock className="h-6 w-6" />
+              </div>
+              <h1 className="text-xl font-bold text-slate-900">
+                Organization Access Suspended
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Access for <strong>{liveUser.organizationName ?? "your organization"}</strong> is currently suspended. Please contact AMKA EduLink Platform Administration.
+              </p>
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  {loggingOut ? "Signing out..." : "Sign Out"}
+                </button>
+              </div>
+            </div>
+          ) : isRentedCollege && subscription?.isLocked ? (
             <div className="mx-auto my-12 max-w-lg rounded-2xl border border-red-200 bg-white p-8 text-center shadow-xs space-y-4">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-100 text-red-700">
                 <Lock className="h-6 w-6" />

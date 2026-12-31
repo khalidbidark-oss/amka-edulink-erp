@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { getAccessibleCollegeIds } from "@/lib/tenant";
+import { ensureMultiOrgPhase2Schema } from "@/lib/org-bootstrap";
 import {
   getEffectiveAcademicYears,
   getEffectiveDurationLabel,
@@ -21,6 +22,7 @@ function ordinalYearLabel(year: number): string {
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requireAuth();
+    await ensureMultiOrgPhase2Schema();
     const isSuperAdmin = String(ctx.role).toUpperCase() === "SUPER_ADMIN";
     const requestedCollegeId = req.nextUrl.searchParams.get("collegeId")?.trim() || null;
 
@@ -56,6 +58,10 @@ export async function GET(req: NextRequest) {
       subjects,
       rooms,
       accountBooks,
+      organizations,
+      campuses,
+      semesters,
+      sections,
     ] = await Promise.all([
       db.college.findMany({
         where: { isActive: true, ...collegeFilter },
@@ -158,6 +164,38 @@ export async function GET(req: NextRequest) {
           college: { select: { id: true, name: true, code: true } },
           transactions: { select: { direction: true, amount: true } },
         },
+      }),
+      isSuperAdmin
+        ? db.organization.findMany({
+            where: { status: { not: "INACTIVE" } },
+            select: { id: true, code: true, name: true, status: true, isPrimary: true },
+            orderBy: [{ isPrimary: "desc" }, { name: "asc" }],
+          })
+        : ctx.organizationId
+          ? db.organization.findMany({
+              where: { id: ctx.organizationId },
+              select: { id: true, code: true, name: true, status: true, isPrimary: true },
+            })
+          : Promise.resolve([]),
+      db.campus.findMany({
+        where: { isActive: true, ...collegeRelFilter },
+        select: { id: true, collegeId: true, code: true, name: true, city: true, isMainCampus: true },
+        orderBy: [{ isMainCampus: "desc" }, { name: "asc" }],
+      }),
+      db.semester.findMany({
+        where: {
+          isActive: true,
+          ...(scopedCollegeIds
+            ? { OR: [{ collegeId: null }, { collegeId: { in: scopedCollegeIds } }] }
+            : {}),
+        },
+        select: { id: true, collegeId: true, courseId: true, semesterNumber: true, name: true },
+        orderBy: [{ semesterNumber: "asc" }, { name: "asc" }],
+      }),
+      db.section.findMany({
+        where: { isActive: true, ...collegeRelFilter },
+        select: { id: true, collegeId: true, campusId: true, courseId: true, semesterId: true, name: true, capacity: true },
+        orderBy: { name: "asc" },
       }),
     ]);
 
@@ -282,6 +320,10 @@ export async function GET(req: NextRequest) {
           capacity: r.capacity,
         })),
         cash_bank_accounts: ctx.role === "AGENT" ? [] : mappedAccounts,
+        organizations,
+        campuses: ctx.role === "AGENT" ? [] : campuses,
+        semesters: ctx.role === "AGENT" ? [] : semesters,
+        sections: ctx.role === "AGENT" ? [] : sections,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

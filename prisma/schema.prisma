@@ -14,6 +14,7 @@ datasource db {
 
 enum UserRole {
   SUPER_ADMIN
+  ORG_ADMIN
   COLLEGE_ADMIN
   ADMISSION_STAFF
   ACCOUNTANT
@@ -308,9 +309,10 @@ model University {
 }
 
 model College {
-  id           String            @id @default(cuid())
-  universityId String
-  name         String
+  id             String            @id @default(cuid())
+  organizationId String?           @map("organization_id")
+  universityId   String
+  name           String
   code         String            @unique
   slug         String            @unique
   address      String?
@@ -325,7 +327,11 @@ model College {
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
+  organization      Organization?      @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   university        University         @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  campuses          Campus[]
+  semesters         Semester[]
+  sections          Section[]
   users             User[]
   sessions          AcademicSession[]
   courses           Course[]
@@ -434,6 +440,7 @@ enum SessionStatus {
 model AcademicSession {
   id                 String         @id @default(cuid())
   /// NULL = Global / Common across ALL Affiliated Colleges
+  organizationId     String?        @map("organization_id")
   collegeId          String?
   label              String
   startDate          DateTime       @db.Date
@@ -448,6 +455,7 @@ model AcademicSession {
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
+  organization          Organization?            @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   college               College?                 @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   feeStructures         FeeStructure[]
   yearFeeStructures     CourseYearFeeStructure[]
@@ -592,9 +600,10 @@ model FeeStructure {
 }
 
 model User {
-  id           String               @id @default(cuid())
+  id             String               @id @default(cuid())
+  organizationId String?              @map("organization_id")
   /// NULL only for SUPER_ADMIN or consultancy-wide AGENT users assigned via AgentCollege
-  collegeId    String?
+  collegeId      String?
   email        String               @unique
   phone             String?
   passwordHash      String
@@ -613,6 +622,7 @@ model User {
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
 
+  organization        Organization?        @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   college             College?             @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
@@ -639,6 +649,7 @@ model User {
 
 model AgentProfile {
   id                    String   @id @default(cuid())
+  organizationId        String?  @map("organization_id")
   userId                String   @unique
   agentCode             String   @unique
   agencyName            String
@@ -667,6 +678,7 @@ model AgentProfile {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
+  organization      Organization?      @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   leads             Lead[]
   applications      Application[]
@@ -758,7 +770,8 @@ model AuditLog {
   ipAddress      String?
   createdAt      DateTime @default(now())
 
-  college College? @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  college      College?      @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   actor   User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, createdAt])
@@ -925,7 +938,10 @@ model Application {
 
 model Student {
   id               String        @id @default(cuid())
+  organizationId   String?       @map("organization_id")
   collegeId        String
+  campusId         String?       @map("campus_id")
+  sectionId        String?       @map("section_id")
   userId           String?       @unique
   applicationId    String?       @unique
   courseId         String
@@ -971,7 +987,10 @@ model Student {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   college        College         @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  campus         Campus?         @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  section        Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
   application    Application?    @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   course         Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -3524,4 +3543,164 @@ model CollegeSubscriptionInvoice {
   @@index([collegeId, invoiceDate])
   @@index([paymentStatus])
   @@map("college_subscription_invoices")
+}
+
+// ============================================================
+// Phase 2 Master Architecture: Multi-Organization & Multi-Campus
+// ============================================================
+
+model Organization {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  slug         String   @unique
+  name         String
+  legalName    String?  @map("legal_name")
+  logoUrl      String?  @map("logo_url")
+  contactEmail String?  @map("contact_email")
+  contactPhone String?  @map("contact_phone")
+  address      String?
+  city         String?
+  state        String?
+  isPrimary    Boolean  @default(false) @map("is_primary")
+  status       String   @default("ACTIVE")
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  settings      OrganizationSetting?
+  domains       OrganizationDomain[]
+  subscriptions OrganizationSubscription[]
+  colleges      College[]
+  campuses      Campus[]
+  semesters     Semester[]
+  sections      Section[]
+  users         User[]
+  sessions      AcademicSession[]
+  agents        AgentProfile[]
+  students      Student[]
+  auditLogs     AuditLog[]
+
+  @@index([status])
+  @@map("organizations")
+}
+
+model OrganizationSetting {
+  id              String   @id @default(cuid())
+  organizationId  String   @unique @map("organization_id")
+  brandingJson    Json?    @map("branding_json")
+  defaultTimezone String   @default("Asia/Kolkata") @map("default_timezone")
+  currency        String   @default("INR")
+  featuresJson    Json?    @map("features_json")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("organization_settings")
+}
+
+model OrganizationDomain {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  domain         String   @unique
+  isPrimary      Boolean  @default(false) @map("is_primary")
+  isVerified     Boolean  @default(false) @map("is_verified")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("organization_domains")
+}
+
+model OrganizationSubscription {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  planName       String    @map("plan_name")
+  billingCycle   String    @default("YEARLY") @map("billing_cycle")
+  priceInr       Decimal   @default(0) @db.Decimal(12, 2) @map("price_inr")
+  maxColleges    Int?      @map("max_colleges")
+  maxStudents    Int?      @map("max_students")
+  status         String    @default("ACTIVE")
+  startDate      DateTime? @db.Date @map("start_date")
+  expiryDate     DateTime? @db.Date @map("expiry_date")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@map("organization_subscriptions")
+}
+
+model Campus {
+  id             String   @id @default(cuid())
+  organizationId String?  @map("organization_id")
+  collegeId      String   @map("college_id")
+  code           String
+  name           String
+  address        String?
+  city           String?
+  phone          String?
+  isMainCampus   Boolean  @default(false) @map("is_main_campus")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  college      College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  sections     Section[]
+  students     Student[]
+
+  @@unique([collegeId, code])
+  @@index([organizationId])
+  @@index([collegeId])
+  @@map("campuses")
+}
+
+model Semester {
+  id             String   @id @default(cuid())
+  organizationId String?  @map("organization_id")
+  collegeId      String?  @map("college_id")
+  masterCourseId String?  @map("master_course_id")
+  courseId       String?  @map("course_id")
+  semesterNumber Int      @map("semester_number")
+  name           String
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  college      College?      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  sections     Section[]
+
+  @@index([organizationId])
+  @@index([collegeId])
+  @@index([courseId])
+  @@map("semesters")
+}
+
+model Section {
+  id             String   @id @default(cuid())
+  organizationId String?  @map("organization_id")
+  collegeId      String   @map("college_id")
+  campusId       String?  @map("campus_id")
+  courseId       String?  @map("course_id")
+  semesterId     String?  @map("semester_id")
+  name           String
+  capacity       Int?
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  college      College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  campus       Campus?       @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  semester     Semester?     @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+  students     Student[]
+
+  @@index([organizationId])
+  @@index([collegeId])
+  @@index([campusId])
+  @@index([courseId])
+  @@map("sections")
 }

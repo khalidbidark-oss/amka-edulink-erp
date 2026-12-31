@@ -6,6 +6,7 @@ import { Plus, Search, Pencil, Ban, CheckSquare, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
+import { CampusesSectionsManager } from "@/components/modules/campuses-sections-manager";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -482,6 +483,8 @@ export function CollegesClient({ canWrite }: { canWrite: boolean }) {
           </div>
         </form>
       </Modal>
+
+      <CampusesSectionsManager colleges={items} canWrite={canWrite} />
     </div>
   );
 }
