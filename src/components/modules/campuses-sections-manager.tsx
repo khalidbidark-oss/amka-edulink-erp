@@ -5,7 +5,11 @@ import { Building2, Layers, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Select } from "@/components/ui/inputs";
+import { Input, Select } from "@/components/ui/inputs";
+import {
+  AcademicCascadeSelector,
+  type AcademicCascadeValue,
+} from "@/components/shared/AcademicCascadeSelector";
 
 interface CollegeOption {
   id: string;
@@ -182,17 +186,21 @@ export function CampusesSectionsManager({
             Configure branch campuses, semesters, and classroom sections per college (synced to SSOT).
           </p>
         </div>
-        <div className="w-64">
-          <Select
-            value={selectedCollegeId}
-            onChange={(e) => setSelectedCollegeId(e.target.value)}
-          >
-            {colleges.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({c.code})
-              </option>
-            ))}
-          </Select>
+        <div className="w-72">
+          <AcademicCascadeSelector
+            value={{ collegeId: selectedCollegeId }}
+            onChange={(next: AcademicCascadeValue) =>
+              setSelectedCollegeId(next.collegeId || "")
+            }
+            showCollege={true}
+            showCourse={false}
+            showSession={false}
+            showDepartment={false}
+            showYear={false}
+            showSubject={false}
+            allowAllOption={false}
+            gridClassName="grid grid-cols-1"
+          />
         </div>
       </div>
 
