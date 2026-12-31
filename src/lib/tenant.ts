@@ -104,7 +104,8 @@ export function assertCollegeAccess(
     throw new TenantAccessError("Forbidden: global record requires Super Admin", 403);
   }
   const allowed = getAccessibleCollegeIds(ctx);
-  if (!allowed || !allowed.includes(recordCollegeId)) {
+  if (allowed === null) return;
+  if (!allowed.includes(recordCollegeId)) {
     throw new TenantAccessError(
       "Forbidden: you cannot access records belonging to another college",
       403

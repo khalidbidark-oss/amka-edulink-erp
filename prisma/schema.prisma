@@ -742,27 +742,31 @@ model RateLimitBucket {
 }
 
 model AuditLog {
-  id          String   @id @default(cuid())
-  collegeId   String?
-  actorUserId String?
-  actorEmail  String?
-  actorRole   String?
-  module      String
-  action      String
-  entityType  String
-  entityId    String
-  oldValue    Json?
-  newValue    Json?
-  ipAddress   String?
-  createdAt   DateTime @default(now())
+  id             String   @id @default(cuid())
+  organizationId String?
+  collegeId      String?
+  actorUserId    String?
+  actorEmail     String?
+  actorRole      String?
+  module         String
+  action         String
+  entityType     String
+  entityId       String
+  correlationId  String?
+  oldValue       Json?
+  newValue       Json?
+  ipAddress      String?
+  createdAt      DateTime @default(now())
 
   college College? @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   actor   User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
 
+  @@index([organizationId, createdAt])
   @@index([collegeId, createdAt])
   @@index([module, createdAt])
   @@index([entityType, entityId])
   @@index([actorUserId])
+  @@index([correlationId])
 }
 
 // ============================================================

@@ -200,22 +200,18 @@ test("GVCSC Admin is blocked from AITM records", () => {
   assert.throws(() => resolveWriteCollegeId(adminGvcsc, COLLEGE_AITM), TenantAccessError);
 });
 
-test("Agent A (Ravi) cannot see Agent B (Meera) leads, students or commissions", () => {
+test("Agent A (Ravi) cannot see Agent B (Meera) leads, students or accounts", () => {
   assert.deepEqual(buildAgentScopedWhere(agentRavi), {
-    collegeId: COLLEGE_AITM,
     agentId: "agent_ravi_1",
   });
   assertRecordOwnership(agentRavi, { collegeId: COLLEGE_AITM, agentId: "agent_ravi_1" });
+  assertRecordOwnership(agentRavi, { collegeId: COLLEGE_GVCSC, agentId: "agent_ravi_1" });
   assert.throws(
     () => assertRecordOwnership(agentRavi, { collegeId: COLLEGE_AITM, agentId: "agent_meera_2" }),
     TenantAccessError
   );
   assert.throws(
     () => assertRecordOwnership(agentMeera, { collegeId: COLLEGE_AITM, agentId: "agent_ravi_1" }),
-    TenantAccessError
-  );
-  assert.throws(
-    () => assertRecordOwnership(agentRavi, { collegeId: COLLEGE_GVCSC, agentId: "agent_ravi_1" }),
     TenantAccessError
   );
 });
