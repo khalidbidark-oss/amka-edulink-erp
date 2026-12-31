@@ -325,6 +325,9 @@ export function getFirstAccessibleRoute(
   if (normalizedRole === "AGENT") {
     return "/agent-portal";
   }
+  if (normalizedRole === "STUDENT") {
+    return "/student-portal";
+  }
   if (effectiveModules.includes("dashboard")) {
     return "/dashboard";
   }

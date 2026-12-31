@@ -174,19 +174,27 @@ export function MasterControlClient() {
   const [simModuleCode, setSimModuleCode] = React.useState("students");
   const [simMatrix, setSimMatrix] = React.useState<MatrixRow[]>([]);
   const [simLoading, setSimLoading] = React.useState(false);
+  const [defaultNewTab, setDefaultNewTab] = React.useState(true);
 
   const loadAll = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [modRes, assignRes, histRes, masterOpts] = await Promise.all([
+      const [modRes, assignRes, histRes, masterOpts, navRes] = await Promise.all([
         fetch("/api/v1/master/modules", { cache: "no-store" }),
         fetch("/api/v1/master/assignments", { cache: "no-store" }),
         fetch("/api/v1/master/assignments/history", { cache: "no-store" }),
         fetchMasterOptions(true),
+        fetch("/api/v1/navigation", { cache: "no-store" }),
       ]);
       const modJson = await modRes.json();
       const assignJson = await assignRes.json();
       const histJson = await histRes.json();
+      if (navRes.ok) {
+        const navJson = await navRes.json();
+        if (typeof navJson.defaultOpenInNewTab === "boolean") {
+          setDefaultNewTab(navJson.defaultOpenInNewTab);
+        }
+      }
 
       if (modRes.ok) {
         setModules(modJson.modules ?? []);
@@ -439,6 +447,35 @@ export function MasterControlClient() {
       {/* TAB 1: Overview & Quick Launch */}
       {activeTab === "overview" && (
         <div className="space-y-6">
+          <Card className="p-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+            <div>
+              <p className="text-xs font-bold text-slate-900">
+                Platform Navigation Preference — Default Open Modules in New Browser Tab
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Keeps the Dashboard open while users work across modules in separate refresh-safe tabs.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant={defaultNewTab ? "default" : "outline"}
+              onClick={async () => {
+                const next = !defaultNewTab;
+                const res = await fetch("/api/v1/navigation", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ defaultOpenInNewTab: next }),
+                });
+                if (res.ok) {
+                  setDefaultNewTab(next);
+                  toast.success(`Default New Tab mode set to ${next ? "ON" : "OFF"}`);
+                }
+              }}
+            >
+              Default New Tab: {defaultNewTab ? "ON" : "OFF"}
+            </Button>
+          </Card>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             {[
               { label: "Organizations", val: counts.organizations },
@@ -457,7 +494,12 @@ export function MasterControlClient() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {QUICK_LAUNCH_LINKS.map((item) => (
-              <Link key={item.href} href={item.href}>
+              <a
+                key={item.href}
+                href={item.href}
+                target={defaultNewTab ? "_blank" : undefined}
+                rel={defaultNewTab ? "noopener noreferrer" : undefined}
+              >
                 <Card className="p-4 h-full hover:border-blue-300 hover:shadow-sm transition-all flex flex-col justify-between">
                   <div>
                     <p className="font-bold text-sm text-slate-900">{item.title}</p>
@@ -467,7 +509,7 @@ export function MasterControlClient() {
                     Open Module <ArrowRight className="h-3.5 w-3.5 ml-1" />
                   </span>
                 </Card>
-              </Link>
+              </a>
             ))}
           </div>
         </div>

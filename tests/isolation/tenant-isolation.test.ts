@@ -4,6 +4,7 @@ import {
   assertCollegeAccess,
   assertOrganizationAccess,
   assertRecordOwnership,
+  assertStudentSelfAccess,
   buildAgentScopedWhere,
   buildCollegeWhere,
   buildOrganizationWhere,
@@ -14,6 +15,7 @@ import {
   type AuthContext,
 } from "../../src/lib/tenant";
 import { evaluatePermissionSnapshot } from "../../src/lib/permission-engine";
+import { filterNavigationFromRegistry } from "../../src/lib/navigation-engine";
 import { canAssignRole, hasPermission } from "../../src/lib/rbac";
 import {
   decryptSecret,
@@ -733,5 +735,36 @@ test("Phase 3 RBAC blocks unauthorized finance access", () => {
   passed += 1;
   console.log("  PASS  Non-rentable HQ/Platform modules never leak to College Admin / ORG_ADMIN");
 
-  console.log(`\nAll ${passed} Phase 1–7 + Multi-Org + Master Registry isolation & security tests PASSED.\n`);
+  // Phase 4 Student Portal Self-Isolation & DB-Driven Navigation checks
+  assertStudentSelfAccess(studentArjun, "student_arjun_1");
+  assert.throws(() => assertStudentSelfAccess(studentArjun, "student_other_2"), TenantAccessError);
+  assert.throws(() => assertStudentSelfAccess(agentRavi, "student_arjun_1"), TenantAccessError);
+  passed += 1;
+  console.log("  PASS  assertStudentSelfAccess strictly isolates Student A from Student B & Agents");
+
+  const collegeNav = filterNavigationFromRegistry({
+    role: "COLLEGE_ADMIN",
+    effectiveModules: ["dashboard", "students", "library", "agents", "subscriptions", "master_control"],
+    isRentedCollege: true,
+    collegeSubscribedErpModules: ["dashboard", "students", "library"],
+    registryModules: [
+      { code: "dashboard", status: "PUBLISHED", isRentableToColleges: true },
+      { code: "students", status: "PUBLISHED", isRentableToColleges: true },
+      { code: "library", status: "UNPUBLISHED", isRentableToColleges: true },
+      { code: "agents", status: "PUBLISHED", isRentableToColleges: false },
+      { code: "subscriptions", status: "PUBLISHED", isRentableToColleges: false },
+      { code: "master_control", status: "PUBLISHED", isRentableToColleges: false },
+    ],
+  });
+  const navHrefs = collegeNav.groups.flatMap((g) => g.items.map((i) => i.href));
+  assert.equal(navHrefs.includes("/students"), true);
+  assert.equal(navHrefs.includes("/library"), false);
+  assert.equal(navHrefs.includes("/agents"), false);
+  assert.equal(navHrefs.includes("/subscriptions"), false);
+  assert.equal(navHrefs.includes("/master-control"), false);
+  assert.equal(collegeNav.unpublishedModuleCodes.includes("library"), true);
+  passed += 1;
+  console.log("  PASS  DB-driven navigation hides UNPUBLISHED & non-rentable HQ/Platform modules");
+
+  console.log(`\nAll ${passed} Phase 1–7 + Multi-Org + Master Registry + Student/Nav isolation tests PASSED.\n`);
 })();

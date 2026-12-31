@@ -17,6 +17,7 @@ const updateModuleStatusSchema = z.object({
   description: z.string().trim().max(400).optional().nullable(),
   featureName: z.string().trim().min(2).max(100).optional(),
   featureCode: z.string().trim().min(2).max(60).optional(),
+  navConfigJson: z.record(z.unknown()).optional().nullable(),
 });
 
 export async function GET() {
@@ -113,6 +114,7 @@ export async function PATCH(req: NextRequest) {
           ? { isRentableToColleges: parsed.isRentableToColleges }
           : {}),
         ...(parsed.description !== undefined ? { description: parsed.description } : {}),
+        ...(parsed.navConfigJson !== undefined ? { navConfigJson: parsed.navConfigJson as object } : {}),
         updatedBy: ctx.userId,
       },
     });

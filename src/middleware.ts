@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 const PROTECTED_PREFIXES = [
   "/agent-portal",
+  "/student-portal",
   "/dashboard",
   "/approvals",
   "/universities",
@@ -52,7 +53,9 @@ export function middleware(req: NextRequest) {
     const loginPath =
       pathname === "/agent-portal" || pathname.startsWith("/agent-portal/")
         ? "/agent-login"
-        : "/login";
+        : pathname === "/student-portal" || pathname.startsWith("/student-portal/")
+          ? "/student-login"
+          : "/login";
     const loginUrl = new URL(loginPath, req.url);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
@@ -64,6 +67,7 @@ export function middleware(req: NextRequest) {
 export const config = {
   matcher: [
     "/agent-portal/:path*",
+    "/student-portal/:path*",
     "/dashboard/:path*",
     "/approvals/:path*",
     "/universities/:path*",

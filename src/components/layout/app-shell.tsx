@@ -55,6 +55,7 @@ import {
 import { getModuleKeyForPath, MODULE_MAP } from "@/lib/module-access";
 import type { AuthContext } from "@/lib/tenant";
 import type { TenantSubscriptionContext } from "@/lib/college-subscriptions";
+import type { NavigationPayload, ResolvedNavGroup } from "@/lib/navigation-engine";
 
 type LiveUserContext = AuthContext & {
   subscription?: TenantSubscriptionContext | null;
@@ -116,8 +117,19 @@ export function AppShell({
   const [expandedGroups, setExpandedGroups] = React.useState<Record<string, boolean>>({
     overview: true,
   });
+  const [dbNavGroups, setDbNavGroups] = React.useState<ResolvedNavGroup[] | null>(null);
+  const [unpublishedCodes, setUnpublishedCodes] = React.useState<string[]>([]);
+  const [newTabMode, setNewTabMode] = React.useState<boolean>(true);
 
-  // Always refresh assigned modules & current user live from /api/auth/me (zero stale cache)
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = window.localStorage.getItem("amka_new_tab_mode");
+    if (saved === "true") setNewTabMode(true);
+    else if (saved === "false") setNewTabMode(false);
+    else setNewTabMode(window.innerWidth >= 1024);
+  }, []);
+
+  // Always refresh assigned modules, user & DB-driven navigation live (zero stale cache)
   React.useEffect(() => {
     let active = true;
     fetch("/api/auth/me", { cache: "no-store" })
@@ -132,6 +144,19 @@ export function AppShell({
         if (active && j?.user) setLiveUser(j.user as LiveUserContext);
       })
       .catch(() => undefined);
+
+    fetch("/api/v1/navigation", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((nav: NavigationPayload | null) => {
+        if (!active || !nav) return;
+        setDbNavGroups(nav.groups ?? null);
+        setUnpublishedCodes(nav.unpublishedModuleCodes ?? []);
+        if (typeof window !== "undefined" && window.localStorage.getItem("amka_new_tab_mode") === null) {
+          setNewTabMode(window.innerWidth >= 1024 ? nav.defaultOpenInNewTab : false);
+        }
+      })
+      .catch(() => undefined);
+
     return () => {
       active = false;
     };
@@ -222,6 +247,7 @@ export function AppShell({
   const isSuperAdmin = String(liveUser.role).trim().toUpperCase() === "SUPER_ADMIN";
   const isOrgAdmin = String(liveUser.role).trim().toUpperCase() === "ORG_ADMIN";
   const isAgentRole = String(liveUser.role).trim().toUpperCase() === "AGENT";
+  const isStudentRole = String(liveUser.role).trim().toUpperCase() === "STUDENT";
   const isOrgSuspended =
     !isSuperAdmin &&
     String(liveUser.organizationStatus ?? "").trim().toUpperCase() === "SUSPENDED";
@@ -248,6 +274,17 @@ export function AppShell({
     []
   );
 
+  const STUDENT_PORTAL_NAV = React.useMemo(
+    () => [
+      { label: "My Dashboard", href: "/student-portal", icon: "LayoutDashboard" },
+      { label: "Profile, Docs & ID Card", href: "/student-portal/profile", icon: "IdCard" },
+      { label: "Fees & Receipts", href: "/student-portal/fees", icon: "IndianRupee" },
+      { label: "Academics & Timetable", href: "/student-portal/academics", icon: "GraduationCap" },
+      { label: "Help & Support", href: "/student-portal/support", icon: "MessageCircle" },
+    ],
+    []
+  );
+
   // Strictly show ONLY assigned modules for non-Super Admin users!
   const subscription = liveUser.subscription ?? null;
   const isRentedCollege = Boolean(!isSuperAdmin && !isAgentRole && subscription?.hasSubscription);
@@ -260,17 +297,23 @@ export function AppShell({
       ? subscription.branding.customLogoUrl
       : customLogoUrl;
 
+  const unpublishedSet = React.useMemo(() => new Set(unpublishedCodes), [unpublishedCodes]);
+
   const visibleNav = React.useMemo(() => {
-    if (isAgentRole) return [];
-    if (isSuperAdmin) return SIDEBAR_NAV;
+    if (isAgentRole || isStudentRole) return [];
+    if (dbNavGroups && dbNavGroups.length > 0) {
+      return dbNavGroups.flatMap((g) => g.items);
+    }
+    if (isSuperAdmin) return SIDEBAR_NAV.map((i) => ({ ...i, openInNewTab: i.href !== "/dashboard" }));
     return SIDEBAR_NAV.filter((item) => {
       const modKey = getModuleKeyForPath(item.href);
       if (!modKey) return false;
       if (["settings", "users", "audit_logs", "subscriptions", "organizations", "master_control"].includes(modKey)) return false;
       if ((isRentedCollege || isOrgAdmin) && modKey === "agents") return false;
+      if (unpublishedSet.has(modKey)) return false;
       return effectiveSet.has(modKey);
-    });
-  }, [isSuperAdmin, isOrgAdmin, isAgentRole, isRentedCollege, effectiveSet]);
+    }).map((i) => ({ ...i, openInNewTab: i.href !== "/dashboard" }));
+  }, [isSuperAdmin, isOrgAdmin, isAgentRole, isStudentRole, isRentedCollege, dbNavGroups, unpublishedSet, effectiveSet]);
 
   const activeGroupKey = React.useMemo(() => {
     const match = visibleNav.find(
@@ -288,14 +331,19 @@ export function AppShell({
     }));
   }, [activeGroupKey]);
 
-  const upcomingForRole = isAgentRole
-    ? []
-    : UPCOMING_PHASE_MODULES.filter((item) => item.roles.includes(liveUser.role));
+  const upcomingForRole =
+    isAgentRole || isStudentRole
+      ? []
+      : UPCOMING_PHASE_MODULES.filter((item) => item.roles.includes(liveUser.role));
 
   const isAgentDashboardRedirect =
     isAgentRole && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"));
+  const isStudentRedirect =
+    isStudentRole &&
+    !pathname.startsWith("/student-portal") &&
+    !pathname.startsWith("/security");
 
-  // Strict Route Guard: show clean "Access Not Assigned" screen when opening unassigned URL
+  // Strict Route Guard: show clean "Access Not Assigned" screen when opening unassigned/unpublished URL
   const currentModuleKey = React.useMemo(() => getModuleKeyForPath(pathname), [pathname]);
   const isRouteBlocked = React.useMemo(() => {
     if (isSuperAdmin) return false;
@@ -308,19 +356,32 @@ export function AppShell({
         pathname.startsWith("/security/")
       );
     }
+    if (isStudentRole) {
+      if (isStudentRedirect) return false;
+      return !(
+        pathname === "/student-portal" ||
+        pathname.startsWith("/student-portal/") ||
+        pathname === "/security" ||
+        pathname.startsWith("/security/")
+      );
+    }
     if (pathname === "/security" || pathname.startsWith("/security/")) return false;
     if (!currentModuleKey) return false;
     if (["settings", "users", "audit_logs", "subscriptions", "organizations", "master_control"].includes(currentModuleKey)) return true;
     if ((isRentedCollege || isOrgAdmin) && currentModuleKey === "agents") return true;
+    if (unpublishedSet.has(currentModuleKey)) return true;
     return !effectiveSet.has(currentModuleKey);
-  }, [isSuperAdmin, isOrgAdmin, isAgentRole, isRentedCollege, isAgentDashboardRedirect, pathname, currentModuleKey, effectiveSet]);
+  }, [isSuperAdmin, isOrgAdmin, isAgentRole, isStudentRole, isRentedCollege, isAgentDashboardRedirect, isStudentRedirect, pathname, currentModuleKey, unpublishedSet, effectiveSet]);
 
-  // Immediately redirect AGENT away from /dashboard to /agent-portal
+  // Immediately redirect AGENT to /agent-portal and STUDENT to /student-portal
   React.useEffect(() => {
-    if (isAgentRole && pathname === "/dashboard" && typeof window !== "undefined") {
+    if (typeof window === "undefined") return;
+    if (isAgentRole && pathname === "/dashboard") {
       window.location.replace("/agent-portal");
+    } else if (isStudentRedirect) {
+      window.location.replace("/student-portal");
     }
-  }, [isAgentRole, pathname]);
+  }, [isAgentRole, isStudentRedirect, pathname]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -385,7 +446,36 @@ export function AppShell({
                       ? `${liveUser.assignedCollegeIds.length} Assigned Colleges`
                       : liveUser.collegeName ?? "Unassigned College"}
           </p>
-          {isAgentRole ? (
+          {isStudentRole ? (
+          <div className="space-y-1">
+            <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Student Portal Menu
+            </p>
+            {STUDENT_PORTAL_NAV.map((item) => {
+              const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/student-portal" && pathname.startsWith(`${item.href}/`));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                    isActive
+                      ? "text-white shadow-xs"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  )}
+                  style={isActive ? { backgroundColor: primaryColor || "#1d4ed8" } : undefined}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ) : isAgentRole ? (
             <p className="text-[11px] text-amber-800/80">Strictly isolated read-only fees</p>
           ) : (
             <>
@@ -402,7 +492,36 @@ export function AppShell({
 
       {/* Grouped Standard ERP Navigation */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
-        {isAgentRole ? (
+        {isStudentRole ? (
+          <div className="space-y-1">
+            <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Student Portal Menu
+            </p>
+            {STUDENT_PORTAL_NAV.map((item) => {
+              const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/student-portal" && pathname.startsWith(`${item.href}/`));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                    isActive
+                      ? "text-white shadow-xs"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  )}
+                  style={isActive ? { backgroundColor: primaryColor || "#1d4ed8" } : undefined}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ) : isAgentRole ? (
           <div className="space-y-1">
             <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Agent Partner Menu
@@ -484,19 +603,19 @@ export function AppShell({
                     pathname.startsWith("/students/") &&
                     !pathname.startsWith("/students/promote")) ||
                   (item.href === "/fee-collection" && pathname === "/fees");
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className={cn(
-                      "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                      isActive
-                        ? "text-white shadow-xs"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    )}
-                    style={isActive ? { backgroundColor: primaryColor || "#1d4ed8" } : undefined}
-                  >
+                const openNewTab =
+                  newTabMode &&
+                  item.href !== "/dashboard" &&
+                  item.href !== "/agent-portal" &&
+                  item.href !== "/student-portal";
+                const linkClass = cn(
+                  "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  isActive
+                    ? "text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                );
+                const innerContent = (
+                  <>
                     <span className="flex items-center gap-3 min-w-0">
                       <Icon className="h-4 w-4 shrink-0" />
                       <span className="truncate">{item.label}</span>
@@ -525,6 +644,29 @@ export function AppShell({
                         {pendingAgentRequests}
                       </span>
                     )}
+                  </>
+                );
+                return openNewTab ? (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setMobileOpen(false)}
+                    className={linkClass}
+                    style={isActive ? { backgroundColor: primaryColor || "#1d4ed8" } : undefined}
+                  >
+                    {innerContent}
+                  </a>
+                ) : (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={linkClass}
+                    style={isActive ? { backgroundColor: primaryColor || "#1d4ed8" } : undefined}
+                  >
+                    {innerContent}
                   </Link>
                 );
               })}
@@ -668,6 +810,27 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {!isAgentRole && !isStudentRole && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !newTabMode;
+                  setNewTabMode(next);
+                  if (typeof window !== "undefined") {
+                    window.localStorage.setItem("amka_new_tab_mode", next ? "true" : "false");
+                  }
+                }}
+                title="Toggle opening sidebar modules in a new browser tab"
+                className={cn(
+                  "hidden sm:inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                  newTabMode
+                    ? "border-blue-200 bg-blue-50 text-blue-800"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+                )}
+              >
+                New Tab: {newTabMode ? "ON" : "OFF"}
+              </button>
+            )}
             <span
               className={cn(
                 "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium",

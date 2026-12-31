@@ -267,3 +267,22 @@ export function assertRecordOwnership(
     }
   }
 }
+
+/**
+ * Strictly enforces that a STUDENT user can only access their own student record.
+ */
+export function assertStudentSelfAccess(
+  ctx: AuthContext,
+  targetStudentId: string | null | undefined
+): void {
+  if (ctx.role === "SUPER_ADMIN") return;
+  if (ctx.role !== "STUDENT") {
+    throw new TenantAccessError("Forbidden: Student Portal access only", 403);
+  }
+  if (!ctx.studentProfileId || !targetStudentId || ctx.studentProfileId !== targetStudentId) {
+    throw new TenantAccessError(
+      "Forbidden: students may only access their own records",
+      403
+    );
+  }
+}
