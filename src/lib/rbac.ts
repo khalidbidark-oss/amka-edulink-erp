@@ -746,6 +746,13 @@ export const SIDEBAR_NAV: NavItem[] = [
   },
   // 7. MASTER SETUP & ADMIN
   {
+    label: "Master Control",
+    href: "/master-control",
+    icon: "ShieldCheck",
+    group: "admin",
+    roles: ["SUPER_ADMIN"],
+  },
+  {
     label: "Universities",
     href: "/universities",
     icon: "Landmark",

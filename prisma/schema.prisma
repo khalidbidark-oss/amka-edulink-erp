@@ -3704,3 +3704,138 @@ model Section {
   @@index([courseId])
   @@map("sections")
 }
+
+// ============================================================
+// Phase 3 Master Architecture: Module Registry, Versioning & Assignments
+// ============================================================
+
+model ModuleRegistry {
+  id                  String    @id @default(cuid())
+  code                String    @unique
+  name                String
+  category            String
+  description         String?
+  icon                String?
+  route               String
+  currentVersion      String    @default("1.0.0") @map("current_version")
+  status              String    @default("PUBLISHED")
+  supportedRolesJson  Json      @default("[]") @map("supported_roles_json")
+  supportedScopesJson Json      @default("[]") @map("supported_scopes_json")
+  navConfigJson       Json?     @map("nav_config_json")
+  isCore              Boolean   @default(false) @map("is_core")
+  isRentableToColleges Boolean  @default(true) @map("is_rentable_to_colleges")
+  createdBy           String?   @map("created_by")
+  updatedBy           String?   @map("updated_by")
+  publishedAt         DateTime? @map("published_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  versions     ModuleVersion[]
+  features     ModuleFeature[]
+  dependencies ModuleDependency[] @relation("ModuleDependencies")
+  dependents   ModuleDependency[] @relation("ModuleDependents")
+  assignments  ModuleAssignment[]
+  history      AssignmentHistory[]
+
+  @@index([status])
+  @@index([category])
+  @@map("module_registry")
+}
+
+model ModuleVersion {
+  id                 String    @id @default(cuid())
+  moduleId           String    @map("module_id")
+  version            String
+  status             String    @default("PUBLISHED")
+  changelog          String?
+  configSnapshotJson Json      @default("{}") @map("config_snapshot_json")
+  publishedBy        String?   @map("published_by")
+  publishedAt        DateTime? @map("published_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  module ModuleRegistry @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([moduleId, version])
+  @@index([moduleId, createdAt])
+  @@map("module_versions")
+}
+
+model ModuleFeature {
+  id          String   @id @default(cuid())
+  moduleId    String   @map("module_id")
+  featureCode String   @map("feature_code")
+  name        String
+  description String?
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  module ModuleRegistry @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([moduleId, featureCode])
+  @@map("module_features")
+}
+
+model ModuleDependency {
+  id                String   @id @default(cuid())
+  moduleId          String   @map("module_id")
+  dependsOnModuleId String   @map("depends_on_module_id")
+  isRequired        Boolean  @default(true) @map("is_required")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  module          ModuleRegistry @relation("ModuleDependencies", fields: [moduleId], references: [id], onDelete: Cascade)
+  dependsOnModule ModuleRegistry @relation("ModuleDependents", fields: [dependsOnModuleId], references: [id], onDelete: Cascade)
+
+  @@unique([moduleId, dependsOnModuleId])
+  @@map("module_dependencies")
+}
+
+model ModuleAssignment {
+  id                 String    @id @default(cuid())
+  moduleId           String    @map("module_id")
+  moduleVersion      String?   @map("module_version")
+  scopeLevel         String    @map("scope_level")
+  organizationId     String?   @map("organization_id")
+  collegeId          String?   @map("college_id")
+  courseId           String?   @map("course_id")
+  targetRole         String?   @map("target_role")
+  targetUserId       String?   @map("target_user_id")
+  allowedActionsJson Json      @default("[\"view\"]") @map("allowed_actions_json")
+  deniedActionsJson  Json      @default("[]") @map("denied_actions_json")
+  status             String    @default("ACTIVE")
+  startsAt           DateTime? @map("starts_at")
+  expiresAt          DateTime? @map("expires_at")
+  assignedBy         String?   @map("assigned_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  module  ModuleRegistry      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  history AssignmentHistory[]
+
+  @@index([moduleId, scopeLevel, status])
+  @@index([organizationId])
+  @@index([collegeId])
+  @@index([targetUserId])
+  @@map("module_assignments")
+}
+
+model AssignmentHistory {
+  id                String   @id @default(cuid())
+  assignmentId      String?  @map("assignment_id")
+  moduleId          String   @map("module_id")
+  action            String
+  actorUserId       String?  @map("actor_user_id")
+  organizationId    String?  @map("organization_id")
+  collegeId         String?  @map("college_id")
+  previousStateJson Json?    @map("previous_state_json")
+  newStateJson      Json?    @map("new_state_json")
+  reason            String?
+  correlationId     String?  @map("correlation_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  assignment ModuleAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  module     ModuleRegistry    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId, createdAt])
+  @@index([assignmentId])
+  @@map("assignment_history")
+}

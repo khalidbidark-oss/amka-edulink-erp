@@ -13,6 +13,7 @@ import {
   TenantAccessError,
   type AuthContext,
 } from "../../src/lib/tenant";
+import { evaluatePermissionSnapshot } from "../../src/lib/permission-engine";
 import { canAssignRole, hasPermission } from "../../src/lib/rbac";
 import {
   decryptSecret,
@@ -621,5 +622,116 @@ test("Phase 3 RBAC blocks unauthorized finance access", () => {
   passed += 1;
   console.log("  PASS  ORG_ADMIN is strictly isolated to own organization & blocked from cross-org/AMKA HQ");
 
-  console.log(`\nAll ${passed} Phase 1–7 + Multi-Org isolation, payment, PDF, WhatsApp & security tests PASSED.\n`);
+  // Phase 3 Master Registry & 15-Action Permission Evaluator checks
+  const unpublishedRes = evaluatePermissionSnapshot({
+    user: adminAitm,
+    moduleCode: "students",
+    action: "view",
+    moduleMeta: { code: "students", status: "DRAFT", isRentableToColleges: true },
+  });
+  assert.equal(unpublishedRes.allowed, false);
+  passed += 1;
+  console.log("  PASS  DRAFT/UNPUBLISHED modules are blocked for non-Super-Admin");
+
+  const hierarchyBlocked = evaluatePermissionSnapshot({
+    user: adminAitm,
+    moduleCode: "students",
+    action: "delete",
+    moduleMeta: { code: "students", status: "PUBLISHED", isRentableToColleges: true },
+    assignments: [
+      {
+        id: "a_college",
+        scopeLevel: "COLLEGE",
+        collegeId: COLLEGE_AITM,
+        allowedActions: ["view", "create", "edit"],
+        deniedActions: [],
+        status: "ACTIVE",
+      },
+      {
+        id: "a_user",
+        scopeLevel: "USER",
+        targetUserId: adminAitm.userId,
+        allowedActions: ["view", "create", "edit", "delete"],
+        deniedActions: [],
+        status: "ACTIVE",
+      },
+    ],
+  });
+  assert.equal(hierarchyBlocked.allowed, false);
+
+  const expiredRes = evaluatePermissionSnapshot({
+    user: adminAitm,
+    moduleCode: "students",
+    action: "view",
+    moduleMeta: { code: "students", status: "PUBLISHED", isRentableToColleges: true },
+    assignments: [
+      {
+        id: "a_exp",
+        scopeLevel: "USER",
+        targetUserId: adminAitm.userId,
+        allowedActions: ["view"],
+        deniedActions: [],
+        status: "ACTIVE",
+        expiresAt: new Date(Date.now() - 86400000),
+      },
+    ],
+  });
+  assert.equal(expiredRes.allowed, false);
+  passed += 1;
+  console.log("  PASS  Hierarchy precedence & expired assignment enforcement");
+
+  const explicitDenyRes = evaluatePermissionSnapshot({
+    user: adminAitm,
+    moduleCode: "students",
+    action: "export",
+    moduleMeta: { code: "students", status: "PUBLISHED", isRentableToColleges: true },
+    assignments: [
+      {
+        id: "a_role",
+        scopeLevel: "ROLE",
+        targetRole: "COLLEGE_ADMIN",
+        allowedActions: ["view", "export", "print"],
+        deniedActions: ["export"],
+        status: "ACTIVE",
+      },
+    ],
+  });
+  assert.equal(explicitDenyRes.allowed, false);
+  assert.equal(
+    evaluatePermissionSnapshot({
+      user: superAdmin,
+      moduleCode: "master_control",
+      action: "manage",
+      moduleMeta: { code: "master_control", status: "DRAFT", isRentableToColleges: false },
+    }).allowed,
+    true
+  );
+  passed += 1;
+  console.log("  PASS  15-action evaluation, explicit deniedActions override & SUPER_ADMIN control");
+
+  for (const modCode of ["agents", "subscriptions", "master_control"]) {
+    assert.equal(
+      evaluatePermissionSnapshot({
+        user: orgAdminA,
+        moduleCode: modCode,
+        action: "view",
+        moduleMeta: { code: modCode, status: "PUBLISHED", isRentableToColleges: false },
+      }).allowed,
+      false
+    );
+    assert.equal(
+      evaluatePermissionSnapshot({
+        user: adminAitm,
+        moduleCode: modCode,
+        action: "view",
+        moduleMeta: { code: modCode, status: "PUBLISHED", isRentableToColleges: false },
+        collegeSubscribedErpModules: ["dashboard", "students"],
+      }).allowed,
+      false
+    );
+  }
+  passed += 1;
+  console.log("  PASS  Non-rentable HQ/Platform modules never leak to College Admin / ORG_ADMIN");
+
+  console.log(`\nAll ${passed} Phase 1–7 + Multi-Org + Master Registry isolation & security tests PASSED.\n`);
 })();

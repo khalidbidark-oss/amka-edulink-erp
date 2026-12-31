@@ -266,7 +266,7 @@ export function AppShell({
     return SIDEBAR_NAV.filter((item) => {
       const modKey = getModuleKeyForPath(item.href);
       if (!modKey) return false;
-      if (["settings", "users", "audit_logs", "subscriptions", "organizations"].includes(modKey)) return false;
+      if (["settings", "users", "audit_logs", "subscriptions", "organizations", "master_control"].includes(modKey)) return false;
       if ((isRentedCollege || isOrgAdmin) && modKey === "agents") return false;
       return effectiveSet.has(modKey);
     });
@@ -310,7 +310,7 @@ export function AppShell({
     }
     if (pathname === "/security" || pathname.startsWith("/security/")) return false;
     if (!currentModuleKey) return false;
-    if (["settings", "users", "audit_logs", "subscriptions", "organizations"].includes(currentModuleKey)) return true;
+    if (["settings", "users", "audit_logs", "subscriptions", "organizations", "master_control"].includes(currentModuleKey)) return true;
     if ((isRentedCollege || isOrgAdmin) && currentModuleKey === "agents") return true;
     return !effectiveSet.has(currentModuleKey);
   }, [isSuperAdmin, isOrgAdmin, isAgentRole, isRentedCollege, isAgentDashboardRedirect, pathname, currentModuleKey, effectiveSet]);
