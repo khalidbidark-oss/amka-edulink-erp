@@ -4,6 +4,7 @@ import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { buildCollegeWhere } from "@/lib/tenant";
 import { loadCustomLogoBufferForPdf } from "@/lib/pdf/receipt-data";
+import { ensureIdCardFieldConfigSchema } from "@/lib/id-card-fields";
 import {
   dataUriToBuffer,
   generateIdCardsPdf,
@@ -16,6 +17,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("idcards:manage");
+    await ensureIdCardFieldConfigSchema();
     const sp = req.nextUrl.searchParams;
     const holderType = sp.get("holderType") as IdCardHolderType | null;
     const idsParam = sp.get("ids")?.trim() || "";
@@ -37,6 +39,9 @@ export async function GET(req: NextRequest) {
         student: {
           include: {
             course: { select: { name: true } },
+            session: { select: { label: true } },
+            campus: { select: { name: true } },
+            section: { select: { name: true } },
             hostelAllocations: { where: { isActive: true }, take: 1, select: { id: true } },
             transportAllocations: { where: { isActive: true }, take: 1, select: { id: true } },
           },
@@ -92,7 +97,16 @@ export async function GET(req: NextRequest) {
             ? `${card.student.course.name} (Year ${card.student.currentYear})`
             : `${card.staff?.designation ?? ""} · ${card.staff?.department ?? ""}`,
           phone: card.student?.phone ?? card.staff?.phone ?? "",
+          dob: card.student?.dob ?? null,
+          fatherName: card.student?.guardianName ?? null,
           bloodGroup: card.student?.bloodGroup ?? card.staff?.bloodGroup ?? null,
+          academicSession: card.student?.session?.label ?? null,
+          campusSection: card.student
+            ? [card.student.campus?.name, card.student.section?.name].filter(Boolean).join(" / ") || null
+            : null,
+          studentAddress: card.student
+            ? [card.student.address, card.student.city, card.student.state].filter(Boolean).join(", ") || null
+            : null,
           emergencyPhone: card.college.contactPhone,
           hostelBusTag,
           validUntil: card.validUntil,
@@ -107,6 +121,7 @@ export async function GET(req: NextRequest) {
           showEmergencyPhone: tpl?.showEmergencyPhone ?? true,
           showHostelBusBadge: tpl?.showHostelBusBadge ?? true,
           backSideInstructions: tpl?.backSideInstructions ?? null,
+          fieldConfigJson: tpl?.fieldConfigJson ?? null,
           photoBuffer,
           logoBuffer,
           signatureBuffer: dataUriToBuffer(tpl?.principalSignatureData),

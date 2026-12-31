@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getRequestIp, requireAuth, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
+import { ensureIdCardFieldConfigSchema } from "@/lib/id-card-fields";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,24 @@ const templateSchema = z.object({
   backSideInstructions: z.string().trim().max(1200).optional().nullable(),
   principalSignatureData: z.string().trim().max(1_400_000).optional().nullable(),
   validityLabel: z.string().trim().max(80).optional().nullable(),
+  fieldConfigJson: z
+    .array(
+      z.object({
+        key: z.string(),
+        label: z.string(),
+        enabled: z.boolean(),
+        side: z.enum(["FRONT", "BACK"]),
+        order: z.number(),
+      })
+    )
+    .optional()
+    .nullable(),
 });
 
 export async function GET() {
   try {
     await requirePermission("idcards:read");
+    await ensureIdCardFieldConfigSchema();
     const templates = await db.idCardTemplate.findMany({
       orderBy: [{ collegeId: "asc" }, { cardFor: "asc" }],
     });
@@ -41,6 +55,7 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
+    await ensureIdCardFieldConfigSchema();
 
     const parsed = templateSchema.parse(await req.json());
     const colId = parsed.collegeId?.trim() || null;
@@ -74,6 +89,9 @@ export async function POST(req: NextRequest) {
                 ? parsed.principalSignatureData || null
                 : existing.principalSignatureData,
             validityLabel: parsed.validityLabel || null,
+            ...(parsed.fieldConfigJson !== undefined
+              ? { fieldConfigJson: parsed.fieldConfigJson as object }
+              : {}),
           },
         })
       : await db.idCardTemplate.create({
@@ -88,6 +106,9 @@ export async function POST(req: NextRequest) {
             backSideInstructions: parsed.backSideInstructions || null,
             principalSignatureData: parsed.principalSignatureData || null,
             validityLabel: parsed.validityLabel || null,
+            ...(parsed.fieldConfigJson !== undefined
+              ? { fieldConfigJson: parsed.fieldConfigJson as object }
+              : {}),
           },
         });
 

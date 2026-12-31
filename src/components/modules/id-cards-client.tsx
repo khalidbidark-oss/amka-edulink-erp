@@ -3,6 +3,8 @@
 import * as React from "react";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Ban,
   Camera,
   CheckCircle2,
@@ -35,6 +37,12 @@ import {
   ID_CARD_STATUS_META,
   ISSUE_TYPE_LABELS,
 } from "@/lib/id-cards-2026";
+import {
+  DEFAULT_ID_CARD_FIELD_CONFIG,
+  resolveIdCardFields,
+  sanitizeIdCardFieldConfig,
+  type IdCardFieldConfigItem,
+} from "@/lib/id-card-fields";
 import { cn } from "@/lib/utils";
 
 type TabId = "students" | "faculty" | "register" | "templates";
@@ -132,6 +140,7 @@ interface TemplateRow {
   backSideInstructions: string | null;
   principalSignatureData: string | null;
   validityLabel: string | null;
+  fieldConfigJson?: unknown;
 }
 
 function CardPreview({ card, template }: { card: IdCardRecord; template?: TemplateRow | null }) {
@@ -145,6 +154,21 @@ function CardPreview({ card, template }: { card: IdCardRecord; template?: Templa
   const tag = card.student
     ? [card.student.hostelAllocations.length > 0 ? "HOSTELLER" : "", card.student.transportAllocations.length > 0 ? "BUS PASS" : ""].filter(Boolean).join(" · ")
     : "";
+
+  const resolved =
+    card.holderType === "STUDENT" && card.student
+      ? resolveIdCardFields(
+          {
+            fullName: name,
+            registrationNo: idCode,
+            courseAndYear: sub,
+            bloodGroup: template?.showBloodGroup === false ? null : blood,
+            cardNo: card.cardNo,
+            validUntil: card.validUntil,
+          },
+          template?.fieldConfigJson
+        )
+      : null;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -166,10 +190,34 @@ function CardPreview({ card, template }: { card: IdCardRecord; template?: Templa
             )}
           </div>
           <div className="min-w-0 text-[10px] space-y-0.5">
-            <p className="text-xs font-bold text-slate-900 truncate">{name}</p>
-            <p style={{ color: accent }} className="font-mono font-bold">{idCode}</p>
-            <p className="text-slate-600 truncate">{sub}</p>
-            {blood && <p className="text-red-700 font-semibold">Blood Group: {blood}</p>}
+            {resolved ? (
+              resolved.frontFields.map((f) => (
+                <p
+                  key={f.key}
+                  className={cn(
+                    "truncate",
+                    f.key === "fullName"
+                      ? "text-xs font-bold text-slate-900"
+                      : f.key === "registrationNo"
+                        ? "font-mono font-bold"
+                        : f.key === "bloodGroup"
+                          ? "text-red-700 font-semibold"
+                          : "text-slate-700"
+                  )}
+                  style={f.key === "registrationNo" ? { color: accent } : undefined}
+                >
+                  {f.key !== "fullName" && f.key !== "registrationNo" ? `${f.label}: ` : ""}
+                  {f.value}
+                </p>
+              ))
+            ) : (
+              <>
+                <p className="text-xs font-bold text-slate-900 truncate">{name}</p>
+                <p style={{ color: accent }} className="font-mono font-bold">{idCode}</p>
+                <p className="text-slate-600 truncate">{sub}</p>
+                {blood && <p className="text-red-700 font-semibold">Blood Group: {blood}</p>}
+              </>
+            )}
             {tag && <p className="text-emerald-700 font-bold text-[9px]">{tag}</p>}
           </div>
         </div>
@@ -273,6 +321,7 @@ export function IdCardsClient({
     backSideInstructions: DEFAULT_BACK_INSTRUCTIONS,
     validityLabel: "Valid: 2026–2027",
     principalSignatureData: "" as string | null,
+    fieldConfigJson: DEFAULT_ID_CARD_FIELD_CONFIG as IdCardFieldConfigItem[],
   });
   const [savingTpl, setSavingTpl] = React.useState(false);
 
@@ -314,6 +363,7 @@ export function IdCardsClient({
         backSideInstructions: match.backSideInstructions || DEFAULT_BACK_INSTRUCTIONS,
         validityLabel: match.validityLabel || "",
         principalSignatureData: match.principalSignatureData || "",
+        fieldConfigJson: sanitizeIdCardFieldConfig(match.fieldConfigJson),
       });
     }
   }, [templates, tplCollegeId, tplCardFor]);
@@ -821,13 +871,129 @@ export function IdCardsClient({
         <Card className="p-6 max-w-3xl space-y-4">
           <h2 className="text-base font-bold text-slate-900">College ID Card Template Customizer (Super Admin)</h2>
           <form onSubmit={saveTemplate} className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div><Label>College Scope</Label><Select value={tplCollegeId} onChange={(e) => setTplCollegeId(e.target.value)} className="mt-1"><option value="">Global Default (All Colleges)</option>{colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <AcademicCascadeSelector
+                  value={{ collegeId: tplCollegeId || "ALL" }}
+                  onChange={(next) =>
+                    setTplCollegeId(next.collegeId === "ALL" ? "" : next.collegeId)
+                  }
+                  showCollege={true}
+                  showCourse={false}
+                  allowAllOption={true}
+                  gridClassName="grid grid-cols-1"
+                />
+              </div>
               <div><Label>Card For</Label><Select value={tplCardFor} onChange={(e) => setTplCardFor(e.target.value as "STUDENT" | "STAFF")} className="mt-1"><option value="STUDENT">Student Card</option><option value="STAFF">Faculty / Staff Card</option></Select></div>
               <div><Label>Orientation</Label><Select value={tplForm.orientation} onChange={(e) => setTplForm((f) => ({ ...f, orientation: e.target.value as "PORTRAIT" | "LANDSCAPE" }))} className="mt-1"><option value="LANDSCAPE">Landscape (85.6×54mm)</option><option value="PORTRAIT">Portrait (54×85.6mm)</option></Select></div>
               <div><Label>Accent Color</Label><Input type="color" value={tplForm.accentColor} onChange={(e) => setTplForm((f) => ({ ...f, accentColor: e.target.value }))} className="mt-1 h-9 p-1" /></div>
-              <div className="sm:col-span-2"><Label>Validity Label</Label><Input placeholder="Valid: 2026–2030" value={tplForm.validityLabel} onChange={(e) => setTplForm((f) => ({ ...f, validityLabel: e.target.value }))} className="mt-1" /></div>
+              <div className="sm:col-span-2"><Label>Validity Label</Label><Input placeholder="Valid: 2026–2027" value={tplForm.validityLabel} onChange={(e) => setTplForm((f) => ({ ...f, validityLabel: e.target.value }))} className="mt-1" /></div>
             </div>
+
+            {tplCardFor === "STUDENT" && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Configure ID Card Fields (Click-to-Select · Front / Back · Order)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTplForm((f) => ({ ...f, fieldConfigJson: DEFAULT_ID_CARD_FIELD_CONFIG }))
+                    }
+                    className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    Reset Defaults
+                  </button>
+                </div>
+                <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                  {tplForm.fieldConfigJson.map((fc, idx) => (
+                    <div
+                      key={fc.key}
+                      className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={fc.enabled}
+                        onChange={(e) =>
+                          setTplForm((f) => ({
+                            ...f,
+                            fieldConfigJson: f.fieldConfigJson.map((x) =>
+                              x.key === fc.key ? { ...x, enabled: e.target.checked } : x
+                            ),
+                          }))
+                        }
+                      />
+                      <Input
+                        value={fc.label}
+                        onChange={(e) =>
+                          setTplForm((f) => ({
+                            ...f,
+                            fieldConfigJson: f.fieldConfigJson.map((x) =>
+                              x.key === fc.key ? { ...x, label: e.target.value } : x
+                            ),
+                          }))
+                        }
+                        className="h-7 w-44 text-xs"
+                      />
+                      <Select
+                        value={fc.side}
+                        onChange={(e) =>
+                          setTplForm((f) => ({
+                            ...f,
+                            fieldConfigJson: f.fieldConfigJson.map((x) =>
+                              x.key === fc.key
+                                ? { ...x, side: e.target.value as "FRONT" | "BACK" }
+                                : x
+                            ),
+                          }))
+                        }
+                        className="h-7 w-24 text-xs"
+                      >
+                        <option value="FRONT">Front</option>
+                        <option value="BACK">Back</option>
+                      </Select>
+                      <div className="ml-auto flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            setTplForm((f) => {
+                              const arr = [...f.fieldConfigJson];
+                              [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+                              return {
+                                ...f,
+                                fieldConfigJson: arr.map((x, i) => ({ ...x, order: i + 1 })),
+                              };
+                            })
+                          }
+                          className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === tplForm.fieldConfigJson.length - 1}
+                          onClick={() =>
+                            setTplForm((f) => {
+                              const arr = [...f.fieldConfigJson];
+                              [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]];
+                              return {
+                                ...f,
+                                fieldConfigJson: arr.map((x, i) => ({ ...x, order: i + 1 })),
+                              };
+                            })
+                          }
+                          className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={tplForm.showBloodGroup} onChange={(e) => setTplForm((f) => ({ ...f, showBloodGroup: e.target.checked }))} /> Show Blood Group</label>
               <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={tplForm.showEmergencyPhone} onChange={(e) => setTplForm((f) => ({ ...f, showEmergencyPhone: e.target.checked }))} /> Show Emergency Phone</label>

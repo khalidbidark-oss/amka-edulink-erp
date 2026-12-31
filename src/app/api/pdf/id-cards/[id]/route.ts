@@ -4,6 +4,8 @@ import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess, TenantAccessError } from "@/lib/tenant";
 import { loadCustomLogoBufferForPdf } from "@/lib/pdf/receipt-data";
+import { getOfficialPdfBranding } from "@/lib/pdf/officialHeader";
+import { ensureIdCardFieldConfigSchema } from "@/lib/id-card-fields";
 import {
   dataUriToBuffer,
   generateCr80PvcCardPdf,
@@ -19,6 +21,7 @@ export async function GET(
 ) {
   try {
     const ctx = await requirePermission("idcards:read");
+    await ensureIdCardFieldConfigSchema();
     const { id } = await context.params;
     const format = (req.nextUrl.searchParams.get("format") || "cr80").toLowerCase();
 
@@ -29,6 +32,9 @@ export async function GET(
         student: {
           include: {
             course: { select: { name: true } },
+            session: { select: { label: true } },
+            campus: { select: { name: true } },
+            section: { select: { name: true } },
             hostelAllocations: { where: { isActive: true }, take: 1, select: { id: true } },
             transportAllocations: { where: { isActive: true }, take: 1, select: { id: true } },
           },
@@ -42,14 +48,19 @@ export async function GET(
       throw new TenantAccessError("Forbidden", 403);
     }
 
-    const [logoSetting, tplCollege, tplGlobal] = await Promise.all([
+    const [logoSetting, tplCollege, tplGlobal, branding] = await Promise.all([
       db.siteSetting.findUnique({ where: { key: "custom_logo" } }).catch(() => null),
       db.idCardTemplate.findFirst({ where: { collegeId: card.collegeId, cardFor: card.holderType } }),
       db.idCardTemplate.findFirst({ where: { collegeId: null, cardFor: card.holderType } }),
+      getOfficialPdfBranding(card.collegeId).catch(() => null),
     ]);
     const tpl = tplCollege ?? tplGlobal;
 
-    const [logoBuffer, photoBuffer] = await Promise.all([
+    const customCollegeLogo = branding?.logoLightUrl
+      ? await loadImageBufferForPdf("url", branding.logoLightUrl)
+      : null;
+
+    const [fallbackLogoBuffer, photoBuffer] = await Promise.all([
       loadCustomLogoBufferForPdf(
         logoSetting
           ? {
@@ -64,6 +75,7 @@ export async function GET(
         card.student?.photoKey ?? card.staff?.photoKey
       ),
     ]);
+    const logoBuffer = customCollegeLogo ?? fallbackLogoBuffer;
 
     const hostelBusTag = card.student
       ? [
@@ -86,21 +98,31 @@ export async function GET(
         ? `${card.student.course.name} (Year ${card.student.currentYear})`
         : `${card.staff?.designation ?? ""} · ${card.staff?.department ?? ""}`,
       phone: card.student?.phone ?? card.staff?.phone ?? "",
+      dob: card.student?.dob ?? null,
+      fatherName: card.student?.guardianName ?? null,
       bloodGroup: card.student?.bloodGroup ?? card.staff?.bloodGroup ?? null,
-      emergencyPhone: card.college.contactPhone,
+      academicSession: card.student?.session?.label ?? null,
+      campusSection: card.student
+        ? [card.student.campus?.name, card.student.section?.name].filter(Boolean).join(" / ") || null
+        : null,
+      studentAddress: card.student
+        ? [card.student.address, card.student.city, card.student.state].filter(Boolean).join(", ") || null
+        : null,
+      emergencyPhone: branding?.phone || card.college.contactPhone,
       hostelBusTag,
       validUntil: card.validUntil,
       validityLabel: tpl?.validityLabel ?? null,
-      collegeName: card.college.name,
+      collegeName: branding?.brandName || card.college.name,
       collegeCode: card.college.code,
-      collegeAddress: card.college.address,
-      collegePhone: card.college.contactPhone,
+      collegeAddress: branding?.officeAddress || card.college.address,
+      collegePhone: branding?.phone || card.college.contactPhone,
       orientation: tpl?.orientation ?? "LANDSCAPE",
       accentColor: tpl?.accentColor ?? (card.holderType === "STUDENT" ? "#1e3a8a" : "#0f172a"),
       showBloodGroup: tpl?.showBloodGroup ?? true,
       showEmergencyPhone: tpl?.showEmergencyPhone ?? true,
       showHostelBusBadge: tpl?.showHostelBusBadge ?? true,
       backSideInstructions: tpl?.backSideInstructions ?? null,
+      fieldConfigJson: tpl?.fieldConfigJson ?? null,
       photoBuffer,
       logoBuffer,
       signatureBuffer: dataUriToBuffer(tpl?.principalSignatureData),

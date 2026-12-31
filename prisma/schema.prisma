@@ -1763,6 +1763,7 @@ model IdCardTemplate {
   backSideInstructions   String?           @map("back_side_instructions")
   principalSignatureData String?           @map("principal_signature_data")
   validityLabel          String?           @map("validity_label")
+  fieldConfigJson        Json?             @map("field_config_json")
   updatedAt              DateTime          @default(now()) @updatedAt @map("updated_at")
 
   college College? @relation(fields: [collegeId], references: [id], onDelete: Cascade)

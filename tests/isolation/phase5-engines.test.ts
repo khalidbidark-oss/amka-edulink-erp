@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import sharp from "sharp";
 import { validateWorkflowTransition } from "../../src/lib/workflow-engine";
 import {
   isFieldVisible,
@@ -6,9 +7,14 @@ import {
   type DynamicFormField,
 } from "../../src/lib/dynamic-form-validator";
 import { evaluatePermissionSnapshot } from "../../src/lib/permission-engine";
+import { resolveIdCardFields } from "../../src/lib/id-card-fields";
+import {
+  generateCr80PvcCardPdf,
+  normalizePhotoBufferForPdf,
+} from "../../src/lib/pdf/id-card";
 import type { AuthContext } from "../../src/lib/tenant";
 
-export function runPhase5EnginesTests(): number {
+export async function runPhase5EnginesTests(): Promise<number> {
   let count = 0;
 
   // 1. Workflow state transitions
@@ -125,6 +131,67 @@ export function runPhase5EnginesTests(): number {
   );
   count += 1;
   console.log("  PASS  Phase 5 Sub-Agent isolation & Ledger 3 / Platform module boundaries");
+
+  // 4. Smart QR ID Card SSOT Field Configurator & CR80 PDF rendering + Sharp WebP photo normalization
+  const resolvedCustom = resolveIdCardFields(
+    {
+      fullName: "Aarav Sharma",
+      registrationNo: "AMKA-2026-0042",
+      courseAndYear: "B.Sc. Nursing (Year 1)",
+      dob: "2005-05-14",
+      fatherName: "Rajesh Sharma",
+      bloodGroup: "O+",
+      phone: "9876543210",
+      address: "Bidar, Karnataka",
+      validUntil: "2030-05-31",
+    },
+    [
+      { key: "fullName", label: "Student Name", enabled: true, side: "FRONT", order: 1 },
+      { key: "registrationNo", label: "Reg No", enabled: true, side: "FRONT", order: 2 },
+      { key: "courseAndYear", label: "Course", enabled: true, side: "FRONT", order: 3 },
+      { key: "dob", label: "DOB", enabled: true, side: "FRONT", order: 4 },
+      { key: "fatherName", label: "Father", enabled: false, side: "FRONT", order: 5 },
+      { key: "phone", label: "Mobile", enabled: true, side: "BACK", order: 6 },
+    ]
+  );
+  assert.equal(resolvedCustom.frontFields.some((f) => f.key === "fatherName"), false);
+  assert.equal(resolvedCustom.frontFields.find((f) => f.key === "dob")?.value, "14 May 2005");
+  assert.equal(resolvedCustom.backFields.some((f) => f.key === "phone"), true);
+
+  // Create a real WebP image buffer and normalize via sharp
+  const testWebp = await sharp({
+    create: { width: 120, height: 150, channels: 3, background: { r: 30, g: 58, b: 138 } },
+  })
+    .webp()
+    .toBuffer();
+  const normalizedPhoto = await normalizePhotoBufferForPdf(testWebp);
+  assert.ok(normalizedPhoto && normalizedPhoto.length > 500);
+
+  const cr80Pdf = await generateCr80PvcCardPdf({
+    cardNo: "AMKA-ID-2026-0042",
+    qrToken: "qr_test_token_42",
+    holderType: "STUDENT",
+    fullName: "Aarav Sharma",
+    identifier: "AMKA-2026-0042",
+    subtitle: "B.Sc. Nursing (Year 1)",
+    phone: "9876543210",
+    dob: "2005-05-14",
+    fatherName: "Rajesh Sharma",
+    bloodGroup: "O+",
+    studentAddress: "Bidar, Karnataka",
+    validUntil: new Date("2030-05-31"),
+    collegeName: "AMKA Institute of Nursing",
+    collegeCode: "AIN-01",
+    collegeAddress: "Bidar, Karnataka",
+    collegePhone: "9800000001",
+    photoBuffer: normalizedPhoto,
+  });
+  assert.equal(cr80Pdf.subarray(0, 5).toString("ascii"), "%PDF-");
+  const pdfLatin1 = cr80Pdf.toString("latin1");
+  assert.equal(pdfLatin1.includes("Â·"), false);
+  assert.ok(cr80Pdf.length > 2500);
+  count += 1;
+  console.log("  PASS  ID Card SSOT field resolver, Sharp WebP normalization & CR80 PDF binary");
 
   return count;
 }

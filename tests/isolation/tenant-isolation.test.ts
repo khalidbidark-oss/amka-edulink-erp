@@ -767,7 +767,7 @@ test("Phase 3 RBAC blocks unauthorized finance access", () => {
   passed += 1;
   console.log("  PASS  DB-driven navigation hides UNPUBLISHED & non-rentable HQ/Platform modules");
 
-  passed += runPhase5EnginesTests();
+  passed += await runPhase5EnginesTests();
 
   console.log(`\nAll ${passed} Phase 1–7 + Multi-Org + Master Registry + Student/Nav + Phase 5 Engine tests PASSED.\n`);
 })();
