@@ -50,6 +50,7 @@ export function UnifiedStudentRegistrationForm({
   mode,
   submitUrl,
   publicCourses = [],
+  initialCourseId,
   agents = [],
   agentBannerLabel,
   defaultPhone,
@@ -61,6 +62,7 @@ export function UnifiedStudentRegistrationForm({
   mode: UnifiedRegistrationMode;
   submitUrl?: string;
   publicCourses?: PublicCourseOption[];
+  initialCourseId?: string;
   agents?: UnifiedAgentOption[];
   agentBannerLabel?: string;
   defaultPhone?: string | null;
@@ -195,10 +197,24 @@ export function UnifiedStudentRegistrationForm({
   } | null>(null);
 
   React.useEffect(() => {
-    if (isPublic && !cascade.courseId && publicCourses[0]?.id) {
+    if (!isPublic || publicCourses.length === 0) return;
+    if (initialCourseId) {
+      const q = initialCourseId.trim().toLowerCase();
+      const matched = publicCourses.find(
+        (c) =>
+          c.id === initialCourseId ||
+          (c.code && c.code.toLowerCase() === q) ||
+          c.name.toLowerCase() === q
+      );
+      if (matched) {
+        setCascade((prev) => ({ ...prev, courseId: matched.id }));
+        return;
+      }
+    }
+    if (!cascade.courseId && publicCourses[0]?.id) {
       setCascade((prev) => ({ ...prev, courseId: publicCourses[0].id }));
     }
-  }, [isPublic, publicCourses, cascade.courseId]);
+  }, [isPublic, publicCourses, initialCourseId, cascade.courseId]);
 
   React.useEffect(() => {
     if (isPublic || isAgentSubmit) return;
