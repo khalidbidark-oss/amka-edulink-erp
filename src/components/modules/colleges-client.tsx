@@ -247,7 +247,7 @@ export function CollegesClient({ canWrite }: { canWrite: boolean }) {
                 <tr>
                   <th className="px-5 py-3 font-medium">College</th>
                   <th className="px-5 py-3 font-medium">Code</th>
-                  <th className="px-5 py-3 font-medium">University</th>
+                  <th className="px-5 py-3 font-medium">Affiliated University / Board</th>
                   <th className="px-5 py-3 font-medium">Contact</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 font-medium text-right">Courses</th>
@@ -367,14 +367,14 @@ export function CollegesClient({ canWrite }: { canWrite: boolean }) {
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
-              <Label htmlFor="c-uni">Affiliating University *</Label>
+              <Label htmlFor="c-uni">Affiliated University / Board *</Label>
               <Select
                 id="c-uni"
                 value={form.universityId}
                 onChange={(e) => setForm({ ...form, universityId: e.target.value })}
                 required
               >
-                <option value="">Select university...</option>
+                <option value="">Select university / board...</option>
                 {universities.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.code})

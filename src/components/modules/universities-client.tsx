@@ -106,11 +106,11 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
       });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error || "Could not save university");
+        toast.error(json.error || "Could not save university / board");
         setSubmitting(false);
         return;
       }
-      toast.success(editing ? "University updated" : "University created");
+      toast.success(editing ? "University / Board updated" : "University / Board created");
       setModalOpen(false);
       load();
     } catch {
@@ -121,15 +121,15 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
   }
 
   async function handleDelete(u: University) {
-    if (!confirm(`Delete university "${u.name}"?`)) return;
+    if (!confirm(`Delete university / board "${u.name}"?`)) return;
     try {
       const res = await fetch(`/api/universities/${u.id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error || "Could not delete university");
+        toast.error(json.error || "Could not delete university / board");
         return;
       }
-      toast.success("University deleted");
+      toast.success("University / Board deleted");
       load();
     } catch {
       toast.error("Network error");
@@ -141,16 +141,16 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Affiliating Universities
+            Affiliated Universities / Board
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Regulatory universities linked to your consultancy&apos;s partner colleges.
+            Regulatory universities and examination boards linked to your consultancy&apos;s partner colleges.
           </p>
         </div>
         {canWrite && (
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
-            Add University
+            Add University / Board
           </Button>
         )}
       </div>
@@ -162,7 +162,7 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
           <div className="relative flex-1 max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <Input
-              placeholder="Search university name, code, state..."
+              placeholder="Search university / board name, code, state..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -177,12 +177,12 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
           <TableSkeleton rows={4} cols={5} />
         ) : items.length === 0 ? (
           <EmptyState
-            title="No universities found"
-            description="Add an affiliating university before registering partner colleges."
+            title="No universities or boards found"
+            description="Add an affiliated university / board before registering partner colleges."
             action={
               canWrite ? (
                 <Button size="sm" onClick={openCreate}>
-                  <Plus className="h-4 w-4" /> Add University
+                  <Plus className="h-4 w-4" /> Add University / Board
                 </Button>
               ) : undefined
             }
@@ -271,17 +271,17 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? "Edit University" : "Add Affiliating University"}
-        description="Register a university code and jurisdiction state."
+        title={editing ? "Edit University / Board" : "Add Affiliated University / Board"}
+        description="Register a university / board code and jurisdiction state."
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <Label htmlFor="u-name">University Name *</Label>
+            <Label htmlFor="u-name">University / Board Name *</Label>
             <Input
               id="u-name"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g. Maulana Abul Kalam Azad University of Technology"
+              placeholder="e.g. Rajiv Gandhi University of Health Sciences"
               required
             />
           </div>
@@ -318,7 +318,7 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
               />
             </div>
             <div>
-              <Label htmlFor="u-website">Website</Label>
+              <Label htmlFor="u-website">Website URL</Label>
               <Input
                 id="u-website"
                 type="url"
@@ -333,7 +333,7 @@ export function UniversitiesClient({ canWrite }: { canWrite: boolean }) {
               Cancel
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving..." : editing ? "Save Changes" : "Create University"}
+              {submitting ? "Saving..." : editing ? "Save Changes" : "Create University / Board"}
             </Button>
           </div>
         </form>
