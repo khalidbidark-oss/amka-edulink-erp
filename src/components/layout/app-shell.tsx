@@ -16,6 +16,7 @@ import {
   CalendarClock,
   CalendarRange,
   ChevronDown,
+  ChevronsUpDown,
   ClipboardCheck,
   ContactRound,
   FileCheck2,
@@ -271,6 +272,32 @@ export function AppShell({
   const isOrgAdmin = String(liveUser.role).trim().toUpperCase() === "ORG_ADMIN";
   const isAgentRole = String(liveUser.role).trim().toUpperCase() === "AGENT";
   const isStudentRole = String(liveUser.role).trim().toUpperCase() === "STUDENT";
+  const [profileMenuAnchor, setProfileMenuAnchor] = React.useState<"sidebar" | "topbar" | null>(null);
+  const sidebarProfileRef = React.useRef<HTMLDivElement | null>(null);
+  const topbarProfileRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (!profileMenuAnchor) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        sidebarProfileRef.current?.contains(target) ||
+        topbarProfileRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setProfileMenuAnchor(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProfileMenuAnchor(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [profileMenuAnchor]);
   const isOrgSuspended =
     !isSuperAdmin &&
     String(liveUser.organizationStatus ?? "").trim().toUpperCase() === "SUSPENDED";
@@ -724,10 +751,74 @@ export function AppShell({
       </nav>
 
       {/* User Profile Footer */}
-      <div className="border-t border-slate-100 p-3">
-        <div className="flex items-center gap-3 rounded-lg p-2">
+      <div ref={sidebarProfileRef} className="relative border-t border-slate-100 p-3">
+        {profileMenuAnchor === "sidebar" && (
+          <div className="absolute bottom-full left-3 right-3 mb-2 z-50 rounded-xl border border-slate-200 bg-white shadow-lg p-1.5 text-xs">
+            <div className="px-2.5 py-2 border-b border-slate-100 mb-1">
+              <p className="font-semibold text-slate-900 truncate">{liveUser.fullName}</p>
+              <p className="text-[11px] text-slate-500 truncate">{liveUser.email}</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium", ROLE_BADGE_COLORS[liveUser.role])}>
+                  {isAgentRole ? "Agent Partner" : ROLE_LABELS[liveUser.role]}
+                </span>
+                <span className="text-[10px] text-slate-500 truncate">
+                  {liveUser.collegeName || liveUser.organizationName || "AMKA EduLink HQ"}
+                </span>
+              </div>
+            </div>
+            {(isSuperAdmin || (effectiveSet.has("settings") && !isAgentRole && !isStudentRole)) && (
+              <Link
+                href="/settings"
+                onClick={() => { setProfileMenuAnchor(null); setMobileOpen(false); }}
+                className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <Settings className="h-3.5 w-3.5 text-slate-500" />
+                Settings
+              </Link>
+            )}
+            {(liveUser.role === "SUPER_ADMIN" || liveUser.role === "COLLEGE_ADMIN") && (
+              <Link
+                href="/security"
+                onClick={() => { setProfileMenuAnchor(null); setMobileOpen(false); }}
+                className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                Security &amp; 2FA
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuAnchor(null);
+                setCurrentPassword("");
+                setNewPassword("");
+                setConfirmPassword("");
+                setPwdModalOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-blue-600" />
+              Change Password
+            </button>
+            <div className="my-1 border-t border-slate-100" />
+            <button
+              type="button"
+              onClick={() => { setProfileMenuAnchor(null); void handleLogout(); }}
+              disabled={loggingOut}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-50"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              {loggingOut ? "Signing out..." : "Sign Out"}
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setProfileMenuAnchor((prev) => (prev === "sidebar" ? null : "sidebar"))}
+          className="flex w-full items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2 text-left hover:bg-slate-100 transition-colors cursor-pointer"
+        >
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-            {getInitials(user.fullName)}
+            {getInitials(liveUser.fullName || user.fullName)}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-900">
@@ -735,43 +826,7 @@ export function AppShell({
             </p>
             <p className="truncate text-[11px] text-slate-500">{liveUser.email}</p>
           </div>
-        </div>
-        {(liveUser.role === "SUPER_ADMIN" || liveUser.role === "COLLEGE_ADMIN") && (
-          <Link
-            href="/security"
-            onClick={() => setMobileOpen(false)}
-            className={cn(
-              "mt-1 flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
-              pathname === "/security"
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700"
-            )}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Security &amp; 2FA
-          </Link>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            setCurrentPassword("");
-            setNewPassword("");
-            setConfirmPassword("");
-            setPwdModalOpen(true);
-          }}
-          className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors cursor-pointer"
-        >
-          <KeyRound className="h-3.5 w-3.5" />
-          Change Password
-        </button>
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-red-50 hover:border-red-200 hover:text-red-700 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          {loggingOut ? "Signing out..." : "Sign Out"}
+          <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-400" />
         </button>
       </div>
     </div>
@@ -913,14 +968,74 @@ export function AppShell({
                 New Tab: {newTabMode ? "ON" : "OFF"}
               </button>
             )}
-            <span
-              className={cn(
-                "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium",
-                ROLE_BADGE_COLORS[liveUser.role]
+            <div ref={topbarProfileRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuAnchor((prev) => (prev === "topbar" ? null : "topbar"))}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer hover:opacity-90 transition",
+                  ROLE_BADGE_COLORS[liveUser.role]
+                )}
+              >
+                {isAgentRole ? "Agent Partner" : ROLE_LABELS[liveUser.role]}
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </button>
+              {profileMenuAnchor === "topbar" && (
+                <div className="absolute right-0 top-full mt-2 w-64 z-50 rounded-xl border border-slate-200 bg-white shadow-lg p-1.5 text-xs">
+                  <div className="px-2.5 py-2 border-b border-slate-100 mb-1">
+                    <p className="font-semibold text-slate-900 truncate">{liveUser.fullName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{liveUser.email}</p>
+                    <p className="mt-1 text-[10px] text-slate-500 truncate">
+                      Scope: {liveUser.collegeName || liveUser.organizationName || "AMKA EduLink HQ"}
+                    </p>
+                  </div>
+                  {(isSuperAdmin || (effectiveSet.has("settings") && !isAgentRole && !isStudentRole)) && (
+                    <Link
+                      href="/settings"
+                      onClick={() => setProfileMenuAnchor(null)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-slate-500" />
+                      Settings
+                    </Link>
+                  )}
+                  {(liveUser.role === "SUPER_ADMIN" || liveUser.role === "COLLEGE_ADMIN") && (
+                    <Link
+                      href="/security"
+                      onClick={() => setProfileMenuAnchor(null)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                      Security &amp; 2FA
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuAnchor(null);
+                      setCurrentPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                      setPwdModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-blue-600" />
+                    Change Password
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={() => { setProfileMenuAnchor(null); void handleLogout(); }}
+                    disabled={loggingOut}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    {loggingOut ? "Signing out..." : "Sign Out"}
+                  </button>
+                </div>
               )}
-            >
-              {isAgentRole ? "Agent Partner" : ROLE_LABELS[liveUser.role]}
-            </span>
+            </div>
           </div>
         </header>
 

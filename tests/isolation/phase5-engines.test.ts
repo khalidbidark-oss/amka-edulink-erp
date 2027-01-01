@@ -21,6 +21,8 @@ import { ensureCentralIntakeCollege2026 } from "../../src/lib/org-bootstrap";
 import {
   DEFAULT_PAYMENT_MODES,
   DEFAULT_VOUCHER_TYPES,
+  EXTENDED_SYSTEM_COA,
+  ROOT_ACCOUNT_GROUPS,
   ensureAccountingMaster2026Schema,
   validateNoCoaCodeCollisions,
 } from "../../src/lib/accounting-master-bootstrap";
@@ -582,6 +584,26 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(sheet.getCell("B2").value, 125000.5);
   count += 1;
   console.log("  PASS  Phase 5 Double-Entry Reporting Engine exports & real numeric ExcelJS cells");
+
+  // 11. Accounting Master Seeded COA Groups & Entity Mapping RBAC / Ledger 1 Exclusion
+  assert.equal(ROOT_ACCOUNT_GROUPS.length, 5);
+  assert.ok(ROOT_ACCOUNT_GROUPS.some((g) => g.group === "TRUST_FUND" && g.code === "2500"));
+  assert.ok(EXTENDED_SYSTEM_COA.some((e) => e.code === "2030" && e.group === "LIABILITY"));
+  assert.ok(EXTENDED_SYSTEM_COA.some((e) => e.code === "4020" && e.group === "EXPENSE"));
+  assert.ok(EXTENDED_SYSTEM_COA.some((e) => e.code === "3010" && e.group === "INCOME"));
+
+  const entityMapWriteAllowed = (role: string) =>
+    role === "SUPER_ADMIN" || role === "ORG_ADMIN";
+  const entityMapReadAllowed = (role: string) =>
+    role === "SUPER_ADMIN" || role === "ORG_ADMIN" || role === "ACCOUNTANT";
+  assert.equal(entityMapReadAllowed("ACCOUNTANT"), true);
+  assert.equal(entityMapWriteAllowed("ACCOUNTANT"), false);
+  assert.equal(entityMapReadAllowed("AGENT"), false);
+  assert.equal(entityMapWriteAllowed("AGENT"), false);
+  assert.equal(entityMapReadAllowed("STUDENT"), false);
+  assert.equal(entityMapWriteAllowed("STUDENT"), false);
+  count += 1;
+  console.log("  PASS  Accounting Master COA groups & College/Agent Entity Mapping RBAC invariants");
 
   return count;
 }

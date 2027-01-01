@@ -20,9 +20,10 @@ import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
 import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
+import { EntityMappingPanel } from "@/components/modules/accounting-master-entity-mapping";
 import { cn } from "@/lib/utils";
 
-type TabId = "coa" | "ledgers" | "vouchers" | "periods" | "modes" | "settings";
+type TabId = "coa" | "ledgers" | "vouchers" | "periods" | "modes" | "settings" | "entity-mapping";
 
 interface CoaRow {
   id: string;
@@ -293,6 +294,7 @@ export function AccountingMasterClient() {
             { id: "periods", label: "4. FY & Period Locks", icon: Calendar },
             { id: "modes", label: "5. Payment Modes & Cost Centres", icon: CreditCard },
             { id: "settings", label: "6. Accounting Settings", icon: Settings },
+            { id: "entity-mapping", label: "7. Colleges & Agents Mapping", icon: Layers },
           ] as Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }>
         ).map((t) => {
           const Icon = t.icon;
@@ -313,6 +315,9 @@ export function AccountingMasterClient() {
           );
         })}
       </div>
+
+      {/* TAB 7: Colleges & Agents Mapping */}
+      {tab === "entity-mapping" && <EntityMappingPanel onCreatedLedger={() => void loadAll()} />}
 
       {/* TAB 1: Chart of Accounts */}
       {tab === "coa" && (

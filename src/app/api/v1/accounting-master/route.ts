@@ -175,6 +175,7 @@ export async function GET() {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
+    console.error("[GET /api/v1/accounting-master] Error:", err);
     return handleApiError(err);
   }
 }
@@ -449,6 +450,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ data: settingsRow });
   } catch (err) {
+    console.error("[GET /api/v1/accounting-master] Error:", err);
     return handleApiError(err);
   }
 }

@@ -3235,8 +3235,8 @@ model AccountingFinancialYear {
   isLocked       Boolean   @default(false) @map("is_locked")
   lockedAt       DateTime? @map("locked_at")
   lockedBy       String?   @map("locked_by")
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
   @@index([organizationId])
   @@map("accounting_financial_years")
@@ -3252,8 +3252,8 @@ model AccountingPeriodLock {
   lockedBy        String?   @map("locked_by")
   lockedAt        DateTime? @map("locked_at")
   remarks         String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
   @@unique([organizationId, collegeId, periodMonth])
   @@index([financialYearId])
@@ -3269,8 +3269,8 @@ model VoucherTypeMaster {
   requiresApproval Boolean  @default(false) @map("requires_approval")
   isSystem         Boolean  @default(true) @map("is_system")
   isActive         Boolean  @default(true) @map("is_active")
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   @@index([organizationId])
   @@map("voucher_type_masters")
@@ -3283,7 +3283,7 @@ model VoucherSequence {
   financialYearId String   @map("financial_year_id")
   voucherTypeCode String   @map("voucher_type_code")
   nextNumber      Int      @default(1) @map("next_number")
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@unique([organizationId, collegeId, financialYearId, voucherTypeCode])
   @@map("voucher_sequences")
@@ -3298,8 +3298,8 @@ model CostCentre {
   name           String
   centreType     String   @default("COLLEGE") @map("centre_type")
   isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@index([organizationId])
   @@index([collegeId])
@@ -3314,8 +3314,8 @@ model PaymentModeMaster {
   defaultAccountBookId String?  @map("default_account_book_id")
   requiresReference    Boolean  @default(false) @map("requires_reference")
   isActive             Boolean  @default(true) @map("is_active")
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
 
   @@index([organizationId])
   @@map("payment_mode_masters")
@@ -3334,7 +3334,7 @@ model AccountingSetting {
   defaultInterEntityCode  String    @default("1150") @map("default_inter_entity_code")
   defaultOpeningEquity    String    @default("2090") @map("default_opening_equity")
   updatedBy               String?   @map("updated_by")
-  updatedAt               DateTime  @updatedAt
+  updatedAt               DateTime  @updatedAt @map("updated_at")
 
   @@map("accounting_settings")
 }
@@ -3350,10 +3350,30 @@ model FeeAdjustmentEntry {
   reason           String
   journalVoucherId String?  @map("journal_voucher_id")
   createdById      String?  @map("created_by_id")
-  createdAt        DateTime @default(now())
+  createdAt        DateTime @default(now()) @map("created_at")
 
   @@index([collegeId, studentId])
   @@map("fee_adjustment_entries")
+}
+
+model AccountingEntityMapping {
+  id                    String   @id @default(cuid())
+  organizationId        String?  @map("organization_id")
+  entityType            String   @map("entity_type")
+  entityId              String   @map("entity_id")
+  costCentreId          String?  @map("cost_centre_id")
+  cashBankAccountBookId String?  @map("cash_bank_account_book_id")
+  settlementLedgerId    String?  @map("settlement_ledger_id")
+  payoutLedgerId        String?  @map("payout_ledger_id")
+  rentIncomeLedgerId    String?  @map("rent_income_ledger_id")
+  isInternalEntity      Boolean  @default(false) @map("is_internal_entity")
+  isActive              Boolean  @default(true) @map("is_active")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@unique([entityType, entityId])
+  @@index([organizationId])
+  @@map("accounting_entity_mappings")
 }
 
 model StaffAdvance {

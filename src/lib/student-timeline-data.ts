@@ -76,7 +76,7 @@ export async function buildStudentPaymentTimeline(params: {
       payments: {
         where: {
           voidedAt: null,
-          status: { in: ["CAPTURED", "SUCCESS"] as never },
+          status: "CAPTURED",
         },
         include: {
           receipt: { select: { id: true, receiptNo: true } },
