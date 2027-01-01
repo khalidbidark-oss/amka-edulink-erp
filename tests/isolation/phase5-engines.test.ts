@@ -34,6 +34,19 @@ import {
   validateVoucherLinesDecimal,
 } from "../../src/lib/accounting-engine";
 import {
+  getAccountRegisters,
+  getAccountingDashboard,
+  getBalanceSheet,
+  getCashFlowStatement,
+  getGeneralLedger,
+  getInstitutionBreakdown,
+  getProfitAndLoss,
+  getStudentFeeOutstandingAging,
+  getTrialBalance,
+} from "../../src/lib/accounting-reports";
+import { buildExcelBuffer } from "../../src/lib/excel";
+import ExcelJS from "exceljs";
+import {
   buildCentralIntakeAllocationTransferLines,
   buildFeeAdjustmentLines,
   buildFeeBillLines,
@@ -540,6 +553,35 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(typeof runAccountingBackfill, "function");
   count += 1;
   console.log("  PASS  Phase 4 3-Ledger bridge, cut-off safety & backfill exclusion invariants");
+
+  // 10. Phase 5 Financial Reporting Engine & Real Numeric Excel Export
+  assert.equal(typeof getAccountingDashboard, "function");
+  assert.equal(typeof getTrialBalance, "function");
+  assert.equal(typeof getGeneralLedger, "function");
+  assert.equal(typeof getAccountRegisters, "function");
+  assert.equal(typeof getProfitAndLoss, "function");
+  assert.equal(typeof getBalanceSheet, "function");
+  assert.equal(typeof getCashFlowStatement, "function");
+  assert.equal(typeof getStudentFeeOutstandingAging, "function");
+  assert.equal(typeof getInstitutionBreakdown, "function");
+
+  const xlsxBuf = await buildExcelBuffer(
+    "Trial Balance",
+    [
+      { header: "Code", key: "code", width: 12 },
+      { header: "Closing Dr", key: "closingDebit", width: 16 },
+    ],
+    [{ code: "1001", closingDebit: 125000.5 }]
+  );
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(xlsxBuf as unknown as ArrayBuffer);
+  const sheet = wb.getWorksheet("Trial Balance");
+  assert.ok(sheet);
+  assert.equal(sheet.getCell("A2").value, "1001");
+  assert.equal(typeof sheet.getCell("B2").value, "number");
+  assert.equal(sheet.getCell("B2").value, 125000.5);
+  count += 1;
+  console.log("  PASS  Phase 5 Double-Entry Reporting Engine exports & real numeric ExcelJS cells");
 
   return count;
 }

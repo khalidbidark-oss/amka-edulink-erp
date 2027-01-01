@@ -49,8 +49,9 @@ import { getIstDateKey } from "@/lib/ist-date";
 import { cn, formatDate, formatINR } from "@/lib/utils";
 import type { LedgerDirection } from "@prisma/client";
 import { VouchersPanel } from "@/components/modules/accounts/vouchers-panel";
+import { DoubleEntryReportsPanel } from "@/components/modules/accounts/reports-panel";
 
-type AccTab = "dashboard" | "cash-issue" | "vouchers" | "brs" | "statements" | "journal-vouchers";
+type AccTab = "dashboard" | "cash-issue" | "vouchers" | "brs" | "statements" | "journal-vouchers" | "double-entry-reports";
 
 interface PendingClosingItem {
   id: string;
@@ -395,6 +396,7 @@ export function AccountsClient({
           ["brs", "4. Bank Reconciliation (BRS)", Landmark],
           ["statements", "5. Ledgers & CA Statements", FileSpreadsheet],
           ["journal-vouchers", "6. Double-Entry Vouchers", BookOpen],
+          ["double-entry-reports", "7. Double-Entry Reports & BRS", TrendingUp],
         ] as Array<[AccTab, string, React.ComponentType<{ className?: string }>]>).map(([k, lbl, Icon]) => (
           <button key={k} type="button" onClick={() => setTab(k)} className={cn("inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer", tab === k ? "bg-blue-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50")}>
             <Icon className="h-3.5 w-3.5" /> {lbl}
@@ -405,6 +407,9 @@ export function AccountsClient({
       {/* TAB 1: COLLEGE-WISE ACCOUNTS DASHBOARD */}
       {tab === "journal-vouchers" && (
         <VouchersPanel canWrite={canWrite} scopeCollegeId={scope} />
+      )}
+      {tab === "double-entry-reports" && (
+        <DoubleEntryReportsPanel scopeCollegeId={scope} canWrite={canWrite} canExport={canExport} />
       )}
       {tab === "dashboard" && (
         <div className="space-y-5">
