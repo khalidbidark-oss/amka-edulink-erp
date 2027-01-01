@@ -658,6 +658,21 @@ export function PublicSiteClient({
                       </Link>
                     );
                   })}
+                  <div className="my-1 border-t border-slate-100" />
+                  <Link
+                    role="menuitem"
+                    href="/college-login"
+                    onClick={() => setLoginOpen(false)}
+                    className="flex items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-blue-50/70 transition-colors"
+                  >
+                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-800">
+                      <Building2 className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">College Login</p>
+                      <p className="text-[11px] text-slate-500 leading-snug">Affiliated &amp; Subscribed Colleges</p>
+                    </div>
+                  </Link>
                 </div>
               )}
             </div>
@@ -689,20 +704,27 @@ export function PublicSiteClient({
               ))}
             </nav>
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <Link
                   href="/agent-login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-400 hover:text-blue-700"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-400 hover:text-blue-700"
                 >
                   Agent Login
                 </Link>
                 <Link
                   href="/student-login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-400 hover:text-blue-700"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-400 hover:text-blue-700"
                 >
                   Student Login
+                </Link>
+                <Link
+                  href="/college-login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-center text-xs font-semibold text-slate-800 hover:border-blue-400 hover:text-blue-700"
+                >
+                  College Login
                 </Link>
               </div>
               <div>
@@ -1450,6 +1472,15 @@ export function PublicSiteClient({
                     </Link>
                   </li>
                 ))}
+                <li>
+                  <Link href="/college-login" className="hover:text-white transition-colors">College Login</Link>
+                </li>
+                <li>
+                  <Link href="/agent-login" className="hover:text-white transition-colors">Agent Login</Link>
+                </li>
+                <li>
+                  <Link href="/student-login" className="hover:text-white transition-colors">Student Login</Link>
+                </li>
               </ul>
             </div>
 

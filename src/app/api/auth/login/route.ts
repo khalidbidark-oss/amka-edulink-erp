@@ -17,6 +17,8 @@ import { sendTwoFactorOtpEmail } from "@/lib/mailer";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validators/phase1";
 import { isRoleAllowedForPortal, PORTAL_ROLE_MAP } from "@/lib/auth-portal";
+import { validateCollegePortalUser } from "@/lib/college-portal-guard";
+import { getActiveCollegeSubscription } from "@/lib/college-subscriptions";
 import {
   getFirstAccessibleRoute,
   resolveEffectiveModules,
@@ -130,6 +132,27 @@ export async function POST(req: NextRequest) {
         { error: "Please use Agent Login or Student Login from the homepage." },
         { status: 403 }
       );
+    }
+    if (portalScope === "COLLEGE") {
+      const check = validateCollegePortalUser({
+        role: user.role,
+        collegeId: user.collegeId,
+        college: user.college,
+      });
+      if (!check.allowed) {
+        return NextResponse.json({ error: check.error }, { status: 403 });
+      }
+      const sub = await getActiveCollegeSubscription(user.collegeId);
+      if (sub?.isLocked) {
+        return NextResponse.json(
+          {
+            error:
+              sub.lockReason ||
+              `College ERP Subscription is ${sub.subscriptionStatus}. Please contact AMKA EduLink HQ.`,
+          },
+          { status: 403 }
+        );
+      }
     }
 
     if (!user.isActive) {

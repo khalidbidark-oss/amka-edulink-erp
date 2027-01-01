@@ -47,6 +47,7 @@ import {
   getTrialBalance,
 } from "../../src/lib/accounting-reports";
 import { buildExcelBuffer } from "../../src/lib/excel";
+import { validateCollegePortalUser } from "../../src/lib/college-portal-guard";
 import ExcelJS from "exceljs";
 import {
   buildCentralIntakeAllocationTransferLines,
@@ -604,6 +605,50 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(entityMapWriteAllowed("STUDENT"), false);
   count += 1;
   console.log("  PASS  Accounting Master COA groups & College/Agent Entity Mapping RBAC invariants");
+
+  // 12. College Portal Login Isolation Guard
+  assert.equal(
+    validateCollegePortalUser({ role: "AGENT", collegeId: "col_1" }).allowed,
+    false
+  );
+  assert.equal(
+    validateCollegePortalUser({ role: "STUDENT", collegeId: "col_1" }).allowed,
+    false
+  );
+  assert.equal(
+    validateCollegePortalUser({ role: "SUPER_ADMIN", collegeId: "col_1" }).allowed,
+    false
+  );
+  assert.equal(
+    validateCollegePortalUser({ role: "COLLEGE_ADMIN", collegeId: null }).allowed,
+    false
+  );
+  assert.equal(
+    validateCollegePortalUser({
+      role: "COLLEGE_ADMIN",
+      collegeId: "col_1",
+      college: { isActive: false },
+    }).allowed,
+    false
+  );
+  assert.equal(
+    validateCollegePortalUser({
+      role: "COLLEGE_ADMIN",
+      collegeId: "col_1",
+      college: { isActive: true },
+    }).allowed,
+    true
+  );
+  assert.equal(
+    validateCollegePortalUser({
+      role: "ACCOUNTANT",
+      collegeId: "col_1",
+      college: { isActive: true },
+    }).allowed,
+    true
+  );
+  count += 1;
+  console.log("  PASS  College Portal Login isolation guard (blocks AGENT, STUDENT, SUPER_ADMIN, inactive college)");
 
   return count;
 }

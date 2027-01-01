@@ -5,7 +5,7 @@ export const loginSchema = z.object({
   email: z.string().trim().min(2, "Please enter your email or ID").optional(),
   identifier: z.string().trim().min(2, "Please enter your email or ID").optional(),
   password: z.string().min(6, "Password must be at least 6 characters"),
-  portalScope: z.enum(["EDULINK", "AGENT", "STUDENT"]).optional().default("EDULINK"),
+  portalScope: z.enum(["EDULINK", "AGENT", "STUDENT", "COLLEGE"]).optional().default("EDULINK"),
   portalRole: z
     .enum(["super_admin", "admin", "accountant", "admission_handler"])
     .optional(),

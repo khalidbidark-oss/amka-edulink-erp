@@ -620,6 +620,22 @@ function LoginForm({
                     {loading ? "Signing in..." : "Sign In"}
                   </Button>
                 </form>
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>Other Portals:</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href="/college-login" className="font-medium text-blue-700 hover:underline">
+                      College Login
+                    </Link>
+                    <span>·</span>
+                    <Link href="/agent-login" className="font-medium text-blue-700 hover:underline">
+                      Agent Login
+                    </Link>
+                    <span>·</span>
+                    <Link href="/student-login" className="font-medium text-blue-700 hover:underline">
+                      Student Login
+                    </Link>
+                  </div>
+                </div>
               </>
             )}
           </div>
