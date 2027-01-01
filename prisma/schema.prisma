@@ -321,9 +321,10 @@ model College {
   pincode      String?
   contactEmail String
   contactPhone String
-  website      String?
-  logoKey      String?
-  isActive     Boolean           @default(true)
+  website         String?
+  logoKey         String?
+  isCentralIntake Boolean           @default(false) @map("is_central_intake")
+  isActive        Boolean           @default(true)
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 

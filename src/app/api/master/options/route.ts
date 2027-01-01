@@ -65,13 +65,14 @@ export async function GET(req: NextRequest) {
     ] = await Promise.all([
       db.college.findMany({
         where: { isActive: true, ...collegeFilter },
-        orderBy: { name: "asc" },
+        orderBy: [{ isCentralIntake: "desc" }, { name: "asc" }],
         select: {
           id: true,
           name: true,
           code: true,
           city: true,
           state: true,
+          isCentralIntake: true,
           isActive: true,
         },
       }),
@@ -214,26 +215,42 @@ export async function GET(req: NextRequest) {
       if (s.department?.trim()) deptSet.add(s.department.trim());
     }
 
-    const mappedMasterCourses = masterCourses.map((mc) => {
-      const years = Math.min(6, Math.max(1, mc.durationYears || 1));
-      return {
-        id: mc.id,
-        full_course_name: mc.name,
-        name: mc.name,
-        course_code: mc.code,
-        code: mc.code,
-        department: mc.department,
-        program_level: mc.level,
-        duration_years: years,
-        duration_label: mc.durationLabel,
-        available_years: Array.from({ length: years }, (_, idx) => ({
-          year: idx + 1,
-          label: ordinalYearLabel(idx + 1),
-        })),
-      };
-    });
+    const seenMasterCodes = new Set<string>();
+    const mappedMasterCourses = masterCourses
+      .filter((mc) => {
+        const key = mc.code.trim().toUpperCase();
+        if (seenMasterCodes.has(key)) return false;
+        seenMasterCodes.add(key);
+        return true;
+      })
+      .map((mc) => {
+        const years = Math.min(6, Math.max(1, mc.durationYears || 1));
+        return {
+          id: mc.id,
+          full_course_name: mc.name,
+          name: mc.name,
+          course_code: mc.code,
+          code: mc.code,
+          department: mc.department,
+          program_level: mc.level,
+          duration_years: years,
+          duration_label: mc.durationLabel,
+          available_years: Array.from({ length: years }, (_, idx) => ({
+            year: idx + 1,
+            label: ordinalYearLabel(idx + 1),
+          })),
+        };
+      });
 
-    const mappedCourses = courses.map((c) => {
+    const seenCollegeCourseKeys = new Set<string>();
+    const mappedCourses = courses
+      .filter((c) => {
+        const key = `${c.collegeId}::${c.masterCourseId || c.code.trim().toUpperCase()}`;
+        if (seenCollegeCourseKeys.has(key)) return false;
+        seenCollegeCourseKeys.add(key);
+        return true;
+      })
+      .map((c) => {
       const durationYears = getEffectiveAcademicYears(c);
       const durationLabel = getEffectiveDurationLabel(c);
       const availableYears = Array.from({ length: durationYears }, (_, idx) => ({
@@ -288,6 +305,7 @@ export async function GET(req: NextRequest) {
           location: [c.city, c.state].filter(Boolean).join(", "),
           city: c.city,
           state: c.state,
+          is_central_intake: c.isCentralIntake,
           is_active: c.isActive,
         })),
         academic_sessions: sessions.map((s) => ({

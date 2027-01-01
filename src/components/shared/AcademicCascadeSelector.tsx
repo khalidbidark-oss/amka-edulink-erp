@@ -5,6 +5,7 @@ import { Plus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/inputs";
+import { deduplicateCollegeCourses } from "@/lib/master-course-resolver";
 
 export interface MasterCollegeOption {
   id: string;
@@ -14,6 +15,7 @@ export interface MasterCollegeOption {
   location: string;
   city: string;
   state: string;
+  is_central_intake?: boolean;
   is_active: boolean;
 }
 
@@ -219,17 +221,10 @@ export function AcademicCascadeSelector({
     return all.filter((s) => !s.collegeId || s.collegeId === current.collegeId);
   }, [options, current.collegeId]);
 
-  const filteredCourses = React.useMemo(() => {
-    const all = options?.college_courses ?? [];
-    let list = all;
-    if (current.collegeId && current.collegeId !== "ALL") {
-      list = list.filter((c) => c.college_id === current.collegeId);
-    }
-    if (current.department && current.department !== "ALL") {
-      list = list.filter((c) => c.department === current.department);
-    }
-    return list;
-  }, [options, current.collegeId, current.department]);
+  const filteredCourses = React.useMemo(
+    () => deduplicateCollegeCourses(options?.college_courses ?? [], current.collegeId, current.department),
+    [options, current.collegeId, current.department]
+  );
 
   const selectedCourse = React.useMemo(
     () => filteredCourses.find((c) => c.id === current.courseId) ?? null,
@@ -368,7 +363,7 @@ export function AcademicCascadeSelector({
               </option>
               {colleges.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.full_name} ({c.code})
+                  {c.full_name} {c.is_central_intake ? "(Central Intake HQ)" : `(${c.code})`}
                 </option>
               ))}
             </Select>

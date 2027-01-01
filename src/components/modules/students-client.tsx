@@ -32,6 +32,10 @@ import {
 } from "@/components/states/states";
 import { StudentFormModal } from "@/components/modules/students/student-form-modal";
 import { Student360Modal } from "@/components/modules/students/student-360-modal";
+import {
+  AcademicCascadeSelector,
+  type AcademicCascadeValue,
+} from "@/components/shared/AcademicCascadeSelector";
 import { formatDate } from "@/lib/utils";
 import type { StudentStatus, UserRole } from "@prisma/client";
 
@@ -200,6 +204,46 @@ export function StudentsClient({
   const [bulkReason, setBulkReason] = React.useState("");
   const [bulkDeleting, setBulkDeleting] = React.useState(false);
 
+  // Assign / Transfer College Modal (Super Admin only)
+  const [assignTarget, setAssignTarget] = React.useState<StudentRow | null>(null);
+  const [assignCascade, setAssignCascade] = React.useState<AcademicCascadeValue>({
+    collegeId: "",
+    sessionId: "",
+    courseId: "",
+    department: "",
+    year: "1",
+    subjectId: "",
+  });
+  const [assignRemarks, setAssignRemarks] = React.useState("");
+  const [assignSaving, setAssignSaving] = React.useState(false);
+
+  async function submitAssignCollege(e: React.FormEvent) {
+    e.preventDefault();
+    if (!assignTarget || !assignCascade.collegeId || !assignCascade.courseId) {
+      return void toast.error("Please select target College and Course.");
+    }
+    setAssignSaving(true);
+    try {
+      const res = await fetch(`/api/students/${assignTarget.id}/assign-college`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          collegeId: assignCascade.collegeId,
+          courseId: assignCascade.courseId,
+          sessionId: assignCascade.sessionId || undefined,
+          remarks: assignRemarks.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) return void toast.error(json.error || "College assignment failed.");
+      toast.success(json.message || "College assigned!");
+      setAssignTarget(null);
+      await load();
+    } finally {
+      setAssignSaving(false);
+    }
+  }
+
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -238,11 +282,16 @@ export function StudentsClient({
     return () => clearTimeout(t);
   }, [load]);
 
-  const filterCourses = React.useMemo(
-    () =>
-      courses.filter((c) => !collegeFilter || c.collegeId === collegeFilter),
-    [courses, collegeFilter]
-  );
+  const filterCourses = React.useMemo(() => {
+    const list = courses.filter((c) => !collegeFilter || c.collegeId === collegeFilter);
+    const seen = new Set<string>();
+    return list.filter((c) => {
+      const key = (c.code || c.name).trim().toUpperCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [courses, collegeFilter]);
 
   const filterSessions = React.useMemo(
     () =>
@@ -772,6 +821,27 @@ export function StudentsClient({
                           )}
                           {isSuperAdmin && (
                             <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setAssignTarget(s);
+                                setAssignCascade({
+                                  collegeId: "",
+                                  sessionId: s.sessionId || "",
+                                  courseId: "",
+                                  department: "",
+                                  year: "1",
+                                  subjectId: "",
+                                });
+                                setAssignRemarks("");
+                              }}
+                              title="Assign or transfer student college (Super Admin)"
+                            >
+                              <ArrowUpRight className="h-3.5 w-3.5" /> Assign College
+                            </Button>
+                          )}
+                          {isSuperAdmin && (
+                            <Button
                               variant="ghost"
                               size="icon"
                               title="Delete / Withdraw Student (Super Admin)"
@@ -822,6 +892,56 @@ export function StudentsClient({
         }
         onSuccess={load}
       />
+
+      {/* Super Admin Assign / Transfer College Modal */}
+      <Modal
+        open={Boolean(assignTarget)}
+        onClose={() => !assignSaving && setAssignTarget(null)}
+        title="Assign / Transfer Student College"
+        description={
+          assignTarget
+            ? `Allocate ${assignTarget.fullName} (${assignTarget.enrollmentNo}) from ${assignTarget.college.name} to an Affiliated College.`
+            : ""
+        }
+        size="md"
+      >
+        {assignTarget && (
+          <form onSubmit={submitAssignCollege} className="space-y-4">
+            <AcademicCascadeSelector
+              value={assignCascade}
+              onChange={setAssignCascade}
+              showCollege={true}
+              showSession={true}
+              showCourse={true}
+              requiredCollege={true}
+              requiredCourse={true}
+              gridClassName="grid grid-cols-1 gap-3"
+            />
+            <div>
+              <Label>Allocation / Transfer Remarks (Optional)</Label>
+              <Input
+                value={assignRemarks}
+                onChange={(e) => setAssignRemarks(e.target.value)}
+                placeholder="e.g. Allocated by AMKA HQ"
+                className="mt-1"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAssignTarget(null)}
+                disabled={assignSaving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={assignSaving}>
+                {assignSaving ? "Assigning..." : "Confirm College Assignment"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Super Admin Safe Delete / Withdraw Modal */}
       <Modal

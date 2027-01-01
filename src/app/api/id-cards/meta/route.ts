@@ -93,7 +93,7 @@ export async function GET(req: NextRequest) {
               sessionId: true,
               photoKey: true,
               college: { select: { id: true, name: true, code: true } },
-              course: { select: { id: true, name: true, code: true } },
+              course: { select: { id: true, name: true, code: true, masterCourseId: true } },
               session: { select: { id: true, label: true } },
               hostelAllocations: { where: { isActive: true }, select: { id: true }, take: 1 },
               transportAllocations: { where: { isActive: true }, select: { id: true }, take: 1 },

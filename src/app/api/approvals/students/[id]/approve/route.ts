@@ -331,6 +331,30 @@ export async function POST(
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
+    // Fire In-App Notification for Super Admin / College Admin / Linked Agent (non-blocking)
+    try {
+      const leadAgent = await db.lead.findUnique({
+        where: { id },
+        select: { agentId: true, agent: { select: { userId: true } } },
+      });
+      if (leadAgent?.agent?.userId) {
+        await db.inAppNotification.create({
+          data: {
+            collegeId: parsed.collegeId,
+            recipientUserId: leadAgent.agent.userId,
+            category: "ADMISSION",
+            title: "College Assigned & Student Admitted",
+            message: `Student ${result.enrollmentNo} has been assigned to ${result.collegeName} (${result.courseName}).`,
+            actionUrl: "/agent-portal/students",
+            entityType: "Student",
+            entityId: result.studentId,
+          },
+        });
+      }
+    } catch {
+      // Non-blocking notification
+    }
+
     return NextResponse.json({
       success: true,
       data: result,

@@ -200,6 +200,26 @@ export function UnifiedStudentRegistrationForm({
     }
   }, [isPublic, publicCourses, cascade.courseId]);
 
+  React.useEffect(() => {
+    if (isPublic || isAgentSubmit) return;
+    let mounted = true;
+    fetchMasterOptions(false).then((data) => {
+      if (!mounted || !data) return;
+      const central =
+        data.colleges.find((c) => c.is_central_intake || c.code === "AMKA-EDULINK") ?? null;
+      const currentSession =
+        data.academic_sessions.find((s) => s.is_current) ?? data.academic_sessions[0];
+      setCascade((prev) => ({
+        ...prev,
+        collegeId: prev.collegeId || central?.id || "",
+        sessionId: prev.sessionId || currentSession?.id || "",
+      }));
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [isPublic, isAgentSubmit]);
+
   // Live 12th Percentage strictly from ONLY English + Physics + Chemistry + Biology (/ 400 * 100)
   const twelfthCalc = React.useMemo(() => {
     const allEntered =

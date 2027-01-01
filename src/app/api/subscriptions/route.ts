@@ -41,6 +41,7 @@ export async function GET() {
 
     const [colleges, plans, subscriptions, invoices, userCounts] = await Promise.all([
       db.college.findMany({
+        where: { isCentralIntake: false },
         select: { id: true, name: true, code: true, city: true, state: true, isActive: true },
         orderBy: { name: "asc" },
       }),

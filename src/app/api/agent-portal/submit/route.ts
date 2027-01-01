@@ -9,6 +9,7 @@ import { encryptSecret } from "@/lib/crypto";
 import { handleApiError } from "@/lib/api-response";
 import { requireAgentSession } from "@/lib/agent-portal-auth";
 import { ensureAgentFixedRates2026Schema, resolveEffectiveFixedRate } from "@/lib/agent-fixed-rates";
+import { ensureCentralIntakeCollege2026 } from "@/lib/org-bootstrap";
 import {
   getAgentAllowedCollegeIds,
   normalizeIndianPhone,
@@ -117,6 +118,14 @@ export async function POST(req: NextRequest) {
         : null;
 
     await ensureAgentFixedRates2026Schema();
+    const centralCollegeId = await ensureCentralIntakeCollege2026();
+    const centralCourse =
+      centralCollegeId && masterCourse?.id
+        ? await db.course.findFirst({
+            where: { collegeId: centralCollegeId, masterCourseId: masterCourse.id, isActive: true },
+            select: { id: true },
+          })
+        : null;
 
     const aadhaarEncrypted =
       parsed.aadhaarNumber && parsed.aadhaarNumber.length === 12
@@ -133,8 +142,8 @@ export async function POST(req: NextRequest) {
 
     const lead = await db.lead.create({
       data: {
-        collegeId: null,
-        courseId: null,
+        collegeId: centralCollegeId ?? null,
+        courseId: centralCourse?.id ?? null,
         masterCourseId: masterCourse?.id ?? null,
         department: parsed.department || masterCourse?.department || null,
         admissionYear: parsed.admissionYear || 1,

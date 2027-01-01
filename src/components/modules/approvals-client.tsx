@@ -869,8 +869,9 @@ export function ApprovalsClient({
                                 : "warning"
                           }
                         >
-                          {s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT"
-                            ? "Pending College Assignment"
+                          {s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT" ||
+                          s.approvalStatus === "PENDING_ALLOCATION"
+                            ? "Pending College Allocation"
                             : s.approvalStatus}
                         </Badge>
                       </td>
@@ -894,12 +895,14 @@ export function ApprovalsClient({
                               onClick={() => openApproveStudent(s)}
                               className="bg-emerald-700 hover:bg-emerald-800 text-white"
                             >
-                              {s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT"
+                              {s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT" ||
+                              s.approvalStatus === "PENDING_ALLOCATION"
                                 ? "Assign College & Approve"
                                 : "Approve"}
                             </Button>
                           )}
                           {(s.approvalStatus === "PENDING" ||
+                            s.approvalStatus === "PENDING_ALLOCATION" ||
                             s.approvalStatus === "PENDING_COLLEGE_ASSIGNMENT") && (
                             <Button
                               size="sm"

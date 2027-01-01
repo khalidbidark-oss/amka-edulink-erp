@@ -95,6 +95,20 @@ export async function POST(req: NextRequest) {
 
     const universityId = parsed.universityId || college.universityId;
 
+    const existingDup = await db.course.findFirst({
+      where: {
+        collegeId,
+        code: { equals: parsed.code.trim(), mode: "insensitive" },
+      },
+      select: { id: true, name: true, code: true },
+    });
+    if (existingDup) {
+      return NextResponse.json(
+        { error: `Course "${existingDup.name}" (${existingDup.code}) is already mapped to ${college.name}.` },
+        { status: 409 }
+      );
+    }
+
     const created = await db.course.create({
       data: {
         collegeId,

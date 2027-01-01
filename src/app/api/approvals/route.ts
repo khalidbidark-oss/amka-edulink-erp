@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
         ? { OR: [{ collegeId: ctx.collegeId }, { collegeId: null }] }
         : {}),
       ...(statusFilter === "PENDING"
-        ? { approvalStatus: { in: ["PENDING", "PENDING_COLLEGE_ASSIGNMENT"] } }
+        ? { approvalStatus: { in: ["PENDING", "PENDING_ALLOCATION", "PENDING_COLLEGE_ASSIGNMENT"] } }
         : statusFilter !== "ALL" && ["APPROVED", "REJECTED"].includes(statusFilter)
           ? { approvalStatus: statusFilter }
           : {}),

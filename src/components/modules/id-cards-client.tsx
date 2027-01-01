@@ -30,7 +30,11 @@ import { Badge, Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { Modal } from "@/components/ui/modal";
 import { SmartPhotoUploader, type EnhancedPhotoResult } from "@/components/shared/SmartPhotoUploader";
-import { AcademicCascadeSelector } from "@/components/shared/AcademicCascadeSelector";
+import {
+  AcademicCascadeSelector,
+  type MasterOptionsPayload,
+} from "@/components/shared/AcademicCascadeSelector";
+import { doesStudentCourseMatchFilter } from "@/lib/master-course-resolver";
 import {
   DEFAULT_BACK_INSTRUCTIONS,
   formatValidityDate,
@@ -232,6 +236,7 @@ export function IdCardsClient({
   });
 
   // Filters
+  const [masterOptions, setMasterOptions] = React.useState<MasterOptionsPayload | null>(null);
   const [collegeFilter, setCollegeFilter] = React.useState("");
   const [sessionFilter, setSessionFilter] = React.useState("");
   const [courseFilter, setCourseFilter] = React.useState("");
@@ -331,13 +336,25 @@ export function IdCardsClient({
     () =>
       students.filter((s) => {
         if (sessionFilter && s.sessionId !== sessionFilter) return false;
-        if (courseFilter && s.courseId !== courseFilter) return false;
+        if (
+          courseFilter &&
+          !doesStudentCourseMatchFilter({
+            studentCourseId: s.courseId,
+            studentMasterCourseId: (s.course as { masterCourseId?: string | null })?.masterCourseId ?? null,
+            studentCourseCode: s.course?.code ?? null,
+            selectedCourseId: courseFilter,
+            collegeId: collegeFilter || "ALL",
+            allCourses: masterOptions?.college_courses ?? [],
+          })
+        ) {
+          return false;
+        }
         if (yearFilter && s.currentYear !== Number(yearFilter)) return false;
         if (statusFilter === "ISSUED" && !s.activeCard) return false;
         if (statusFilter === "PENDING" && s.activeCard) return false;
         return true;
       }),
-    [students, sessionFilter, courseFilter, yearFilter, statusFilter]
+    [students, sessionFilter, courseFilter, collegeFilter, masterOptions, yearFilter, statusFilter]
   );
 
   const filteredStaff = React.useMemo(
@@ -591,14 +608,15 @@ export function IdCardsClient({
       {/* TAB 1: Student ID Cards */}
       {tab === "students" && (
         <Card className="p-5 space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-6 gap-2.5 items-end">
-            <div className="lg:col-span-3">
+          <div className="grid grid-cols-1 lg:grid-cols-7 gap-2.5 items-end">
+            <div className="lg:col-span-4">
               <AcademicCascadeSelector
-                showCollege={false}
+                showCollege
                 showSession
                 showCourse
                 showYear
                 allowAllOption
+                onOptionsLoaded={setMasterOptions}
                 value={{
                   collegeId: collegeFilter || "ALL",
                   sessionId: sessionFilter || "ALL",
@@ -606,11 +624,12 @@ export function IdCardsClient({
                   year: yearFilter || "ALL",
                 }}
                 onChange={(next) => {
+                  setCollegeFilter(next.collegeId === "ALL" ? "" : next.collegeId);
                   setSessionFilter(next.sessionId === "ALL" ? "" : next.sessionId);
                   setCourseFilter(next.courseId === "ALL" ? "" : next.courseId);
                   setYearFilter(next.year === "ALL" ? "" : next.year);
                 }}
-                gridClassName="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+                gridClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
               />
             </div>
             <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ISSUED" | "PENDING")} className="h-9 text-xs">
@@ -722,12 +741,22 @@ export function IdCardsClient({
       {tab === "faculty" && (
         <Card className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Select value={facCatFilter} onChange={(e) => setFacCatFilter(e.target.value)} className="h-8 text-xs w-52">
-              <option value="">All Categories</option>
-              <option value="TEACHING">Teaching</option>
-              <option value="EXTERNAL_VISITING">Visiting</option>
-              <option value="NON_TEACHING">Non-Teaching</option>
-            </Select>
+            <div className="flex flex-wrap items-end gap-2.5">
+              <AcademicCascadeSelector
+                showCollege
+                showCourse={false}
+                allowAllOption
+                value={{ collegeId: collegeFilter || "ALL" }}
+                onChange={(next) => setCollegeFilter(next.collegeId === "ALL" ? "" : next.collegeId)}
+                gridClassName="grid grid-cols-1"
+              />
+              <Select value={facCatFilter} onChange={(e) => setFacCatFilter(e.target.value)} className="h-9 text-xs w-52">
+                <option value="">All Categories</option>
+                <option value="TEACHING">Teaching</option>
+                <option value="EXTERNAL_VISITING">Visiting</option>
+                <option value="NON_TEACHING">Non-Teaching</option>
+              </Select>
+            </div>
             {canManage && selectedStaffIds.length > 0 && (
               <div className="flex gap-2">
                 <Button size="sm" disabled={issuing} onClick={() => issueCards("STAFF", selectedStaffIds)}>Issue Selected ({selectedStaffIds.length})</Button>
@@ -777,9 +806,21 @@ export function IdCardsClient({
       {/* TAB 3: Issued Register, Reissue & Revoke */}
       {tab === "register" && (
         <Card className="p-5 space-y-4">
-          <div className="relative w-72">
-            <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-slate-400" />
-            <Input placeholder="Search card no, name, ID..." value={regSearch} onChange={(e) => setRegSearch(e.target.value)} className="pl-8 h-8 text-xs" />
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-64">
+              <AcademicCascadeSelector
+                showCollege
+                showCourse={false}
+                allowAllOption
+                value={{ collegeId: collegeFilter || "ALL" }}
+                onChange={(next) => setCollegeFilter(next.collegeId === "ALL" ? "" : next.collegeId)}
+                gridClassName="grid grid-cols-1"
+              />
+            </div>
+            <div className="relative w-72">
+              <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+              <Input placeholder="Search card no, name, ID..." value={regSearch} onChange={(e) => setRegSearch(e.target.value)} className="pl-8 h-9 text-xs" />
+            </div>
           </div>
           <div className="overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full text-xs text-left">

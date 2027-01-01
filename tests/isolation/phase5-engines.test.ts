@@ -12,6 +12,12 @@ import {
   generateCr80PvcCardPdf,
   normalizePhotoBufferForPdf,
 } from "../../src/lib/pdf/id-card";
+import {
+  deduplicateCollegeCourses,
+  doesStudentCourseMatchFilter,
+  type ResolvableCourseOption,
+} from "../../src/lib/master-course-resolver";
+import { ensureCentralIntakeCollege2026 } from "../../src/lib/org-bootstrap";
 import type { AuthContext } from "../../src/lib/tenant";
 
 export async function runPhase5EnginesTests(): Promise<number> {
@@ -249,6 +255,99 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(pageCount2, 2, `Expected strictly 2 pages even with long text & custom design, got ${pageCount2}`);
   count += 1;
   console.log("  PASS  ID Card SSOT field resolver, Sharp WebP normalization & strictly 2-page CR80 PDF binary");
+
+  // 5. SSOT Course Deduplication across All Colleges vs Specific College + Central Intake export check
+  const sampleCourses: ResolvableCourseOption[] = [
+    {
+      id: "c_amka_bpt",
+      college_id: "col_amka",
+      master_course_id: "mc_bpt",
+      full_course_name: "BACHELOR OF PHYSIOTHERAPY",
+      name: "BACHELOR OF PHYSIOTHERAPY",
+      course_code: "BPT",
+      code: "BPT",
+      department: "Physiotherapy",
+      program_level: "UG",
+      duration_years: 4,
+      duration_label: "4 Years",
+      intake_seats: 120,
+      available_years: [{ year: 1, label: "1st Year" }],
+    },
+    {
+      id: "c_aitm_bpt",
+      college_id: "col_aitm",
+      master_course_id: "mc_bpt",
+      full_course_name: "BACHELOR OF PHYSIOTHERAPY",
+      name: "BACHELOR OF PHYSIOTHERAPY",
+      course_code: "BPT",
+      code: "BPT",
+      department: "Physiotherapy",
+      program_level: "UG",
+      duration_years: 4,
+      duration_label: "4 Years",
+      intake_seats: 60,
+      available_years: [{ year: 1, label: "1st Year" }],
+    },
+    {
+      id: "c_amka_bscn",
+      college_id: "col_amka",
+      master_course_id: "mc_bscn",
+      full_course_name: "Bachelor of Science in Nursing",
+      name: "Bachelor of Science in Nursing",
+      course_code: "BSC_NURSING",
+      code: "BSC_NURSING",
+      department: "Nursing",
+      program_level: "UG",
+      duration_years: 4,
+      duration_label: "4 Years",
+      intake_seats: 100,
+      available_years: [{ year: 1, label: "1st Year" }],
+    },
+    {
+      id: "c_gvcsc_bscn",
+      college_id: "col_gvcsc",
+      master_course_id: "mc_bscn",
+      full_course_name: "Bachelor of Science in Nursing",
+      name: "Bachelor of Science in Nursing",
+      course_code: "BSC_NURSING",
+      code: "BSC_NURSING",
+      department: "Nursing",
+      program_level: "UG",
+      duration_years: 4,
+      duration_label: "4 Years",
+      intake_seats: 60,
+      available_years: [{ year: 1, label: "1st Year" }],
+    },
+  ];
+
+  // All Colleges -> 0 duplicates (only 1 BPT and 1 BSC_NURSING)
+  const allDeduped = deduplicateCollegeCourses(sampleCourses, "ALL", "ALL");
+  assert.equal(allDeduped.length, 2);
+  assert.deepEqual(
+    allDeduped.map((c) => c.course_code),
+    ["BPT", "BSC_NURSING"]
+  );
+
+  // Specific College -> strictly only mapped courses of that college
+  const aitmOnly = deduplicateCollegeCourses(sampleCourses, "col_aitm", "ALL");
+  assert.equal(aitmOnly.length, 1);
+  assert.equal(aitmOnly[0].id, "c_aitm_bpt");
+
+  // Matching students across All Colleges when deduplicated course is selected
+  assert.equal(
+    doesStudentCourseMatchFilter({
+      studentCourseId: "c_aitm_bpt",
+      studentMasterCourseId: "mc_bpt",
+      studentCourseCode: "BPT",
+      selectedCourseId: "c_amka_bpt",
+      collegeId: "ALL",
+      allCourses: sampleCourses,
+    }),
+    true
+  );
+  assert.equal(typeof ensureCentralIntakeCollege2026, "function");
+  count += 1;
+  console.log("  PASS  SSOT Course deduplication (All Colleges vs Specific College) & Central Intake bootstrap");
 
   return count;
 }

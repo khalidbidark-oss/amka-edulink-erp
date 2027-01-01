@@ -7,10 +7,12 @@ import { buildSelfCollegeWhere } from "@/lib/tenant";
 import { collegeSchema } from "@/lib/validators/phase1";
 import { slugify } from "@/lib/utils";
 import { ensureSingleCollegeAccounts } from "@/lib/accounts-bootstrap";
+import { ensureMultiOrgPhase2Schema } from "@/lib/org-bootstrap";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("colleges:read");
+    await ensureMultiOrgPhase2Schema();
     const { searchParams } = req.nextUrl;
     const { page, limit, skip, search } = parsePagination(searchParams);
     const statusFilter = searchParams.get("status");
@@ -38,8 +40,8 @@ export async function GET(req: NextRequest) {
     if (all) {
       const data = await db.college.findMany({
         where,
-        orderBy: { name: "asc" },
-        select: { id: true, name: true, code: true, universityId: true, city: true, state: true },
+        orderBy: [{ isCentralIntake: "desc" }, { name: "asc" }],
+        select: { id: true, name: true, code: true, universityId: true, city: true, state: true, isCentralIntake: true },
       });
       return NextResponse.json({ data, total: data.length });
     }
@@ -49,7 +51,7 @@ export async function GET(req: NextRequest) {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ isCentralIntake: "desc" }, { createdAt: "desc" }],
         include: {
           university: { select: { id: true, name: true, code: true } },
           _count: { select: { courses: true, users: true, sessions: true } },

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 
 let phase2ReadyPromise: Promise<void> | null = null;
+let centralIntakePromise: Promise<string | null> | null = null;
 
 /**
  * Idempotent runtime DDL + safe backfill for Phase 2 Multi-Organization & Multi-Campus schema.
@@ -183,6 +184,7 @@ export async function ensureMultiOrgPhase2Schema(): Promise<void> {
           `UPDATE "Student" SET "organization_id" = $1 WHERE "organization_id" IS NULL;`,
           primaryOrg.id
         );
+        await ensureCentralIntakeCollege2026(primaryOrg.id);
       } catch (err) {
         phase2ReadyPromise = null;
         throw err;
@@ -190,4 +192,152 @@ export async function ensureMultiOrgPhase2Schema(): Promise<void> {
     })();
   }
   return phase2ReadyPromise;
+}
+
+/**
+ * Ensures the official "AMKA EduLink" Central Intake College (isCentralIntake=true)
+ * exists and has all active MasterCourse entries mapped without duplicates.
+ * Returns the AMKA EduLink College ID.
+ */
+export async function ensureCentralIntakeCollege2026(
+  primaryOrgId?: string
+): Promise<string | null> {
+  if (!centralIntakePromise) {
+    centralIntakePromise = (async () => {
+      try {
+        await db.$executeRawUnsafe(
+          `ALTER TABLE "College" ADD COLUMN IF NOT EXISTS "is_central_intake" BOOLEAN NOT NULL DEFAULT false;`
+        );
+
+        const orgId =
+          primaryOrgId ??
+          (
+            await db.organization.findFirst({
+              where: { OR: [{ code: "ORG-AMKA" }, { isPrimary: true }] },
+              select: { id: true },
+            })
+          )?.id ??
+          null;
+
+        let central = await db.college.findFirst({
+          where: { OR: [{ isCentralIntake: true }, { code: "AMKA-EDULINK" }] },
+          select: { id: true, universityId: true, isCentralIntake: true },
+        });
+
+        if (!central) {
+          let univ = await db.university.findFirst({
+            where: { isActive: true },
+            orderBy: { createdAt: "asc" },
+            select: { id: true },
+          });
+          if (!univ) {
+            univ = await db.university.upsert({
+              where: { code: "AMKA-UNIV" },
+              update: {},
+              create: {
+                name: "AMKA EduLink Central University",
+                code: "AMKA-UNIV",
+                city: "Bidar",
+                state: "Karnataka",
+                isActive: true,
+              },
+              select: { id: true },
+            });
+          }
+
+          central = await db.college.create({
+            data: {
+              organizationId: orgId,
+              universityId: univ.id,
+              name: "AMKA EduLink",
+              code: "AMKA-EDULINK",
+              slug: "amka-edulink",
+              address: "AMKA EduLink Central Admissions HQ",
+              city: "Bidar",
+              state: "Karnataka",
+              contactEmail: "admissions@amkaedulink.in",
+              contactPhone: "+91 9800000001",
+              isCentralIntake: true,
+              isActive: true,
+            },
+            select: { id: true, universityId: true, isCentralIntake: true },
+          });
+        } else if (!central.isCentralIntake) {
+          await db.college.update({
+            where: { id: central.id },
+            data: {
+              isCentralIntake: true,
+              isActive: true,
+              ...(orgId ? { organizationId: orgId } : {}),
+            },
+          });
+        }
+
+        // Idempotently map all active MasterCourses to AMKA EduLink (zero duplicates)
+        const [masterCourses, existingCourses] = await Promise.all([
+          db.masterCourse.findMany({
+            where: { isActive: true },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              department: true,
+              level: true,
+              durationYears: true,
+              durationMonthsExtra: true,
+              durationLabel: true,
+              eligibility: true,
+              description: true,
+            },
+          }),
+          db.course.findMany({
+            where: { collegeId: central.id },
+            select: { id: true, masterCourseId: true, code: true },
+          }),
+        ]);
+
+        const mappedMcIds = new Set(
+          existingCourses.map((c) => c.masterCourseId).filter(Boolean) as string[]
+        );
+        const mappedCodes = new Set(
+          existingCourses.map((c) => c.code.trim().toUpperCase())
+        );
+
+        for (const mc of masterCourses) {
+          const normCode = mc.code.trim().toUpperCase();
+          if (mappedMcIds.has(mc.id) || mappedCodes.has(normCode)) continue;
+          const durationMonths =
+            Math.max(1, mc.durationYears || 1) * 12 + (mc.durationMonthsExtra || 0);
+          await db.course.create({
+            data: {
+              collegeId: central.id,
+              universityId: central.universityId,
+              masterCourseId: mc.id,
+              department: mc.department,
+              code: mc.code,
+              name: mc.name,
+              level: mc.level,
+              durationMonths,
+              customDurationYears: mc.durationYears,
+              customDurationMonthsExtra: mc.durationMonthsExtra,
+              customDurationLabel: mc.durationLabel,
+              totalSeats: 120,
+              eligibility: mc.eligibility || "As per norms",
+              description: mc.description,
+              admissionsOpen: true,
+              isActive: true,
+            },
+          });
+          mappedMcIds.add(mc.id);
+          mappedCodes.add(normCode);
+        }
+
+        return central.id;
+      } catch (err) {
+        centralIntakePromise = null;
+        throw err;
+      }
+    })();
+  }
+  return centralIntakePromise;
 }

@@ -28,6 +28,7 @@ interface College {
   contactEmail: string;
   contactPhone: string;
   website: string | null;
+  isCentralIntake?: boolean;
   isActive: boolean;
   university: { id: string; name: string; code: string };
   _count?: { courses: number; users: number; sessions: number };
@@ -259,7 +260,14 @@ export function CollegesClient({ canWrite }: { canWrite: boolean }) {
                 {items.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/60">
                     <td className="px-5 py-3.5">
-                      <p className="font-medium text-slate-900">{c.name}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-medium text-slate-900">{c.name}</p>
+                        {c.isCentralIntake && (
+                          <Badge variant="info" className="bg-blue-50 text-blue-800 border-blue-200 text-[10px]">
+                            Central Intake HQ
+                          </Badge>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500">
                         {c.city}, {c.state}
                       </p>

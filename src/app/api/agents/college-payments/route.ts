@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
         orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
       }),
       db.college.findMany({
-        where: { isActive: true },
+        where: { isActive: true, isCentralIntake: false },
         select: { id: true, name: true, code: true },
         orderBy: { name: "asc" },
       }),

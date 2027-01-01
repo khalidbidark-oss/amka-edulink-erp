@@ -15,6 +15,7 @@ import {
 } from "@/lib/registration-level";
 import { getPublicSiteSettings } from "@/lib/site-settings";
 import { ensureAgents2026Schema } from "@/lib/agents-schema-bootstrap";
+import { ensureCentralIntakeCollege2026 } from "@/lib/org-bootstrap";
 
 export const dynamic = "force-dynamic";
 
@@ -106,24 +107,47 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Please enter a valid date of birth." }, { status: 400 });
     }
 
-    // Resolve college from selected active Course OR mapped MasterCourse offering
-    let course = await db.course.findFirst({
-      where: {
-        OR: [{ id: parsed.courseId }, { masterCourseId: parsed.courseId }],
-        isActive: true,
-        college: { isActive: true },
-      },
-      orderBy: { createdAt: "asc" },
-      select: {
-        id: true,
-        name: true,
-        level: true,
-        collegeId: true,
-        college: {
-          select: { id: true, name: true, code: true, contactPhone: true, isActive: true },
+    // Stage 1 Central Intake: Always land public registrations in AMKA EduLink first
+    const centralCollegeId = await ensureCentralIntakeCollege2026();
+
+    let course = centralCollegeId
+      ? await db.course.findFirst({
+          where: {
+            collegeId: centralCollegeId,
+            OR: [{ id: parsed.courseId }, { masterCourseId: parsed.courseId }],
+            isActive: true,
+          },
+          select: {
+            id: true,
+            name: true,
+            level: true,
+            collegeId: true,
+            college: {
+              select: { id: true, name: true, code: true, contactPhone: true, isActive: true },
+            },
+          },
+        })
+      : null;
+
+    if (!course) {
+      course = await db.course.findFirst({
+        where: {
+          OR: [{ id: parsed.courseId }, { masterCourseId: parsed.courseId }],
+          isActive: true,
+          college: { isActive: true },
         },
-      },
-    });
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          name: true,
+          level: true,
+          collegeId: true,
+          college: {
+            select: { id: true, name: true, code: true, contactPhone: true, isActive: true },
+          },
+        },
+      });
+    }
 
     if (!course) {
       // Allow registering interest even for a newly added Master Course before college mapping
@@ -138,7 +162,7 @@ export async function POST(req: NextRequest) {
         );
       }
       const fallbackCollege = await db.college.findFirst({
-        where: { isActive: true },
+        where: { isActive: true, ...(centralCollegeId ? { id: centralCollegeId } : {}) },
         orderBy: { name: "asc" },
         select: { id: true, name: true, code: true, contactPhone: true, isActive: true },
       });
@@ -156,6 +180,8 @@ export async function POST(req: NextRequest) {
         college: fallbackCollege,
       };
     }
+
+    const intakeCollegeId = centralCollegeId ?? course.collegeId;
 
     // Strictly calculate 12th % from ONLY the 4 12th subjects (NEVER include 10th!)
     const totalFourSubjects =
@@ -206,9 +232,11 @@ export async function POST(req: NextRequest) {
 
     const lead = await db.lead.create({
       data: {
-        collegeId: course.collegeId,
+        collegeId: intakeCollegeId,
         courseId: course.id || null,
         agentId: referredAgent?.id ?? null,
+        approvalStatus: "PENDING_ALLOCATION",
+        collegeAssigned: false,
         fullName: parsed.fullName,
         fatherName: parsed.fatherName,
         motherName: parsed.motherName,
@@ -228,7 +256,6 @@ export async function POST(req: NextRequest) {
         aadhaarAddress: parsed.aadhaarAddress,
         source: referredAgent ? LeadSource.AGENT : LeadSource.WEBSITE,
         status: LeadStatus.NEW,
-        approvalStatus: "PENDING",
         notes: summaryLines.join("\n"),
       },
       select: {
