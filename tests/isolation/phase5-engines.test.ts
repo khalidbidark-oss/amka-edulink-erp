@@ -189,9 +189,66 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(cr80Pdf.subarray(0, 5).toString("ascii"), "%PDF-");
   const pdfLatin1 = cr80Pdf.toString("latin1");
   assert.equal(pdfLatin1.includes("Â·"), false);
+  const pageCount1 = (pdfLatin1.match(/\/Type\s*\/Page\b/g) ?? []).length;
+  assert.equal(pageCount1, 2, `Expected strictly 2 pages in CR80 PDF, got ${pageCount1}`);
   assert.ok(cr80Pdf.length > 2500);
+
+  // Stress test: long text + all 13 fields + custom Design Config -> STILL strictly 2 pages
+  const allFieldsEnabled = [
+    { key: "fullName", label: "Student Name", enabled: true, side: "FRONT" as const, order: 1 },
+    { key: "registrationNo", label: "Reg / Enroll No", enabled: true, side: "FRONT" as const, order: 2 },
+    { key: "courseAndYear", label: "Course & Year", enabled: true, side: "FRONT" as const, order: 3 },
+    { key: "dob", label: "Date of Birth", enabled: true, side: "FRONT" as const, order: 4 },
+    { key: "fatherName", label: "Father Name", enabled: true, side: "FRONT" as const, order: 5 },
+    { key: "bloodGroup", label: "Blood Group", enabled: true, side: "FRONT" as const, order: 6 },
+    { key: "academicSession", label: "Session", enabled: true, side: "FRONT" as const, order: 7 },
+    { key: "campusSection", label: "Campus / Sec", enabled: true, side: "FRONT" as const, order: 8 },
+    { key: "phone", label: "Mobile No", enabled: true, side: "FRONT" as const, order: 9 },
+    { key: "address", label: "Address", enabled: true, side: "BACK" as const, order: 10 },
+    { key: "collegeName", label: "College", enabled: true, side: "BACK" as const, order: 11 },
+    { key: "validUntil", label: "Valid Upto", enabled: true, side: "BACK" as const, order: 12 },
+    { key: "emergencyContact", label: "Emergency", enabled: true, side: "BACK" as const, order: 13 },
+  ];
+  const customCr80Pdf = await generateCr80PvcCardPdf({
+    cardNo: "AMKA-ID-2026-9999",
+    qrToken: "qr_test_token_custom_99",
+    holderType: "STUDENT",
+    fullName: "Mohammed Abdul Rahman Siddiqui Al-Qureshi",
+    identifier: "AMKA-2026-VERY-LONG-REG-9999",
+    subtitle: "Bachelor of Science in Medical Laboratory Technology & Clinical Diagnostics (Year 3)",
+    phone: "9876543210",
+    dob: "2004-11-22",
+    fatherName: "Abdul Kareem Siddiqui",
+    bloodGroup: "AB+",
+    academicSession: "2026-27",
+    campusSection: "Bidar Main Campus / Section B",
+    studentAddress: "House No 12-4-88, Near Central Bus Stand, Mailoor Cross, Bidar, Karnataka 585403",
+    validUntil: new Date("2030-05-31"),
+    collegeName: "AMKA Institute of Nursing & Allied Health Sciences Bidar",
+    collegeCode: "AINAHS-01",
+    collegeAddress: "Plot 45, Industrial Area, Naubad, Bidar, Karnataka - 585402",
+    collegePhone: "9800000001",
+    photoBuffer: normalizedPhoto,
+    fieldConfigJson: allFieldsEnabled,
+    designConfigJson: {
+      fontFamily: "TIMES",
+      photoPosition: "RIGHT",
+      photoShape: "CIRCLE",
+      detailsAlign: "center",
+      headerBgColor: "#065f46",
+      accentColor: "#059669",
+      nameColor: "#064e3b",
+      studentNameSize: 10,
+      fieldTextSize: 6.5,
+    },
+  });
+  assert.equal(customCr80Pdf.subarray(0, 5).toString("ascii"), "%PDF-");
+  const customLatin1 = customCr80Pdf.toString("latin1");
+  assert.equal(customLatin1.includes("Â·"), false);
+  const pageCount2 = (customLatin1.match(/\/Type\s*\/Page\b/g) ?? []).length;
+  assert.equal(pageCount2, 2, `Expected strictly 2 pages even with long text & custom design, got ${pageCount2}`);
   count += 1;
-  console.log("  PASS  ID Card SSOT field resolver, Sharp WebP normalization & CR80 PDF binary");
+  console.log("  PASS  ID Card SSOT field resolver, Sharp WebP normalization & strictly 2-page CR80 PDF binary");
 
   return count;
 }

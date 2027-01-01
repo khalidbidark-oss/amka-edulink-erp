@@ -31,6 +31,7 @@ const templateSchema = z.object({
     )
     .optional()
     .nullable(),
+  designConfigJson: z.record(z.unknown()).optional().nullable(),
 });
 
 export async function GET() {
@@ -92,6 +93,9 @@ export async function POST(req: NextRequest) {
             ...(parsed.fieldConfigJson !== undefined
               ? { fieldConfigJson: parsed.fieldConfigJson as object }
               : {}),
+            ...(parsed.designConfigJson !== undefined
+              ? { designConfigJson: parsed.designConfigJson as object }
+              : {}),
           },
         })
       : await db.idCardTemplate.create({
@@ -108,6 +112,9 @@ export async function POST(req: NextRequest) {
             validityLabel: parsed.validityLabel || null,
             ...(parsed.fieldConfigJson !== undefined
               ? { fieldConfigJson: parsed.fieldConfigJson as object }
+              : {}),
+            ...(parsed.designConfigJson !== undefined
+              ? { designConfigJson: parsed.designConfigJson as object }
               : {}),
           },
         });

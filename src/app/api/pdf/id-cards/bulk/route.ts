@@ -122,6 +122,7 @@ export async function GET(req: NextRequest) {
           showHostelBusBadge: tpl?.showHostelBusBadge ?? true,
           backSideInstructions: tpl?.backSideInstructions ?? null,
           fieldConfigJson: tpl?.fieldConfigJson ?? null,
+          designConfigJson: tpl?.designConfigJson ?? null,
           photoBuffer,
           logoBuffer,
           signatureBuffer: dataUriToBuffer(tpl?.principalSignatureData),

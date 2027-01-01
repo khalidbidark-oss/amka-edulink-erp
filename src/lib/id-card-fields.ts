@@ -80,6 +80,9 @@ export async function ensureIdCardFieldConfigSchema(): Promise<void> {
         await db.$executeRawUnsafe(
           `ALTER TABLE "id_card_templates" ADD COLUMN IF NOT EXISTS "field_config_json" JSONB;`
         );
+        await db.$executeRawUnsafe(
+          `ALTER TABLE "id_card_templates" ADD COLUMN IF NOT EXISTS "design_config_json" JSONB;`
+        );
       } catch (err) {
         idCardSchemaReadyPromise = null;
         throw err;

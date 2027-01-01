@@ -39,10 +39,16 @@ import {
 } from "@/lib/id-cards-2026";
 import {
   DEFAULT_ID_CARD_FIELD_CONFIG,
-  resolveIdCardFields,
   sanitizeIdCardFieldConfig,
   type IdCardFieldConfigItem,
 } from "@/lib/id-card-fields";
+import {
+  DEFAULT_ID_CARD_DESIGN_CONFIG,
+  ID_CARD_COLOR_PRESETS,
+  sanitizeIdCardDesignConfig,
+  type IdCardDesignConfig,
+} from "@/lib/id-card-design";
+import { IdCardLivePreview } from "@/components/shared/IdCardLivePreview";
 import { cn } from "@/lib/utils";
 
 type TabId = "students" | "faculty" | "register" | "templates";
@@ -141,10 +147,10 @@ interface TemplateRow {
   principalSignatureData: string | null;
   validityLabel: string | null;
   fieldConfigJson?: unknown;
+  designConfigJson?: unknown;
 }
 
 function CardPreview({ card, template }: { card: IdCardRecord; template?: TemplateRow | null }) {
-  const accent = template?.accentColor || (card.holderType === "STUDENT" ? "#1e3a8a" : "#0f172a");
   const name = card.student?.fullName ?? card.staff?.fullName ?? "Holder";
   const idCode = card.student?.enrollmentNo ?? card.staff?.employeeCode ?? "—";
   const sub = card.student
@@ -155,95 +161,42 @@ function CardPreview({ card, template }: { card: IdCardRecord; template?: Templa
     ? [card.student.hostelAllocations.length > 0 ? "HOSTELLER" : "", card.student.transportAllocations.length > 0 ? "BUS PASS" : ""].filter(Boolean).join(" · ")
     : "";
 
-  const resolved =
-    card.holderType === "STUDENT" && card.student
-      ? resolveIdCardFields(
-          {
-            fullName: name,
-            registrationNo: idCode,
-            courseAndYear: sub,
-            bloodGroup: template?.showBloodGroup === false ? null : blood,
-            cardNo: card.cardNo,
-            validUntil: card.validUntil,
-          },
-          template?.fieldConfigJson
-        )
-      : null;
-
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {/* FRONT */}
-      <div className="rounded-xl border border-slate-300 bg-white shadow-md overflow-hidden aspect-[85.6/54] flex flex-col">
-        <div style={{ backgroundColor: accent }} className="px-3.5 py-2 text-white flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold truncate">{card.college.name}</p>
-            <p className="text-[8px] opacity-85">{card.holderType === "STUDENT" ? "STUDENT IDENTITY CARD" : "FACULTY / STAFF ID CARD"}</p>
-          </div>
-          <span className="rounded bg-white/20 px-2 py-0.5 text-[8px] font-bold">{card.holderType === "STUDENT" ? "STUDENT" : "FACULTY"}</span>
-        </div>
-        <div className="flex-1 p-3 flex items-center gap-3">
-          <div className="h-20 w-16 shrink-0 rounded-md border border-slate-300 bg-slate-100 overflow-hidden flex items-center justify-center">
-            {card.photoUrl ? (
-              <img src={card.photoUrl} alt={name} className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-sm font-bold text-slate-400">{name.slice(0, 2).toUpperCase()}</span>
-            )}
-          </div>
-          <div className="min-w-0 text-[10px] space-y-0.5">
-            {resolved ? (
-              resolved.frontFields.map((f) => (
-                <p
-                  key={f.key}
-                  className={cn(
-                    "truncate",
-                    f.key === "fullName"
-                      ? "text-xs font-bold text-slate-900"
-                      : f.key === "registrationNo"
-                        ? "font-mono font-bold"
-                        : f.key === "bloodGroup"
-                          ? "text-red-700 font-semibold"
-                          : "text-slate-700"
-                  )}
-                  style={f.key === "registrationNo" ? { color: accent } : undefined}
-                >
-                  {f.key !== "fullName" && f.key !== "registrationNo" ? `${f.label}: ` : ""}
-                  {f.value}
-                </p>
-              ))
-            ) : (
-              <>
-                <p className="text-xs font-bold text-slate-900 truncate">{name}</p>
-                <p style={{ color: accent }} className="font-mono font-bold">{idCode}</p>
-                <p className="text-slate-600 truncate">{sub}</p>
-                {blood && <p className="text-red-700 font-semibold">Blood Group: {blood}</p>}
-              </>
-            )}
-            {tag && <p className="text-emerald-700 font-bold text-[9px]">{tag}</p>}
-          </div>
-        </div>
-        <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[9px]">
-          <span className="font-mono font-bold text-slate-700">{card.cardNo}</span>
-          <span className="text-slate-500">{template?.validityLabel || `Valid: ${formatValidityDate(card.validUntil)}`}</span>
-        </div>
-      </div>
-
-      {/* BACK */}
-      <div className="rounded-xl border border-slate-300 bg-white shadow-md overflow-hidden aspect-[85.6/54] flex flex-col">
-        <div style={{ backgroundColor: accent }} className="px-3 py-1.5 text-white text-center text-[9px] font-bold tracking-wide">
-          TERMS, RULES &amp; RETURN ADDRESS
-        </div>
-        <div className="flex-1 p-3 text-[9px] text-slate-600 whitespace-pre-line leading-relaxed overflow-hidden">
-          {template?.backSideInstructions || DEFAULT_BACK_INSTRUCTIONS}
-        </div>
-        <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[9px]">
-          <div className="min-w-0 pr-2">
-            {card.college.contactPhone && <p className="font-bold text-red-700">Emergency: {card.college.contactPhone}</p>}
-            <p className="text-slate-500 truncate">{card.college.address || card.college.name}</p>
-          </div>
-          <a href={`/verify/id/${card.qrToken}`} target="_blank" rel="noopener noreferrer" className="shrink-0 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 font-semibold text-blue-900">
-            <QrCode className="h-3 w-3" /> Verify QR
-          </a>
-        </div>
+    <div className="space-y-3">
+      <IdCardLivePreview
+        collegeName={card.college.name}
+        collegeCode={card.college.code}
+        collegeAddress={card.college.address}
+        collegePhone={card.college.contactPhone}
+        holderType={card.holderType}
+        cardNo={card.cardNo}
+        fullName={name}
+        identifier={idCode}
+        courseAndYear={sub}
+        bloodGroup={template?.showBloodGroup === false ? null : blood}
+        validUntil={card.validUntil}
+        validityLabel={template?.validityLabel}
+        photoUrl={card.photoUrl}
+        hostelBusTag={template?.showHostelBusBadge !== false ? tag : ""}
+        backSideInstructions={template?.backSideInstructions}
+        principalSignatureData={template?.principalSignatureData}
+        fieldConfigJson={template?.fieldConfigJson}
+        designConfigJson={sanitizeIdCardDesignConfig(
+          template?.designConfigJson,
+          template?.accentColor,
+          template?.orientation
+        )}
+        showEmergencyPhone={template?.showEmergencyPhone ?? true}
+      />
+      <div className="flex justify-end">
+        <a
+          href={`/verify/id/${card.qrToken}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-900 hover:bg-slate-50"
+        >
+          <QrCode className="h-3.5 w-3.5" /> Open Public QR Verification Page
+        </a>
       </div>
     </div>
   );
@@ -322,6 +275,7 @@ export function IdCardsClient({
     validityLabel: "Valid: 2026–2027",
     principalSignatureData: "" as string | null,
     fieldConfigJson: DEFAULT_ID_CARD_FIELD_CONFIG as IdCardFieldConfigItem[],
+    designConfigJson: DEFAULT_ID_CARD_DESIGN_CONFIG as IdCardDesignConfig,
   });
   const [savingTpl, setSavingTpl] = React.useState(false);
 
@@ -364,6 +318,11 @@ export function IdCardsClient({
         validityLabel: match.validityLabel || "",
         principalSignatureData: match.principalSignatureData || "",
         fieldConfigJson: sanitizeIdCardFieldConfig(match.fieldConfigJson),
+        designConfigJson: sanitizeIdCardDesignConfig(
+          match.designConfigJson,
+          match.accentColor,
+          match.orientation
+        ),
       });
     }
   }, [templates, tplCollegeId, tplCardFor]);
@@ -866,33 +825,564 @@ export function IdCardsClient({
         </Card>
       )}
 
-      {/* TAB 4: Super Admin Template Customizer */}
+      {/* TAB 4: Super Admin Template & Design Customizer */}
       {tab === "templates" && isSuperAdmin && (
-        <Card className="p-6 max-w-3xl space-y-4">
-          <h2 className="text-base font-bold text-slate-900">College ID Card Template Customizer (Super Admin)</h2>
-          <form onSubmit={saveTemplate} className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <div>
-                <AcademicCascadeSelector
-                  value={{ collegeId: tplCollegeId || "ALL" }}
-                  onChange={(next) =>
-                    setTplCollegeId(next.collegeId === "ALL" ? "" : next.collegeId)
-                  }
-                  showCollege={true}
-                  showCourse={false}
-                  allowAllOption={true}
-                  gridClassName="grid grid-cols-1"
-                />
-              </div>
-              <div><Label>Card For</Label><Select value={tplCardFor} onChange={(e) => setTplCardFor(e.target.value as "STUDENT" | "STAFF")} className="mt-1"><option value="STUDENT">Student Card</option><option value="STAFF">Faculty / Staff Card</option></Select></div>
-              <div><Label>Orientation</Label><Select value={tplForm.orientation} onChange={(e) => setTplForm((f) => ({ ...f, orientation: e.target.value as "PORTRAIT" | "LANDSCAPE" }))} className="mt-1"><option value="LANDSCAPE">Landscape (85.6×54mm)</option><option value="PORTRAIT">Portrait (54×85.6mm)</option></Select></div>
-              <div><Label>Accent Color</Label><Input type="color" value={tplForm.accentColor} onChange={(e) => setTplForm((f) => ({ ...f, accentColor: e.target.value }))} className="mt-1 h-9 p-1" /></div>
-              <div className="sm:col-span-2"><Label>Validity Label</Label><Input placeholder="Valid: 2026–2027" value={tplForm.validityLabel} onChange={(e) => setTplForm((f) => ({ ...f, validityLabel: e.target.value }))} className="mt-1" /></div>
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <Card className="p-5 xl:col-span-7 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900">
+                College ID Card Design &amp; Field Customizer (Super Admin)
+              </h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setTplForm((f) => ({
+                    ...f,
+                    orientation: DEFAULT_ID_CARD_DESIGN_CONFIG.orientation,
+                    accentColor: DEFAULT_ID_CARD_DESIGN_CONFIG.headerBgColor,
+                    fieldConfigJson: DEFAULT_ID_CARD_FIELD_CONFIG,
+                    designConfigJson: DEFAULT_ID_CARD_DESIGN_CONFIG,
+                  }))
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" /> Reset to Clean Default
+              </button>
             </div>
 
-            {tplCardFor === "STUDENT" && (
+            <form onSubmit={saveTemplate} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div>
+                  <AcademicCascadeSelector
+                    value={{ collegeId: tplCollegeId || "ALL" }}
+                    onChange={(next) =>
+                      setTplCollegeId(next.collegeId === "ALL" ? "" : next.collegeId)
+                    }
+                    showCollege={true}
+                    showCourse={false}
+                    allowAllOption={true}
+                    gridClassName="grid grid-cols-1"
+                  />
+                </div>
+                <div>
+                  <Label>Card For</Label>
+                  <Select
+                    value={tplCardFor}
+                    onChange={(e) => setTplCardFor(e.target.value as "STUDENT" | "STAFF")}
+                    className="mt-1"
+                  >
+                    <option value="STUDENT">Student Card</option>
+                    <option value="STAFF">Faculty / Staff Card</option>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Orientation</Label>
+                  <Select
+                    value={tplForm.designConfigJson.orientation}
+                    onChange={(e) => {
+                      const nextOrient = e.target.value as "PORTRAIT" | "LANDSCAPE";
+                      setTplForm((f) => ({
+                        ...f,
+                        orientation: nextOrient,
+                        designConfigJson: { ...f.designConfigJson, orientation: nextOrient },
+                      }));
+                    }}
+                    className="mt-1"
+                  >
+                    <option value="LANDSCAPE">Landscape (85.6×54mm)</option>
+                    <option value="PORTRAIT">Portrait (54×85.6mm)</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-3">
+                  <Label>Validity Label</Label>
+                  <Input
+                    placeholder="Valid: 2026–2027"
+                    value={tplForm.validityLabel}
+                    onChange={(e) => setTplForm((f) => ({ ...f, validityLabel: e.target.value }))}
+                    className="mt-1"
+                  />
+                </div>
+              </div>
+
+              {/* Quick Theme Presets */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  Color Theme Presets (1-Click Apply)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {ID_CARD_COLOR_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        setTplForm((f) => ({
+                          ...f,
+                          accentColor: preset.accentColor,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            headerBgColor: preset.headerBgColor,
+                            headerTextColor: preset.headerTextColor,
+                            accentColor: preset.accentColor,
+                            cardBgColor: preset.cardBgColor,
+                            nameColor: preset.nameColor,
+                            labelColor: preset.labelColor,
+                            valueColor: preset.valueColor,
+                            footerBgColor: preset.footerBgColor,
+                            footerTextColor: preset.footerTextColor,
+                          },
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-blue-400 cursor-pointer"
+                    >
+                      <span
+                        className="h-3.5 w-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: preset.headerBgColor }}
+                      />
+                      {preset.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Layout, Photo Placement & Alignments */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  Layout, Photo Placement &amp; Alignment Controls
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <Label>Photo Position</Label>
+                    <Select
+                      value={tplForm.designConfigJson.photoPosition}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            photoPosition: e.target.value as IdCardDesignConfig["photoPosition"],
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    >
+                      <option value="LEFT">Left</option>
+                      <option value="RIGHT">Right</option>
+                      <option value="TOP_CENTER">Top-Center</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Photo Shape</Label>
+                    <Select
+                      value={tplForm.designConfigJson.photoShape}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            photoShape: e.target.value as IdCardDesignConfig["photoShape"],
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    >
+                      <option value="ROUNDED">Rounded</option>
+                      <option value="SQUARE">Square</option>
+                      <option value="CIRCLE">Circle</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Photo Width ({tplForm.designConfigJson.photoWidth}pt)</Label>
+                    <Input
+                      type="number"
+                      min={42}
+                      max={72}
+                      value={tplForm.designConfigJson.photoWidth}
+                      onChange={(e) => {
+                        const w = Math.max(42, Math.min(72, Number(e.target.value) || 50));
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            photoWidth: w,
+                            photoHeight: Math.round(w * 1.24),
+                          },
+                        }));
+                      }}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Photo Border ({tplForm.designConfigJson.photoBorderWidth}pt)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={3}
+                      step={0.5}
+                      value={tplForm.designConfigJson.photoBorderWidth}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            photoBorderWidth: Math.max(0, Math.min(3, Number(e.target.value) || 0)),
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Photo X Nudge ({tplForm.designConfigJson.photoOffsetX}pt)</Label>
+                    <Input
+                      type="number"
+                      min={-12}
+                      max={12}
+                      value={tplForm.designConfigJson.photoOffsetX}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            photoOffsetX: Math.max(-12, Math.min(12, Number(e.target.value) || 0)),
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Photo Y Nudge ({tplForm.designConfigJson.photoOffsetY}pt)</Label>
+                    <Input
+                      type="number"
+                      min={-12}
+                      max={12}
+                      value={tplForm.designConfigJson.photoOffsetY}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            photoOffsetY: Math.max(-12, Math.min(12, Number(e.target.value) || 0)),
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Header Align</Label>
+                    <Select
+                      value={tplForm.designConfigJson.headerAlign}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            headerAlign: e.target.value as IdCardDesignConfig["headerAlign"],
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    >
+                      <option value="left">Left</option>
+                      <option value="center">Center</option>
+                      <option value="right">Right</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Details Align</Label>
+                    <Select
+                      value={tplForm.designConfigJson.detailsAlign}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            detailsAlign: e.target.value as IdCardDesignConfig["detailsAlign"],
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    >
+                      <option value="left">Left</option>
+                      <option value="center">Center</option>
+                      <option value="right">Right</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Back Text Align</Label>
+                    <Select
+                      value={tplForm.designConfigJson.backAlign}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            backAlign: e.target.value as IdCardDesignConfig["backAlign"],
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    >
+                      <option value="left">Left</option>
+                      <option value="center">Center</option>
+                      <option value="right">Right</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>QR Position (Back)</Label>
+                    <Select
+                      value={tplForm.designConfigJson.qrPosition}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            qrPosition: e.target.value as IdCardDesignConfig["qrPosition"],
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    >
+                      <option value="BOTTOM_RIGHT">Bottom-Right</option>
+                      <option value="BOTTOM_LEFT">Bottom-Left</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>QR Size ({tplForm.designConfigJson.qrSize}pt)</Label>
+                    <Input
+                      type="number"
+                      min={32}
+                      max={56}
+                      value={tplForm.designConfigJson.qrSize}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            qrSize: Math.max(32, Math.min(56, Number(e.target.value) || 40)),
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Header Height ({tplForm.designConfigJson.headerHeight}pt)</Label>
+                    <Input
+                      type="number"
+                      min={20}
+                      max={34}
+                      value={tplForm.designConfigJson.headerHeight}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            headerHeight: Math.max(20, Math.min(34, Number(e.target.value) || 28)),
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Typography & Font Sizes */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  Typography &amp; Font Size Controls (PDF + Web)
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="col-span-2">
+                    <Label>Font Family</Label>
+                    <Select
+                      value={tplForm.designConfigJson.fontFamily}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            fontFamily: e.target.value as IdCardDesignConfig["fontFamily"],
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    >
+                      <option value="HELVETICA">Helvetica / Sans-Serif (Modern)</option>
+                      <option value="TIMES">Times / Serif (Formal Academic)</option>
+                      <option value="COURIER">Courier / Monospace (Technical)</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Header Title (pt)</Label>
+                    <Input
+                      type="number"
+                      min={6.5}
+                      max={11}
+                      step={0.5}
+                      value={tplForm.designConfigJson.headerTitleSize}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            headerTitleSize: Number(e.target.value) || 8,
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Student Name (pt)</Label>
+                    <Input
+                      type="number"
+                      min={7.5}
+                      max={12}
+                      step={0.5}
+                      value={tplForm.designConfigJson.studentNameSize}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            studentNameSize: Number(e.target.value) || 9,
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Header Sub (pt)</Label>
+                    <Input
+                      type="number"
+                      min={4.5}
+                      max={8}
+                      step={0.5}
+                      value={tplForm.designConfigJson.headerSubtitleSize}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            headerSubtitleSize: Number(e.target.value) || 5.5,
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Field Text (pt)</Label>
+                    <Input
+                      type="number"
+                      min={4.5}
+                      max={8.5}
+                      step={0.5}
+                      value={tplForm.designConfigJson.fieldTextSize}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            fieldTextSize: Number(e.target.value) || 6.0,
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Back Rules (pt)</Label>
+                    <Input
+                      type="number"
+                      min={4.5}
+                      max={7.5}
+                      step={0.5}
+                      value={tplForm.designConfigJson.backTextSize}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            backTextSize: Number(e.target.value) || 5.4,
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Footer Text (pt)</Label>
+                    <Input
+                      type="number"
+                      min={4.5}
+                      max={7.5}
+                      step={0.5}
+                      value={tplForm.designConfigJson.footerTextSize}
+                      onChange={(e) =>
+                        setTplForm((f) => ({
+                          ...f,
+                          designConfigJson: {
+                            ...f.designConfigJson,
+                            footerTextSize: Number(e.target.value) || 5.4,
+                          },
+                        }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 9 Custom Color Pickers */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  Custom Color Pickers
+                </p>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                  {(
+                    [
+                      ["headerBgColor", "Header BG"],
+                      ["headerTextColor", "Header Text"],
+                      ["accentColor", "Accent"],
+                      ["cardBgColor", "Card BG"],
+                      ["nameColor", "Name Color"],
+                      ["labelColor", "Label Color"],
+                      ["valueColor", "Value Color"],
+                      ["footerBgColor", "Footer BG"],
+                      ["footerTextColor", "Footer Text"],
+                    ] as Array<[keyof IdCardDesignConfig, string]>
+                  ).map(([key, label]) => (
+                    <div key={key}>
+                      <Label className="text-[10px]">{label}</Label>
+                      <Input
+                        type="color"
+                        value={String(tplForm.designConfigJson[key])}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTplForm((f) => ({
+                            ...f,
+                            accentColor: key === "headerBgColor" || key === "accentColor" ? val : f.accentColor,
+                            designConfigJson: {
+                              ...f.designConfigJson,
+                              [key]: val,
+                            },
+                          }));
+                        }}
+                        className="mt-1 h-8 p-0.5 cursor-pointer"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {tplCardFor === "STUDENT" && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
                     Configure ID Card Fields (Click-to-Select · Front / Back · Order)
                   </p>
@@ -1008,9 +1498,46 @@ export function IdCardsClient({
               <Input type="file" accept="image/png,image/jpeg" onChange={(e) => handleSignatureFile(e.target.files?.[0])} />
               {tplForm.principalSignatureData && <img src={tplForm.principalSignatureData} alt="Signature preview" className="h-12 object-contain border border-slate-200 rounded p-1 bg-white" />}
             </div>
-            <Button type="submit" disabled={savingTpl}>{savingTpl ? "Saving..." : "Save Template"}</Button>
+            <Button type="submit" disabled={savingTpl}>{savingTpl ? "Saving..." : "Save Template & Design"}</Button>
           </form>
         </Card>
+
+        <Card className="p-5 xl:col-span-5 xl:sticky xl:top-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Real-Time Front &amp; Back Card Preview</h3>
+              <p className="text-[11px] text-slate-500">
+                Matches CR80 PVC PDF &amp; A4 Print layout 1:1
+              </p>
+            </div>
+            <Badge className="bg-blue-50 text-blue-800 border-blue-200">
+              {tplForm.designConfigJson.orientation}
+            </Badge>
+          </div>
+          <IdCardLivePreview
+            collegeName={
+              colleges.find((c) => c.id === tplCollegeId)?.name ||
+              "AMKA Institute of Nursing & Allied Health"
+            }
+            collegeCode={colleges.find((c) => c.id === tplCollegeId)?.code || "AMKA-HQ"}
+            collegeAddress={
+              colleges.find((c) => c.id === tplCollegeId)?.address || "Bidar, Karnataka"
+            }
+            collegePhone={
+              colleges.find((c) => c.id === tplCollegeId)?.contactPhone || "+91 9800000001"
+            }
+            holderType={tplCardFor}
+            validityLabel={tplForm.validityLabel}
+            hostelBusTag={tplForm.showHostelBusBadge ? "HOSTELLER · BUS PASS" : ""}
+            backSideInstructions={tplForm.backSideInstructions}
+            principalSignatureData={tplForm.principalSignatureData}
+            fieldConfigJson={tplForm.fieldConfigJson}
+            designConfigJson={tplForm.designConfigJson}
+            showEmergencyPhone={tplForm.showEmergencyPhone}
+            showBloodGroup={tplForm.showBloodGroup}
+          />
+        </Card>
+      </div>
       )}
 
       {/* Modal: Live Front & Back Preview */}
