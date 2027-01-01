@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
 import { reevaluateAgentCommissionsForStudent } from "@/lib/agent-commission-engine";
+import { postFeeReceiptVoucherInTx } from "@/lib/fee-accounting";
 import {
   AccountBookType,
   InstallmentStatus,
@@ -130,10 +131,24 @@ export async function recordManualPaymentAtomic(params: {
     try {
       return await db.$transaction(async (tx) => {
         // Parallel pre-reads inside tx to minimize round-trip latency
-        const [receiptNo, book] = await Promise.all([
+        const [receiptNo, book, collegeRow, openInsts] = await Promise.all([
           generateReceiptNo(tx, params.collegeId, params.collegeCode, params.paidAt),
           ensureAccountBook(tx, params.collegeId, params.method, params.accountBookId),
+          tx.college.findUnique({ where: { id: params.collegeId }, select: { isCentralIntake: true } }),
+          tx.feeInstallment.findMany({
+            where: { assignment: { studentId: params.studentId } },
+            select: { amountDue: true, lateFine: true, amountPaid: true },
+          }),
         ]);
+        const remainingReceivableBefore = Math.max(
+          0,
+          Math.round(
+            openInsts.reduce(
+              (s, r) => s + Math.max(0, Number(r.amountDue) + Number(r.lateFine) - Number(r.amountPaid)),
+              0
+            ) * 100
+          ) / 100
+        );
 
         const payment = await tx.payment.create({
           data: {
@@ -197,6 +212,20 @@ export async function recordManualPaymentAtomic(params: {
             },
           }),
         ]);
+
+        await postFeeReceiptVoucherInTx(tx, {
+          paymentId: payment.id,
+          collegeId: params.collegeId,
+          isCentralIntake: Boolean(collegeRow?.isCentralIntake),
+          studentId: params.studentId,
+          amount: totalAmount,
+          remainingReceivable: remainingReceivableBefore,
+          bookId: book.id,
+          bookType: book.bookType === "CASH" ? "CASH" : "BANK",
+          paidAt: params.paidAt,
+          narration: `Fee Receipt ${receiptNo} — ${params.studentName} (${params.enrollmentNo}) [${params.method}]`,
+          actorUserId: params.actorUserId,
+        });
 
         await reevaluateAgentCommissionsForStudent(tx, params.studentId);
 
@@ -306,6 +335,24 @@ export async function finalizeCapturedPayment(params: {
         },
       });
     }
+
+    const colRow = await tx.college.findUnique({
+      where: { id: payment.collegeId },
+      select: { isCentralIntake: true },
+    });
+    await postFeeReceiptVoucherInTx(tx, {
+      paymentId: payment.id,
+      collegeId: payment.collegeId,
+      isCentralIntake: Boolean(colRow?.isCentralIntake),
+      studentId: payment.studentId,
+      amount: Number(payment.amount),
+      remainingReceivable: Number(payment.amount),
+      bookId: book.id,
+      bookType: book.bookType === "CASH" ? "CASH" : "BANK",
+      paidAt,
+      narration: `Fee Receipt ${receipt.receiptNo} — ${payment.student.fullName} (${payment.student.enrollmentNo})`,
+      actorUserId: params.actorUserId ?? payment.createdById ?? null,
+    });
 
     await reevaluateAgentCommissionsForStudent(tx, payment.studentId);
 

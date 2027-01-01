@@ -323,6 +323,17 @@ export async function POST(req: NextRequest) {
           data: { currentBalance: { decrement: amount } },
         });
       }
+      const mappedExpenseCoa = await tx.chartOfAccount.findFirst({
+        where: {
+          name: { equals: category, mode: "insensitive" },
+          accountType: "LEDGER",
+          isActive: true,
+          ...(wallet.collegeId
+            ? { OR: [{ collegeId: wallet.collegeId }, { collegeId: null }] }
+            : {}),
+        },
+        select: { id: true },
+      });
       await postJournalVoucherInTx(tx, {
         collegeId: wallet.collegeId,
         voucherTypeCode: "PAYMENT",
@@ -335,7 +346,12 @@ export async function POST(req: NextRequest) {
         actorEmail: ctx.email,
         actorRole: ctx.role,
         lines: [
-          { accountCode: "4003", debit: amount, credit: 0, lineNote: `${category}: ${partyName}` },
+          {
+            ...(mappedExpenseCoa ? { accountId: mappedExpenseCoa.id } : { accountCode: "4003" }),
+            debit: amount,
+            credit: 0,
+            lineNote: `${category}: ${partyName}`,
+          },
           {
             accountCode: mode === PettyCashMode.OFFICE_UPI ? "1010" : "1002",
             debit: 0,

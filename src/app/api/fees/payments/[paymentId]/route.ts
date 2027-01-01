@@ -131,6 +131,33 @@ export async function GET(
  * and writes an Audit Log entry with old/new values + correctionReason.
  */
 export async function PATCH(
+  _req: NextRequest,
+  context: { params: Promise<{ paymentId: string }> }
+) {
+  try {
+    await requirePermission("fees:manage");
+    const { paymentId } = await context.params;
+    return NextResponse.json(
+      {
+        error:
+          "Posted fee payments are immutable and cannot be edited silently. Use Reversal Voucher (POST /api/fees/payments/[paymentId]/reverse) instead.",
+        reverseUrl: `/api/fees/payments/${paymentId}/reverse`,
+      },
+      { status: 400 }
+    );
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function PUT(
+  req: NextRequest,
+  context: { params: Promise<{ paymentId: string }> }
+) {
+  return PATCH(req, context);
+}
+
+async function _legacyPatchUnused(
   req: NextRequest,
   context: { params: Promise<{ paymentId: string }> }
 ) {
@@ -445,6 +472,26 @@ export async function PATCH(
  * and stores a permanent full snapshot in Audit Logs.
  */
 export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ paymentId: string }> }
+) {
+  try {
+    await requirePermission("fees:manage");
+    const { paymentId } = await context.params;
+    return NextResponse.json(
+      {
+        error:
+          "Posted fee payments cannot be hard-deleted. Use Reversal Voucher (POST /api/fees/payments/[paymentId]/reverse) instead.",
+        reverseUrl: `/api/fees/payments/${paymentId}/reverse`,
+      },
+      { status: 400 }
+    );
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+async function _legacyDeleteUnused(
   req: NextRequest,
   context: { params: Promise<{ paymentId: string }> }
 ) {

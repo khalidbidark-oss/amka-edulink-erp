@@ -10,6 +10,7 @@ import {
   resolveEffectiveFixedRate,
 } from "@/lib/agent-fixed-rates";
 import { assignYearFeesToStudentInTx } from "@/lib/year-fees";
+import { transferCentralIntakeAdvanceInTx } from "@/lib/fee-accounting";
 
 export const dynamic = "force-dynamic";
 
@@ -155,14 +156,26 @@ export async function POST(
         ]);
       }
 
-      await assignYearFeesToStudentInTx(tx, {
+      const autoFees = await assignYearFeesToStudentInTx(tx, {
         studentId: student.id,
         collegeId: targetCollege.id,
         courseId: targetCourse.id,
         sessionId: nextSessionId,
         yearNumber: student.currentYear || 1,
         isKarnatakaStudent: student.isKarnatakaStudent,
+        actorUserId: ctx.userId,
       });
+
+      if (autoFees.totalNetAmount > 0) {
+        await transferCentralIntakeAdvanceInTx(tx, {
+          studentId: student.id,
+          targetCollegeId: targetCollege.id,
+          billedReceivable: autoFees.totalNetAmount,
+          isCrossBank: student.collegeId !== targetCollege.id,
+          transferDate: new Date(),
+          actorUserId: ctx.userId,
+        });
+      }
 
       await tx.auditLog.create({
         data: {

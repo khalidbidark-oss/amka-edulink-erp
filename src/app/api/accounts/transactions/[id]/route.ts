@@ -70,3 +70,40 @@ export async function DELETE(
     return handleApiError(err);
   }
 }
+
+async function blockPostedLedgerMutation(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    await requireAuth();
+    const { id } = await context.params;
+    const existing = await db.ledgerTransaction.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Ledger entry not found." }, { status: 404 });
+    }
+    const linkedVoucher = await db.journalVoucher.findFirst({
+      where: { referenceType: "LEDGER_TXN", referenceId: id },
+      select: { id: true, voucherNo: true },
+    });
+    return NextResponse.json(
+      {
+        error:
+          "Posted accounting entries are immutable and cannot be edited. Use Reversal Voucher (/api/v1/vouchers/[id]/reverse) instead.",
+        voucherId: linkedVoucher?.id ?? null,
+        voucherNo: linkedVoucher?.voucherNo ?? existing.voucherNo,
+      },
+      { status: 400 }
+    );
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
+  return blockPostedLedgerMutation(req, context);
+}
+
+export async function PUT(req: NextRequest, context: { params: Promise<{ id: string }> }) {
+  return blockPostedLedgerMutation(req, context);
+}

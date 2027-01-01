@@ -6,6 +6,7 @@ import { getRequestIp, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { assertCollegeAccess } from "@/lib/tenant";
 import { assignYearFeesToStudentInTx } from "@/lib/year-fees";
+import { transferCentralIntakeAdvanceInTx } from "@/lib/fee-accounting";
 import { accrueAgentCommissionForStudent } from "@/lib/agent-commission-engine";
 import {
   ensureThreeLedgerAgent2026Schema,
@@ -251,7 +252,20 @@ export async function POST(
         sessionId: session.id,
         yearNumber: 1,
         isKarnatakaStudent: null,
+        channel: lead.agentId ? "AMKA_DIRECT" : "COLLEGE_DIRECT",
+        actorUserId: ctx.userId,
       });
+
+      if (autoFees.totalNetAmount > 0) {
+        await transferCentralIntakeAdvanceInTx(tx, {
+          studentId: student.id,
+          targetCollegeId: college.id,
+          billedReceivable: autoFees.totalNetAmount,
+          isCrossBank: Boolean(lead.collegeId && lead.collegeId !== college.id),
+          transferDate: new Date(),
+          actorUserId: ctx.userId,
+        });
+      }
 
       let accruedCommission: number | null = null;
       if (lead.agentId) {

@@ -112,6 +112,9 @@ export async function PATCH(
         },
       });
 
+      const totalAdvanceEmi =
+        Math.round(run.payslips.reduce((s, p) => s + Number(p.advanceEmi || 0), 0) * 100) / 100;
+      const grossExpense = Math.round((totalNet + totalAdvanceEmi) * 100) / 100;
       const bookCoa = await tx.chartOfAccount.findFirst({
         where: { accountBookId: book.id },
         select: { id: true },
@@ -128,13 +131,23 @@ export async function PATCH(
         actorEmail: ctx.email,
         actorRole: ctx.role,
         lines: [
-          { accountCode: "4001", debit: totalNet, credit: 0, lineNote: `${run.payslips.length} payslips` },
+          { accountCode: "4001", debit: grossExpense, credit: 0, lineNote: `${run.payslips.length} payslips` },
           {
             ...(bookCoa ? { accountId: bookCoa.id } : { accountCode: book.bookType === "BANK" ? "1010" : "1001" }),
             debit: 0,
             credit: totalNet,
             lineNote: book.name,
           },
+          ...(totalAdvanceEmi > 0
+            ? [
+                {
+                  accountCode: "1020",
+                  debit: 0,
+                  credit: totalAdvanceEmi,
+                  lineNote: `Staff Advance EMI recovery (${run.month}/${run.year})`,
+                },
+              ]
+            : []),
         ],
       });
 

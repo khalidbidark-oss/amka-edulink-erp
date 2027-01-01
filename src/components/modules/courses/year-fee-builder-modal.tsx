@@ -40,6 +40,7 @@ interface YearStructureData {
   id: string;
   yearNumber: number;
   yearLabel: string;
+  channel?: "COLLEGE_DIRECT" | "AMKA_DIRECT";
   totalAmount: string;
   notes: string | null;
   sessionId: string;
@@ -94,6 +95,7 @@ export function YearFeeBuilderModal({
 
   const [sessions, setSessions] = React.useState<SessionOpt[]>([]);
   const [sessionId, setSessionId] = React.useState("");
+  const [channel, setChannel] = React.useState<"COLLEGE_DIRECT" | "AMKA_DIRECT">("COLLEGE_DIRECT");
   const [feeHeads, setFeeHeads] = React.useState<FeeHeadOption[]>([]);
   const [structures, setStructures] = React.useState<YearStructureData[]>([]);
   const [yearNumbers, setYearNumbers] = React.useState<number[]>([1, 2, 3, 4]);
@@ -163,11 +165,14 @@ export function YearFeeBuilderModal({
     loadData();
   }, [course, loadData]);
 
-  // Populate draft rows when activeYear, structures, or feeHeads change
+  // Populate draft rows when activeYear, channel, structures, or feeHeads change
   React.useEffect(() => {
     if (!course) return;
     const found = structures.find(
-      (s) => s.yearNumber === activeYear && (!sessionId || s.sessionId === sessionId)
+      (s) =>
+        s.yearNumber === activeYear &&
+        (s.channel || "COLLEGE_DIRECT") === channel &&
+        (!sessionId || s.sessionId === sessionId)
     );
     if (found && found.items.length > 0) {
       setRows(
@@ -187,7 +192,7 @@ export function YearFeeBuilderModal({
       setRows([]);
       setNotes("");
     }
-  }, [course, activeYear, structures, sessionId]);
+  }, [course, activeYear, channel, structures, sessionId]);
 
   const activeStructure = structures.find(
     (s) => s.yearNumber === activeYear && (!sessionId || s.sessionId === sessionId)
@@ -331,6 +336,7 @@ export function YearFeeBuilderModal({
           courseId: course.id,
           sessionId,
           yearNumber: activeYear,
+          channel,
           notes: notes.trim() || undefined,
           items: itemsPayload,
         }),
@@ -436,6 +442,16 @@ export function YearFeeBuilderModal({
                     {s.isCurrent ? " — Current" : ""}
                   </option>
                 ))}
+              </Select>
+            </div>
+            <div className="flex-1 max-w-xs">
+              <Label>Fee Channel (SSOT Waterfall)</Label>
+              <Select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value as "COLLEGE_DIRECT" | "AMKA_DIRECT")}
+              >
+                <option value="COLLEGE_DIRECT">College Direct (Base Rate)</option>
+                <option value="AMKA_DIRECT">AMKA EduLink Direct (Optional)</option>
               </Select>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">

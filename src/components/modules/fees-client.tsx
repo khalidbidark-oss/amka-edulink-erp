@@ -41,6 +41,7 @@ import {
 import { formatDate, formatINR } from "@/lib/utils";
 import type { UserRole } from "@prisma/client";
 import { CollectPaymentModal } from "./fees/collect-payment-modal";
+import { SingleScreenFeeConsole } from "./fees/single-screen-console";
 import { StudentPaymentTimelinePanel } from "@/components/shared/StudentPaymentTimelinePanel";
 import { YearFeeBuilderModal } from "./courses/year-fee-builder-modal";
 import {
@@ -784,9 +785,18 @@ export function FeesClient({
         </div>
       )}
 
-      {/* TAB 1: Student-Wise Consolidated Fee Accounts (DEFAULT) */}
+      {/* TAB 1: Single-Screen Fee Collection Console + Student Accounts */}
       {tab === "accounts" && (
-        <Card>
+        <div className="space-y-6">
+          {role !== "STUDENT" && (
+            <SingleScreenFeeConsole
+              studentGroups={studentGroups}
+              canCollect={canManage}
+              canManage={canManage}
+              onRefresh={load}
+            />
+          )}
+          <Card>
           {loading ? (
             <TableSkeleton rows={5} cols={7} />
           ) : studentGroups.length === 0 ? (
@@ -969,6 +979,7 @@ export function FeesClient({
             </div>
           )}
         </Card>
+        </div>
       )}
 
       {/* TAB 2: All Fee Heads Master + Flat Assigned Fee Ledger */}
@@ -1234,57 +1245,27 @@ export function FeesClient({
                           >
                             <MessageCircle className="h-3.5 w-3.5" />
                           </a>
-                          {strictSuperAdmin && p.status === "CAPTURED" && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  setEditPaymentTarget({
-                                    paymentId: p.id,
-                                    receiptNo: p.receipt?.receiptNo ?? null,
-                                    studentName: `${p.student.fullName} (${p.student.enrollmentNo})`,
-                                    amount: Number(p.amount),
-                                    method: p.method,
-                                    paidAt: p.paidAt ?? p.createdAt,
-                                  })
-                                }
-                                title="Edit Paid Fee Entry (Super Admin)"
-                              >
-                                <Pencil className="h-3 w-3" /> Edit
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="text-red-700 border-red-200 hover:bg-red-50"
-                                onClick={() => {
-                                  setVoidAction("VOID");
-                                  setVoidReason("");
-                                  setVoidTarget(p);
-                                }}
-                              >
-                                <Ban className="h-3 w-3" /> Void
-                              </Button>
-                            </>
-                          )}
-                          {strictSuperAdmin && (
+                          {canManage && p.status === "CAPTURED" && (
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-red-700 border-red-200 hover:bg-red-50"
-                              onClick={() =>
-                                setDeletePaymentTarget({
-                                  paymentId: p.id,
-                                  receiptNo: p.receipt?.receiptNo ?? null,
-                                  studentName: `${p.student.fullName} (${p.student.enrollmentNo})`,
-                                  amount: Number(p.amount),
-                                  method: p.method,
-                                  paidAt: p.paidAt ?? p.createdAt,
-                                })
-                              }
-                              title="Delete Wrong Paid Fee Entry (Super Admin)"
+                              className="text-amber-800 border-amber-300 hover:bg-amber-50"
+                              onClick={async () => {
+                                const reason = prompt(`Enter reversal reason for receipt ${p.receipt?.receiptNo || p.id} (min 3 chars):`);
+                                if (!reason || reason.trim().length < 3) return;
+                                const res = await fetch(`/api/fees/payments/${p.id}/reverse`, {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ reason: reason.trim() }),
+                                });
+                                const json = await res.json().catch(() => ({}));
+                                if (!res.ok) return void toast.error(json.error || "Reversal failed.");
+                                toast.success(json.message || "Payment reversed!");
+                                await load();
+                              }}
+                              title="Reverse Posted Payment (Immutable Audit Trail)"
                             >
-                              <Trash2 className="h-3 w-3" /> Delete
+                              <Ban className="h-3 w-3" /> Reverse
                             </Button>
                           )}
                         </div>

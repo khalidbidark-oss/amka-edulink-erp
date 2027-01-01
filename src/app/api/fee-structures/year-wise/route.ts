@@ -21,6 +21,7 @@ const upsertSchema = z.object({
   courseId: z.string().trim().min(1, "Course is required"),
   sessionId: z.string().trim().min(1, "Academic Session is required"),
   yearNumber: z.coerce.number().int().min(1).max(6),
+  channel: z.enum(["COLLEGE_DIRECT", "AMKA_DIRECT"]).optional().default("COLLEGE_DIRECT"),
   notes: z.string().trim().max(400).optional().nullable().or(z.literal("")),
   isActive: z.boolean().optional().default(true),
   items: z
@@ -223,11 +224,12 @@ async function handleUpsert(req: NextRequest) {
     const saved = await db.$transaction(async (tx) => {
       const struct = await tx.courseYearFeeStructure.upsert({
         where: {
-          collegeId_courseId_sessionId_yearNumber: {
+          collegeId_courseId_sessionId_yearNumber_channel: {
             collegeId,
             courseId: course.id,
             sessionId: session.id,
             yearNumber: parsed.yearNumber,
+            channel: parsed.channel,
           },
         },
         update: {
@@ -242,6 +244,7 @@ async function handleUpsert(req: NextRequest) {
           sessionId: session.id,
           yearNumber: parsed.yearNumber,
           yearLabel,
+          channel: parsed.channel,
           totalAmount,
           notes: parsed.notes || null,
           isActive: parsed.isActive ?? true,

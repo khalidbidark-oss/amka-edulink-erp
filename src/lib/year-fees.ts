@@ -4,6 +4,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { db } from "@/lib/db";
+import { postFeeBillVoucherInTx } from "@/lib/fee-accounting";
 
 type TxClient = Prisma.TransactionClient | typeof db;
 
@@ -180,42 +181,56 @@ export async function findYearFeeStructure(
     courseId: string;
     sessionId: string;
     yearNumber: number;
+    channel?: "COLLEGE_DIRECT" | "AMKA_DIRECT";
   }
 ) {
-  const exact = await tx.courseYearFeeStructure.findUnique({
-    where: {
-      collegeId_courseId_sessionId_yearNumber: {
+  const channelsToTry: Array<"COLLEGE_DIRECT" | "AMKA_DIRECT"> =
+    params.channel === "AMKA_DIRECT"
+      ? ["AMKA_DIRECT", "COLLEGE_DIRECT"]
+      : ["COLLEGE_DIRECT"];
+
+  for (const ch of channelsToTry) {
+    const exact = await tx.courseYearFeeStructure.findUnique({
+      where: {
+        collegeId_courseId_sessionId_yearNumber_channel: {
+          collegeId: params.collegeId,
+          courseId: params.courseId,
+          sessionId: params.sessionId,
+          yearNumber: params.yearNumber,
+          channel: ch,
+        },
+      },
+      include: {
+        session: { select: { id: true, label: true } },
+        items: {
+          orderBy: [{ sortOrder: "asc" }, { headName: "asc" }],
+        },
+      },
+    });
+    if (exact && exact.isActive && exact.items.length > 0) return exact;
+  }
+
+  for (const ch of channelsToTry) {
+    const fallback = await tx.courseYearFeeStructure.findFirst({
+      where: {
         collegeId: params.collegeId,
         courseId: params.courseId,
-        sessionId: params.sessionId,
         yearNumber: params.yearNumber,
+        channel: ch,
+        isActive: true,
+        items: { some: {} },
       },
-    },
-    include: {
-      session: { select: { id: true, label: true } },
-      items: {
-        orderBy: [{ sortOrder: "asc" }, { headName: "asc" }],
+      orderBy: [{ updatedAt: "desc" }],
+      include: {
+        session: { select: { id: true, label: true } },
+        items: {
+          orderBy: [{ sortOrder: "asc" }, { headName: "asc" }],
+        },
       },
-    },
-  });
-  if (exact && exact.isActive && exact.items.length > 0) return exact;
-
-  return tx.courseYearFeeStructure.findFirst({
-    where: {
-      collegeId: params.collegeId,
-      courseId: params.courseId,
-      yearNumber: params.yearNumber,
-      isActive: true,
-      items: { some: {} },
-    },
-    orderBy: [{ updatedAt: "desc" }],
-    include: {
-      session: { select: { id: true, label: true } },
-      items: {
-        orderBy: [{ sortOrder: "asc" }, { headName: "asc" }],
-      },
-    },
-  });
+    });
+    if (fallback) return fallback;
+  }
+  return null;
 }
 
 /**
@@ -239,14 +254,24 @@ export async function assignYearFeesToStudentInTx(
     tuitionDiscountReason?: string | null;
     promotionBatchId?: string | null;
     dueDate?: Date | null;
+    channel?: "COLLEGE_DIRECT" | "AMKA_DIRECT";
+    actorUserId?: string | null;
   }
 ) {
-  const structure = await findYearFeeStructure(tx, {
-    collegeId: params.collegeId,
-    courseId: params.courseId,
-    sessionId: params.sessionId,
-    yearNumber: params.yearNumber,
-  });
+  const [structure, college] = await Promise.all([
+    findYearFeeStructure(tx, {
+      collegeId: params.collegeId,
+      courseId: params.courseId,
+      sessionId: params.sessionId,
+      yearNumber: params.yearNumber,
+      channel: params.channel,
+    }),
+    tx.college.findUnique({
+      where: { id: params.collegeId },
+      select: { isCentralIntake: true },
+    }),
+  ]);
+  const isCentralIntake = Boolean(college?.isCentralIntake);
 
   if (!structure || structure.items.length === 0) {
     return {
@@ -369,6 +394,19 @@ export async function assignYearFeesToStudentInTx(
       headName: created.title,
       netAmount,
     });
+
+    if (!isCentralIntake && netAmount > 0) {
+      await postFeeBillVoucherInTx(tx, {
+        assignmentId: created.id,
+        collegeId: params.collegeId,
+        isCentralIntake: false,
+        studentId: params.studentId,
+        amount: netAmount,
+        billDate: new Date(),
+        narration: `Fee Billed (${yearLabel}): ${created.title}`,
+        actorUserId: params.actorUserId ?? null,
+      });
+    }
   }
 
   return {

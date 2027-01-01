@@ -137,6 +137,7 @@ enum PaymentStatus {
   FAILED
   REFUNDED
   VOIDED
+  REVERSED
 }
 
 enum AccountBookType {
@@ -1361,6 +1362,7 @@ model Receipt {
   collegeId String
   paymentId String   @unique
   receiptNo String
+  status    String   @default("POSTED")
   issuedAt  DateTime @default(now())
 
   college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
@@ -2970,7 +2972,7 @@ model CourseYearFeeStructure {
   items                 CourseYearFeeItem[]
   studentFeeAssignments StudentFeeAssignment[]
 
-  @@unique([collegeId, courseId, sessionId, yearNumber])
+  @@unique([collegeId, courseId, sessionId, yearNumber, channel])
   @@index([collegeId, courseId])
   @@index([sessionId])
   @@map("course_year_fee_structures")

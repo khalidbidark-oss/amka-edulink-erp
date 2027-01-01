@@ -35,11 +35,12 @@ export async function POST(req: NextRequest) {
 
     const structure = await db.courseYearFeeStructure.findUnique({
       where: {
-        collegeId_courseId_sessionId_yearNumber: {
+        collegeId_courseId_sessionId_yearNumber_channel: {
           collegeId: parsed.collegeId,
           courseId: parsed.courseId,
           sessionId: parsed.sessionId,
           yearNumber: parsed.yearNumber,
+          channel: "COLLEGE_DIRECT",
         },
       },
       include: {

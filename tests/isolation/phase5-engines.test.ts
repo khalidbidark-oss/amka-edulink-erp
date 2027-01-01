@@ -33,6 +33,18 @@ import {
   transitionVoucherStatusInTx,
   validateVoucherLinesDecimal,
 } from "../../src/lib/accounting-engine";
+import {
+  buildCentralIntakeAllocationTransferLines,
+  buildFeeAdjustmentLines,
+  buildFeeBillLines,
+  buildFeeCollectionLines,
+  buildFeeRefundLines,
+  postFeeBillVoucherInTx,
+  postFeeReceiptVoucherInTx,
+  reverseFeePaymentInTx,
+  splitPaymentReceivableVsAdvance,
+  transferCentralIntakeAdvanceInTx,
+} from "../../src/lib/fee-accounting";
 import type { AuthContext } from "../../src/lib/tenant";
 
 export async function runPhase5EnginesTests(): Promise<number> {
@@ -419,6 +431,82 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(typeof assertPeriodOpenInTx, "function");
   count += 1;
   console.log("  PASS  Phase 2 Double-Entry Decimal Dr=Cr, Maker!=Checker & Reversal engine");
+
+  // 8. Phase 3 Fee Accounting: Central Intake Advance, Overpayment Split, Adjustments, Refunds & Reversal
+  assert.throws(
+    () =>
+      buildFeeBillLines({
+        amount: 60000,
+        isCentralIntake: true,
+        studentId: "stu_1",
+      }),
+    (err: unknown) => err instanceof AccountingEngineError && err.code === "CENTRAL_INTAKE_NO_BILL"
+  );
+
+  // Central Intake cash received -> 2020 Student Advance Fee Liability
+  const ciReceiptLines = buildFeeCollectionLines({
+    amount: 25000,
+    isCentralIntake: true,
+    remainingReceivable: 0,
+    fallbackBookCode: "1010",
+    studentId: "stu_1",
+  });
+  const ciCheck = validateVoucherLinesDecimal(ciReceiptLines);
+  assert.equal(ciCheck.totalDebit.toFixed(2), "25000.00");
+  assert.equal(ciReceiptLines[1].accountCode, "2020");
+
+  // Allocation transfer (cross-bank routes through 1150 Inter-Entity Clearing, balanced Dr=Cr)
+  const transfer = buildCentralIntakeAllocationTransferLines({
+    advanceBalance: 25000,
+    billedReceivable: 60000,
+    isCrossBank: true,
+    studentId: "stu_1",
+  });
+  assert.equal(transfer.appliedAmount.toFixed(2), "25000.00");
+  assert.ok(transfer.lines.some((l) => l.accountCode === "1150"));
+  assert.equal(validateVoucherLinesDecimal(transfer.lines).totalDebit.toFixed(2), "50000.00");
+
+  // Partial + Overpayment split between 1100 Receivable & 2020 Advance Liability
+  const split = splitPaymentReceivableVsAdvance(15000, 10000);
+  assert.equal(split.receivablePortion.toFixed(2), "10000.00");
+  assert.equal(split.advancePortion.toFixed(2), "5000.00");
+  const overpayLines = buildFeeCollectionLines({
+    amount: 15000,
+    isCentralIntake: false,
+    remainingReceivable: 10000,
+    fallbackBookCode: "1001",
+    studentId: "stu_2",
+  });
+  assert.equal(validateVoucherLinesDecimal(overpayLines).totalDebit.toFixed(2), "15000.00");
+  assert.equal(overpayLines.find((l) => l.accountCode === "1100")?.credit.toString(), "10000");
+  assert.equal(overpayLines.find((l) => l.accountCode === "2020")?.credit.toString(), "5000");
+
+  // Scholarship / Discount -> Dr 4010 / Cr 1100; Refund -> Dr 2020 / Cr Cash/Bank
+  const discLines = buildFeeAdjustmentLines({
+    adjustmentType: "SCHOLARSHIP",
+    amount: 5000,
+    studentId: "stu_2",
+    reason: "Merit scholarship",
+  });
+  assert.equal(discLines[0].accountCode, "4010");
+  assert.equal(discLines[1].accountCode, "1100");
+  assert.equal(validateVoucherLinesDecimal(discLines).totalDebit.toFixed(2), "5000.00");
+
+  const refLines = buildFeeRefundLines({
+    amount: 5000,
+    fallbackBookCode: "1010",
+    studentId: "stu_2",
+    reason: "Excess advance refund",
+  });
+  assert.equal(refLines[0].accountCode, "2020");
+  assert.equal(validateVoucherLinesDecimal(refLines).totalDebit.toFixed(2), "5000.00");
+
+  assert.equal(typeof postFeeBillVoucherInTx, "function");
+  assert.equal(typeof postFeeReceiptVoucherInTx, "function");
+  assert.equal(typeof transferCentralIntakeAdvanceInTx, "function");
+  assert.equal(typeof reverseFeePaymentInTx, "function");
+  count += 1;
+  console.log("  PASS  Phase 3 Fee Accounting: Central Intake Advance, Overpayment Split, Adjustments & Refunds");
 
   return count;
 }

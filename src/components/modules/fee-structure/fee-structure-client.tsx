@@ -213,9 +213,12 @@ export function FeeStructureClient({
 
   const selectedOffering = offerings.find((o) => o.id === selectedCourseId) ?? null;
 
+  const [hideCentralIntake, setHideCentralIntake] = React.useState(true);
+
   const filteredSummaryRows = React.useMemo(() => {
     const q = tableSearch.trim().toLowerCase();
     return offeringsForFilterCollege.filter((o) => {
+      if (hideCentralIntake && o.college.code === "AMKA-EDULINK") return false;
       if (!q) return true;
       return (
         o.name.toLowerCase().includes(q) ||
@@ -223,10 +226,11 @@ export function FeeStructureClient({
         o.college.name.toLowerCase().includes(q)
       );
     });
-  }, [offeringsForFilterCollege, tableSearch]);
+  }, [offeringsForFilterCollege, tableSearch, hideCentralIntake]);
 
-  const configuredCount = offerings.filter((o) => o.yearFeeStructures.length > 0).length;
-  const pendingCount = offerings.length - configuredCount;
+  const affiliatedOfferings = offerings.filter((o) => o.college.code !== "AMKA-EDULINK");
+  const configuredCount = affiliatedOfferings.filter((o) => o.yearFeeStructures.length > 0).length;
+  const pendingCount = affiliatedOfferings.length - configuredCount;
 
   async function seedStandardHeads() {
     try {
@@ -405,9 +409,16 @@ export function FeeStructureClient({
       {/* Compact KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="p-4">
-          <p className="text-xs font-semibold uppercase text-slate-500">Total College–Course Pairs</p>
-          <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{offerings.length}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Tick-assigned active programs</p>
+          <p className="text-xs font-semibold uppercase text-slate-500">Affiliated College–Course Pairs</p>
+          <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">{affiliatedOfferings.length}</p>
+          <label className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-slate-500 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hideCentralIntake}
+              onChange={(e) => setHideCentralIntake(e.target.checked)}
+            />
+            Hide Central Intake HQ (AMKA-EDULINK)
+          </label>
         </Card>
         <Card className="p-4 border-emerald-200 bg-emerald-50/40">
           <p className="text-xs font-semibold uppercase text-emerald-700">Configured Fee Plans</p>

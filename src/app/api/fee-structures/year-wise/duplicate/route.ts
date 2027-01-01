@@ -72,11 +72,12 @@ export async function POST(req: NextRequest) {
         for (const src of sourceStructures) {
           const existing = await tx.courseYearFeeStructure.findUnique({
             where: {
-              collegeId_courseId_sessionId_yearNumber: {
+              collegeId_courseId_sessionId_yearNumber_channel: {
                 collegeId: course.collegeId,
                 courseId: course.id,
                 sessionId: targetSession.id,
                 yearNumber: src.yearNumber,
+                channel: src.channel || "COLLEGE_DIRECT",
               },
             },
           });

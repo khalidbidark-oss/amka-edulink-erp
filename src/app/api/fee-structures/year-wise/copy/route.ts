@@ -41,11 +41,12 @@ export async function POST(req: NextRequest) {
 
     const source = await db.courseYearFeeStructure.findUnique({
       where: {
-        collegeId_courseId_sessionId_yearNumber: {
+        collegeId_courseId_sessionId_yearNumber_channel: {
           collegeId: course.collegeId,
           courseId: course.id,
           sessionId: parsed.sessionId,
           yearNumber: parsed.sourceYear,
+          channel: "COLLEGE_DIRECT",
         },
       },
       include: { items: { orderBy: [{ sortOrder: "asc" }] } },
@@ -79,11 +80,12 @@ export async function POST(req: NextRequest) {
         const yearLabel = formatYearLabel(yearNumber);
         const struct = await tx.courseYearFeeStructure.upsert({
           where: {
-            collegeId_courseId_sessionId_yearNumber: {
+            collegeId_courseId_sessionId_yearNumber_channel: {
               collegeId: course.collegeId,
               courseId: course.id,
               sessionId: parsed.sessionId,
               yearNumber,
+              channel: source.channel || "COLLEGE_DIRECT",
             },
           },
           update: {
