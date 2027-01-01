@@ -45,6 +45,12 @@ import {
   splitPaymentReceivableVsAdvance,
   transferCentralIntakeAdvanceInTx,
 } from "../../src/lib/fee-accounting";
+import {
+  LEGACY_TXN_EXCLUDED_REF_TYPES,
+  runAccountingBackfill,
+  shouldSkipBackfillByCutoff,
+  shouldSkipLegacyLedgerTxn,
+} from "../../src/lib/accounting-backfill";
 import type { AuthContext } from "../../src/lib/tenant";
 
 export async function runPhase5EnginesTests(): Promise<number> {
@@ -507,6 +513,33 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(typeof reverseFeePaymentInTx, "function");
   count += 1;
   console.log("  PASS  Phase 3 Fee Accounting: Central Intake Advance, Overpayment Split, Adjustments & Refunds");
+
+  // 9. Phase 4 3-Ledger Bridge & Backfill Cut-Off / Exclusion Invariants
+  const cutoff = new Date("2026-04-01T00:00:00.000Z");
+  assert.equal(shouldSkipBackfillByCutoff(new Date("2026-03-31T00:00:00.000Z"), cutoff), true);
+  assert.equal(shouldSkipBackfillByCutoff(new Date("2026-04-01T00:00:00.000Z"), cutoff), false);
+  assert.equal(shouldSkipBackfillByCutoff(new Date("2026-03-31T00:00:00.000Z"), null), false);
+
+  for (const ref of [
+    "PAYMENT",
+    "FEE_PAYMENT",
+    "CONTRA_IN",
+    "CONTRA_OUT",
+    "PAYROLL",
+    "STAFF_ADVANCE",
+    "PETTY_CASH_TXN",
+    "AGENT_AMKA_PAYMENT",
+    "AMKA_COLLEGE_PAYMENT",
+    "COLLEGE_RENT_INVOICE",
+  ]) {
+    assert.equal(shouldSkipLegacyLedgerTxn(ref), true, `Expected ${ref} to be excluded from LEDGER_TXN backfill`);
+  }
+  assert.equal(shouldSkipLegacyLedgerTxn("MANUAL"), false);
+  assert.equal(shouldSkipLegacyLedgerTxn(null), false);
+  assert.ok(LEGACY_TXN_EXCLUDED_REF_TYPES.has("FEE_REFUND"));
+  assert.equal(typeof runAccountingBackfill, "function");
+  count += 1;
+  console.log("  PASS  Phase 4 3-Ledger bridge, cut-off safety & backfill exclusion invariants");
 
   return count;
 }

@@ -11,6 +11,7 @@ import {
   formatYearLabel,
 } from "@/lib/year-fees";
 import { getEffectiveAcademicYears } from "@/lib/course-duration";
+import { ensureAccountingMaster2026Schema } from "@/lib/accounting-master-bootstrap";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ const upsertSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requirePermission("fees_structure:read");
+    await ensureAccountingMaster2026Schema();
     const sp = req.nextUrl.searchParams;
     const courseId = sp.get("courseId")?.trim() || null;
     const sessionId = sp.get("sessionId")?.trim() || null;
@@ -150,6 +152,7 @@ export async function GET(req: NextRequest) {
 async function handleUpsert(req: NextRequest) {
   try {
     const ctx = await requirePermission("fees_structure:write");
+    await ensureAccountingMaster2026Schema();
     const body = await req.json();
     const parsed = upsertSchema.parse(body);
 

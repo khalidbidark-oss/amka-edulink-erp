@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { LedgerDirection, VoucherType } from "@prisma/client";
+import { LedgerDirection } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getRequestIp, requireAuth } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { generateNextJournalVoucherNo } from "@/lib/agent-commission-engine";
 import {
   ensureCollegeSubscriptions2026Schema,
   ensureRentIncomeChartAccounts,
 } from "@/lib/college-subscriptions";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 import { toNum } from "@/lib/agent-fixed-rates";
 
 export const dynamic = "force-dynamic";
@@ -53,38 +53,32 @@ export async function POST(
     const nextStatus = newPaid >= total ? "PAID" : "PARTIAL";
 
     const updated = await db.$transaction(async (tx) => {
-      const jvNo = await generateNextJournalVoucherNo(tx, "RENT");
-      const { incomeAcc, assetAcc } = await ensureRentIncomeChartAccounts(
-        tx,
-        book.collegeId,
-        book.bookType
-      );
+      const [{ incomeAcc, assetAcc }, bookCoa] = await Promise.all([
+        ensureRentIncomeChartAccounts(tx, book.collegeId, book.bookType),
+        tx.chartOfAccount.findFirst({ where: { accountBookId: book.id }, select: { id: true } }),
+      ]);
       const narration = `ERP Subscription Rent from ${invoice.college.name} (${invoice.invoiceNo})${
         parsed.referenceUtr ? ` • UTR: ${parsed.referenceUtr}` : ""
       }`;
 
-      const jv = await tx.journalVoucher.create({
-        data: {
-          voucherNo: jvNo,
-          collegeId: book.collegeId,
-          voucherType: VoucherType.RECEIPT,
-          voucherDate: new Date(),
-          narration,
-          referenceType: "COLLEGE_RENT_INVOICE",
-          referenceId: invoice.invoiceNo,
-          totalDebit: parsed.amountInr,
-          totalCredit: parsed.amountInr,
-          isVerified: true,
-          createdById: ctx.userId,
-          lines: {
-            create: [
-              { accountId: assetAcc.id, debit: parsed.amountInr, credit: 0, lineNote: `Deposited to ${book.name}` },
-              { accountId: incomeAcc.id, debit: 0, credit: parsed.amountInr, lineNote: `Rent Invoice ${invoice.invoiceNo}` },
-            ],
-          },
-        },
-        select: { id: true },
+      const posted = await postJournalVoucherInTx(tx, {
+        collegeId: book.collegeId,
+        voucherTypeCode: "RECEIPT",
+        voucherDate: new Date(),
+        narration,
+        referenceType: "COLLEGE_RENT_INVOICE",
+        referenceId: invoice.id,
+        isInterEntity: false, // External client college ERP rent is genuine AMKA HQ income
+        isSystemAutoPost: true,
+        createdById: ctx.userId,
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
+        lines: [
+          { accountId: bookCoa?.id ?? assetAcc.id, debit: parsed.amountInr, credit: 0, lineNote: `Deposited to ${book.name}` },
+          { accountId: incomeAcc.id, debit: 0, credit: parsed.amountInr, lineNote: `Rent Invoice ${invoice.invoiceNo}` },
+        ],
       });
+      const jv = posted.voucher;
 
       await tx.ledgerTransaction.create({
         data: {

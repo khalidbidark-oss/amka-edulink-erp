@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { LedgerDirection, VoucherType } from "@prisma/client";
+import { LedgerDirection } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { generateNextJournalVoucherNo } from "@/lib/agent-commission-engine";
 import {
   ensureAmkaCollegePaymentChartAccounts,
   ensureThreeLedgerAgent2026Schema,
   generateNextAmkaCollegeVoucherNo,
   toNum,
 } from "@/lib/agent-fixed-rates";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 import { getIstDateKey } from "@/lib/ist-date";
 
 export const dynamic = "force-dynamic";
@@ -170,39 +170,33 @@ export async function POST(req: NextRequest) {
 
     const created = await db.$transaction(async (tx) => {
       const voucherNo = await generateNextAmkaCollegeVoucherNo(tx);
-      const jvNo = await generateNextJournalVoucherNo(tx, "COLPAY");
-      const { expenseAcc, assetAcc } = await ensureAmkaCollegePaymentChartAccounts(
-        tx,
-        college.id,
-        book.bookType
-      );
+      const [{ expenseAcc, assetAcc }, bookCoa] = await Promise.all([
+        ensureAmkaCollegePaymentChartAccounts(tx, college.id, book.bookType),
+        tx.chartOfAccount.findFirst({ where: { accountBookId: book.id }, select: { id: true } }),
+      ]);
 
       const narration = `AMKA -> College Payment to ${college.name} (${college.code})${
         student ? ` for ${student.fullName}` : " (General Settlement)"
       }${parsed.referenceUtr ? ` • UTR: ${parsed.referenceUtr}` : ""}`;
 
-      const jv = await tx.journalVoucher.create({
-        data: {
-          voucherNo: jvNo,
-          collegeId: college.id,
-          voucherType: VoucherType.PAYMENT,
-          voucherDate: paymentDate,
-          narration,
-          referenceType: "AMKA_COLLEGE_PAYMENT",
-          referenceId: voucherNo,
-          totalDebit: parsed.amountInr,
-          totalCredit: parsed.amountInr,
-          isVerified: true,
-          createdById: ctx.userId,
-          lines: {
-            create: [
-              { accountId: expenseAcc.id, debit: parsed.amountInr, credit: 0, lineNote: `College Payout ${voucherNo}` },
-              { accountId: assetAcc.id, debit: 0, credit: parsed.amountInr, lineNote: `Paid from ${book.name}` },
-            ],
-          },
-        },
-        select: { id: true },
+      const posted = await postJournalVoucherInTx(tx, {
+        collegeId: college.id,
+        voucherTypeCode: "PAYMENT",
+        voucherDate: paymentDate,
+        narration,
+        referenceType: "AMKA_COLLEGE_PAYMENT",
+        referenceId: voucherNo,
+        isInterEntity: false, // External partner college payout is genuine HQ expense (never eliminated)
+        isSystemAutoPost: true,
+        createdById: ctx.userId,
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
+        lines: [
+          { accountId: expenseAcc.id, debit: parsed.amountInr, credit: 0, lineNote: `College Payout ${voucherNo}` },
+          { accountId: bookCoa?.id ?? assetAcc.id, debit: 0, credit: parsed.amountInr, lineNote: `Paid from ${book.name}` },
+        ],
       });
+      const jv = posted.voucher;
 
       await tx.ledgerTransaction.create({
         data: {

@@ -139,6 +139,55 @@ export function AccountingMasterClient() {
     collegeId: "",
     centreType: "COLLEGE" as "ORGANIZATION" | "COLLEGE" | "CAMPUS" | "DEPARTMENT",
   });
+  const [backfillLoading, setBackfillLoading] = React.useState(false);
+  const [backfillReport, setBackfillReport] = React.useState<{
+    dryRun: boolean;
+    openingBalanceAsOf: string | null;
+    totals: Record<string, number>;
+    reconciliation: {
+      totalPostedDebit: number;
+      totalPostedCredit: number;
+      debitCreditDiff: number;
+      accountBooks: Array<{
+        id: string;
+        name: string;
+        collegeCode: string;
+        legacyBalance: number;
+        coaBalance: number;
+        variance: number;
+      }>;
+    };
+    errors: string[];
+  } | null>(null);
+
+  async function runBackfill(dryRun: boolean) {
+    if (
+      !dryRun &&
+      !confirm(
+        "Execute idempotent Historical Accounting Backfill? Existing linked vouchers will not be duplicated."
+      )
+    ) {
+      return;
+    }
+    setBackfillLoading(true);
+    try {
+      const res = await fetch("/api/v1/accounting-master/backfill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRun, confirmExecute: !dryRun }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) return void toast.error(json.error || "Backfill request failed.");
+      setBackfillReport(json);
+      toast.success(
+        dryRun
+          ? `Dry-Run complete: ${json.totals?.toCreate ?? 0} voucher(s) ready to backfill.`
+          : `Backfill executed: ${json.totals?.created ?? 0} voucher(s) posted.`
+      );
+    } finally {
+      setBackfillLoading(false);
+    }
+  }
 
   const loadAll = React.useCallback(async () => {
     setLoading(true);
@@ -599,8 +648,9 @@ export function AccountingMasterClient() {
         </div>
       )}
 
-      {/* TAB 6: Accounting Settings */}
+      {/* TAB 6: Accounting Settings & Historical Backfill */}
       {tab === "settings" && (
+        <div className="space-y-5 max-w-4xl">
         <Card className="p-5 max-w-2xl space-y-4 text-xs">
           <div className="flex items-center gap-2 text-slate-900 font-bold text-sm">
             <ShieldCheck className="h-4 w-4 text-blue-800" /> Global Accounting Rules &amp; Default System Ledgers
@@ -687,6 +737,73 @@ export function AccountingMasterClient() {
             Save Accounting Settings
           </Button>
         </Card>
+
+        <Card className="p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Historical Backfill &amp; Reconciliation (Super Admin Only)
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Run Dry-Run Preview first to inspect cut-off (`openingBalanceAsOf`), skipped Central Intake rows &amp; AccountBook variances.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" disabled={backfillLoading} onClick={() => runBackfill(true)}>
+                {backfillLoading ? "Scanning..." : "Run Dry-Run Preview"}
+              </Button>
+              <Button size="sm" disabled={backfillLoading} onClick={() => runBackfill(false)}>
+                Execute Backfill
+              </Button>
+            </div>
+          </div>
+
+          {backfillReport && (
+            <div className="space-y-3 border-t border-slate-200 pt-3">
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="info">{backfillReport.dryRun ? "DRY RUN" : "EXECUTED"}</Badge>
+                <Badge variant="muted">Cut-Off: {backfillReport.openingBalanceAsOf || "None"}</Badge>
+                <Badge variant="success">To Create: {backfillReport.totals.toCreate}</Badge>
+                <Badge variant="success">Created: {backfillReport.totals.created}</Badge>
+                <Badge variant="muted">Already Linked: {backfillReport.totals.alreadyLinked}</Badge>
+                <Badge variant="warning">Pre-Cutoff Skipped: {backfillReport.totals.preCutoffSkipped}</Badge>
+                <Badge variant="warning">Central Intake Skipped: {backfillReport.totals.centralIntakeSkipped}</Badge>
+              </div>
+              <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex flex-wrap gap-4 font-mono">
+                <span>Posted Debits: ₹{backfillReport.reconciliation.totalPostedDebit.toLocaleString("en-IN")}</span>
+                <span>Posted Credits: ₹{backfillReport.reconciliation.totalPostedCredit.toLocaleString("en-IN")}</span>
+                <span className={backfillReport.reconciliation.debitCreditDiff === 0 ? "text-emerald-700 font-bold" : "text-red-600 font-bold"}>
+                  Diff: ₹{backfillReport.reconciliation.debitCreditDiff.toFixed(2)}
+                </span>
+              </div>
+              <div className="overflow-x-auto rounded border border-slate-200">
+                <table className="w-full text-left text-[11px]">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      <th className="px-2.5 py-1.5">AccountBook</th>
+                      <th className="px-2.5 py-1.5 text-right">Legacy Balance</th>
+                      <th className="px-2.5 py-1.5 text-right">COA Balance</th>
+                      <th className="px-2.5 py-1.5 text-right">Variance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {backfillReport.reconciliation.accountBooks.map((ab) => (
+                      <tr key={ab.id}>
+                        <td className="px-2.5 py-1.5 font-medium">{ab.name} ({ab.collegeCode})</td>
+                        <td className="px-2.5 py-1.5 text-right font-mono">₹{ab.legacyBalance.toLocaleString("en-IN")}</td>
+                        <td className="px-2.5 py-1.5 text-right font-mono">₹{ab.coaBalance.toLocaleString("en-IN")}</td>
+                        <td className={`px-2.5 py-1.5 text-right font-mono font-bold ${ab.variance === 0 ? "text-emerald-700" : "text-amber-700"}`}>
+                          ₹{ab.variance.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </Card>
+        </div>
       )}
 
       {/* Modal: Add/Edit COA Account */}
