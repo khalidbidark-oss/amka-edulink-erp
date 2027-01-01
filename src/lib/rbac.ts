@@ -753,6 +753,13 @@ export const SIDEBAR_NAV: NavItem[] = [
     roles: ["SUPER_ADMIN"],
   },
   {
+    label: "Accounting Master",
+    href: "/accounting-master",
+    icon: "BookOpen",
+    group: "admin",
+    roles: ["SUPER_ADMIN", "ORG_ADMIN", "ACCOUNTANT"],
+  },
+  {
     label: "Universities",
     href: "/universities",
     icon: "Landmark",

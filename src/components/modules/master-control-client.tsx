@@ -118,6 +118,7 @@ type TabKey =
 
 const QUICK_LAUNCH_LINKS = [
   { title: "Organizations", desc: "Multi-org tenants & ORG_ADMIN", href: "/organizations" },
+  { title: "Accounting Master", desc: "CoA, Voucher Types, FY Locks & Cost Centres", href: "/accounting-master" },
   { title: "College Subscriptions", desc: "Rented colleges, plans & branding", href: "/subscriptions" },
   { title: "Colleges & Campuses", desc: "Affiliated colleges, campuses, sections", href: "/colleges" },
   { title: "Courses & Subjects", desc: "Master courses & academic subjects", href: "/courses" },

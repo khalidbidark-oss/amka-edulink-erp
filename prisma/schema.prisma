@@ -248,6 +248,12 @@ enum VoucherType {
   FLOAT_ISSUE
   PAYROLL_PAYOUT
   DAY_BOOK_POST
+  FEE_BILL
+  FEE_REFUND
+  OPENING_BALANCE
+  CREDIT_NOTE
+  DEBIT_NOTE
+  PAYROLL
 }
 
 enum AccountGroup {
@@ -2951,7 +2957,8 @@ model CourseYearFeeStructure {
   sessionId   String
   yearNumber  Int
   yearLabel   String
-  totalAmount Decimal  @default(0) @db.Decimal(12, 2)
+  channel     String   @default("COLLEGE_DIRECT")
+  totalAmount Decimal  @default(0) @db.Decimal(14, 2)
   notes       String?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -3122,68 +3129,229 @@ model PettyCashTransaction {
 }
 
 model ChartOfAccount {
-  id        String       @id @default(cuid())
-  code      String       @unique
-  name      String
-  group     AccountGroup
-  collegeId String?
-  isSystem  Boolean      @default(false)
-  isActive  Boolean      @default(true)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  id                 String       @id @default(cuid())
+  organizationId     String?      @map("organization_id")
+  parentAccountId    String?      @map("parent_account_id")
+  code               String       @unique
+  name               String
+  group              AccountGroup
+  accountType        String       @default("LEDGER") @map("account_type")
+  collegeId          String?
+  openingBalance     Decimal      @default(0) @db.Decimal(14, 2) @map("opening_balance")
+  openingDrCr        String       @default("DR") @map("opening_dr_cr")
+  openingBalanceAsOf DateTime?    @db.Date @map("opening_balance_as_of")
+  accountBookId      String?      @unique @map("account_book_id")
+  allowManualPosting Boolean      @default(true) @map("allow_manual_posting")
+  isSystem           Boolean      @default(false)
+  isActive           Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
-  college      College?      @relation(fields: [collegeId], references: [id], onDelete: SetNull)
-  lines        JournalLine[]
+  college       College?         @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  parentAccount ChartOfAccount?  @relation("CoaHierarchy", fields: [parentAccountId], references: [id], onDelete: SetNull)
+  children      ChartOfAccount[] @relation("CoaHierarchy")
+  lines         JournalLine[]
 
   @@index([group])
   @@index([collegeId])
+  @@index([organizationId])
   @@map("chart_of_accounts")
 }
 
 model JournalVoucher {
-  id            String      @id @default(cuid())
-  voucherNo     String      @unique
-  collegeId     String?
-  voucherType   VoucherType
-  voucherDate   DateTime    @db.Date
-  narration     String
-  referenceType String?
-  referenceId   String?
-  totalDebit    Decimal     @default(0) @db.Decimal(12, 2)
-  totalCredit   Decimal     @default(0) @db.Decimal(12, 2)
-  isVerified    Boolean     @default(true)
-  isLocked      Boolean     @default(false)
-  createdById   String?
-  verifiedById  String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  id                  String      @id @default(cuid())
+  voucherNo           String      @unique
+  organizationId      String?     @map("organization_id")
+  collegeId           String?
+  campusId            String?     @map("campus_id")
+  financialYearId     String?     @map("financial_year_id")
+  voucherType         VoucherType
+  voucherDate         DateTime    @db.Date
+  narration           String
+  referenceType       String?
+  referenceId         String?
+  status              String      @default("POSTED")
+  reversalOfVoucherId String?     @map("reversal_of_voucher_id")
+  reversedByVoucherId String?     @map("reversed_by_voucher_id")
+  idempotencyKey      String?     @unique @map("idempotency_key")
+  isInterEntity       Boolean     @default(false) @map("is_inter_entity")
+  totalDebit          Decimal     @default(0) @db.Decimal(14, 2)
+  totalCredit         Decimal     @default(0) @db.Decimal(14, 2)
+  isVerified          Boolean     @default(true)
+  isLocked            Boolean     @default(false)
+  createdById         String?
+  verifiedById        String?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
-  college           College?           @relation(fields: [collegeId], references: [id], onDelete: SetNull)
-  lines             JournalLine[]
-  agentPayouts        AgentPayout[]
-  agentAmkaPayments   AgentAmkaPayment[]
-  amkaCollegePayments AmkaCollegePayment[]
+  college              College?                     @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  lines                JournalLine[]
+  agentPayouts         AgentPayout[]
+  agentAmkaPayments    AgentAmkaPayment[]
+  amkaCollegePayments  AmkaCollegePayment[]
   subscriptionInvoices CollegeSubscriptionInvoice[]
 
+  @@unique([organizationId, referenceType, referenceId])
   @@index([collegeId, voucherDate])
+  @@index([organizationId, voucherDate])
   @@index([voucherType])
+  @@index([status])
   @@map("journal_vouchers")
 }
 
 model JournalLine {
-  id        String  @id @default(cuid())
-  voucherId String
-  accountId String
-  debit     Decimal @default(0) @db.Decimal(12, 2)
-  credit    Decimal @default(0) @db.Decimal(12, 2)
-  lineNote  String?
+  id              String    @id @default(cuid())
+  voucherId       String
+  accountId       String
+  costCentreId    String?   @map("cost_centre_id")
+  studentId       String?   @map("student_id")
+  staffId         String?   @map("staff_id")
+  debit           Decimal   @default(0) @db.Decimal(14, 2)
+  credit          Decimal   @default(0) @db.Decimal(14, 2)
+  lineNote        String?
+  isReconciled    Boolean   @default(false) @map("is_reconciled")
+  bankClearedDate DateTime? @db.Date @map("bank_cleared_date")
 
   voucher JournalVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
   account ChartOfAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@index([voucherId])
   @@index([accountId])
+  @@index([costCentreId])
+  @@index([studentId])
   @@map("journal_lines")
+}
+
+model AccountingFinancialYear {
+  id             String    @id @default(cuid())
+  organizationId String?   @map("organization_id")
+  code           String    @unique
+  name           String
+  startDate      DateTime  @db.Date @map("start_date")
+  endDate        DateTime  @db.Date @map("end_date")
+  isCurrent      Boolean   @default(false) @map("is_current")
+  isLocked       Boolean   @default(false) @map("is_locked")
+  lockedAt       DateTime? @map("locked_at")
+  lockedBy       String?   @map("locked_by")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@map("accounting_financial_years")
+}
+
+model AccountingPeriodLock {
+  id              String    @id @default(cuid())
+  organizationId  String?   @map("organization_id")
+  collegeId       String?   @map("college_id")
+  financialYearId String    @map("financial_year_id")
+  periodMonth     String    @map("period_month")
+  isLocked        Boolean   @default(false) @map("is_locked")
+  lockedBy        String?   @map("locked_by")
+  lockedAt        DateTime? @map("locked_at")
+  remarks         String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, collegeId, periodMonth])
+  @@index([financialYearId])
+  @@map("accounting_period_locks")
+}
+
+model VoucherTypeMaster {
+  id               String   @id @default(cuid())
+  organizationId   String?  @map("organization_id")
+  code             String   @unique
+  name             String
+  prefix           String
+  requiresApproval Boolean  @default(false) @map("requires_approval")
+  isSystem         Boolean  @default(true) @map("is_system")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([organizationId])
+  @@map("voucher_type_masters")
+}
+
+model VoucherSequence {
+  id              String   @id @default(cuid())
+  organizationId  String?  @map("organization_id")
+  collegeId       String?  @map("college_id")
+  financialYearId String   @map("financial_year_id")
+  voucherTypeCode String   @map("voucher_type_code")
+  nextNumber      Int      @default(1) @map("next_number")
+  updatedAt       DateTime @updatedAt
+
+  @@unique([organizationId, collegeId, financialYearId, voucherTypeCode])
+  @@map("voucher_sequences")
+}
+
+model CostCentre {
+  id             String   @id @default(cuid())
+  organizationId String?  @map("organization_id")
+  collegeId      String?  @map("college_id")
+  campusId       String?  @map("campus_id")
+  code           String   @unique
+  name           String
+  centreType     String   @default("COLLEGE") @map("centre_type")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([collegeId])
+  @@map("cost_centres")
+}
+
+model PaymentModeMaster {
+  id                   String   @id @default(cuid())
+  organizationId       String?  @map("organization_id")
+  code                 String   @unique
+  name                 String
+  defaultAccountBookId String?  @map("default_account_book_id")
+  requiresReference    Boolean  @default(false) @map("requires_reference")
+  isActive             Boolean  @default(true) @map("is_active")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([organizationId])
+  @@map("payment_mode_masters")
+}
+
+model AccountingSetting {
+  id                      String    @id @default(cuid())
+  organizationId          String    @unique @map("organization_id")
+  openingBalanceAsOf      DateTime? @db.Date @map("opening_balance_as_of")
+  enforceMakerChecker     Boolean   @default(false) @map("enforce_maker_checker")
+  requireCostCentre       Boolean   @default(false) @map("require_cost_centre")
+  defaultReceivableCode   String    @default("1100") @map("default_receivable_code")
+  defaultAdvanceCode      String    @default("2020") @map("default_advance_code")
+  defaultFeeIncomeCode    String    @default("3001") @map("default_fee_income_code")
+  defaultDiscountCode     String    @default("4010") @map("default_discount_code")
+  defaultInterEntityCode  String    @default("1150") @map("default_inter_entity_code")
+  defaultOpeningEquity    String    @default("2090") @map("default_opening_equity")
+  updatedBy               String?   @map("updated_by")
+  updatedAt               DateTime  @updatedAt
+
+  @@map("accounting_settings")
+}
+
+model FeeAdjustmentEntry {
+  id               String   @id @default(cuid())
+  organizationId   String?  @map("organization_id")
+  collegeId        String   @map("college_id")
+  studentId        String   @map("student_id")
+  assignmentId     String?  @map("assignment_id")
+  adjustmentType   String   @map("adjustment_type")
+  amount           Decimal  @db.Decimal(14, 2)
+  reason           String
+  journalVoucherId String?  @map("journal_voucher_id")
+  createdById      String?  @map("created_by_id")
+  createdAt        DateTime @default(now())
+
+  @@index([collegeId, studentId])
+  @@map("fee_adjustment_entries")
 }
 
 model StaffAdvance {

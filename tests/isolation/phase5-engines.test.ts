@@ -18,6 +18,12 @@ import {
   type ResolvableCourseOption,
 } from "../../src/lib/master-course-resolver";
 import { ensureCentralIntakeCollege2026 } from "../../src/lib/org-bootstrap";
+import {
+  DEFAULT_PAYMENT_MODES,
+  DEFAULT_VOUCHER_TYPES,
+  ensureAccountingMaster2026Schema,
+  validateNoCoaCodeCollisions,
+} from "../../src/lib/accounting-master-bootstrap";
 import type { AuthContext } from "../../src/lib/tenant";
 
 export async function runPhase5EnginesTests(): Promise<number> {
@@ -348,6 +354,25 @@ export async function runPhase5EnginesTests(): Promise<number> {
   assert.equal(typeof ensureCentralIntakeCollege2026, "function");
   count += 1;
   console.log("  PASS  SSOT Course deduplication (All Colleges vs Specific College) & Central Intake bootstrap");
+
+  // 6. Phase 1 Accounting Master COA zero-collision, 10 voucher types & role boundaries
+  const coaCheck = validateNoCoaCodeCollisions();
+  assert.equal(coaCheck.ok, true, `COA code collision detected: ${coaCheck.duplicates.join(",")}`);
+  assert.equal(DEFAULT_VOUCHER_TYPES.length, 10);
+  assert.ok(DEFAULT_VOUCHER_TYPES.some((v) => v.code === "FEE_REFUND"));
+  assert.ok(DEFAULT_VOUCHER_TYPES.some((v) => v.code === "OPENING_BALANCE"));
+  assert.equal(DEFAULT_PAYMENT_MODES.length, 6);
+  assert.equal(typeof ensureAccountingMaster2026Schema, "function");
+  assert.equal(
+    evaluatePermissionSnapshot({
+      user: mainAgent,
+      moduleCode: "accounts",
+      action: "view",
+    }).allowed,
+    false
+  );
+  count += 1;
+  console.log("  PASS  Phase 1 Accounting Master COA zero-collision, 10 voucher types & role boundaries");
 
   return count;
 }
