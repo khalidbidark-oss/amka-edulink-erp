@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { AdvanceStatus, LedgerDirection, PayrollStatus, VoucherType } from "@prisma/client";
+import { AdvanceStatus, LedgerDirection, PayrollStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getRequestIp, requireAuth } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { generateVoucherNo, postBalancedJournal } from "@/lib/finance-helpers";
+import { generateVoucherNo } from "@/lib/finance-helpers";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 import { getIstDateKey } from "@/lib/ist-date";
 
 export const dynamic = "force-dynamic";
@@ -111,22 +112,28 @@ export async function PATCH(
         },
       });
 
-      await postBalancedJournal(tx, {
+      const bookCoa = await tx.chartOfAccount.findFirst({
+        where: { accountBookId: book.id },
+        select: { id: true },
+      });
+      await postJournalVoucherInTx(tx, {
         collegeId: run.collegeId,
-        voucherType: VoucherType.PAYROLL_PAYOUT,
+        voucherTypeCode: "PAYROLL",
         voucherDate: payoutDate,
         narration: `Staff Salary Payout ${run.month}/${run.year} — ${run.college.name}`,
-        referenceType: "PayrollRun",
+        referenceType: "PAYROLL_RUN",
         referenceId: run.id,
+        isSystemAutoPost: true,
         createdById: ctx.userId,
-        verifiedById: ctx.userId,
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
         lines: [
-          { accountCode: "4001", debit: totalNet, credit: 0, note: `${run.payslips.length} payslips` },
+          { accountCode: "4001", debit: totalNet, credit: 0, lineNote: `${run.payslips.length} payslips` },
           {
-            accountCode: book.bookType === "BANK" ? "1010" : "1001",
+            ...(bookCoa ? { accountId: bookCoa.id } : { accountCode: book.bookType === "BANK" ? "1010" : "1001" }),
             debit: 0,
             credit: totalNet,
-            note: book.name,
+            lineNote: book.name,
           },
         ],
       });

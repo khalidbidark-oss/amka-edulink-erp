@@ -24,6 +24,15 @@ import {
   ensureAccountingMaster2026Schema,
   validateNoCoaCodeCollisions,
 } from "../../src/lib/accounting-master-bootstrap";
+import {
+  AccountingEngineError,
+  assertMakerChecker,
+  assertPeriodOpenInTx,
+  postJournalVoucherInTx,
+  reverseJournalVoucherInTx,
+  transitionVoucherStatusInTx,
+  validateVoucherLinesDecimal,
+} from "../../src/lib/accounting-engine";
 import type { AuthContext } from "../../src/lib/tenant";
 
 export async function runPhase5EnginesTests(): Promise<number> {
@@ -373,6 +382,43 @@ export async function runPhase5EnginesTests(): Promise<number> {
   );
   count += 1;
   console.log("  PASS  Phase 1 Accounting Master COA zero-collision, 10 voucher types & role boundaries");
+
+  // 7. Phase 2 Core Double-Entry Engine: Decimal Dr=Cr, Maker!=Checker & Reversal invariants
+  assert.throws(
+    () =>
+      validateVoucherLinesDecimal([
+        { accountCode: "1001", debit: 1000, credit: 0 },
+        { accountCode: "3002", debit: 0, credit: 999.99 },
+      ]),
+    (err: unknown) => err instanceof AccountingEngineError && err.code === "UNBALANCED_VOUCHER"
+  );
+  assert.throws(
+    () =>
+      validateVoucherLinesDecimal([
+        { accountCode: "1001", debit: 100, credit: 50 },
+        { accountCode: "3002", debit: 0, credit: 50 },
+      ]),
+    (err: unknown) => err instanceof AccountingEngineError && err.code === "BOTH_SIDES"
+  );
+  const balancedDec = validateVoucherLinesDecimal([
+    { accountCode: "1001", debit: "0.10", credit: 0 },
+    { accountCode: "1010", debit: "0.20", credit: 0 },
+    { accountCode: "3002", debit: 0, credit: "0.30" },
+  ]);
+  assert.equal(balancedDec.totalDebit.toFixed(2), "0.30");
+  assert.equal(balancedDec.totalCredit.toFixed(2), "0.30");
+
+  assert.throws(
+    () => assertMakerChecker("user_maker_1", "user_maker_1"),
+    (err: unknown) => err instanceof AccountingEngineError && err.status === 403 && err.code === "MAKER_CHECKER_VIOLATION"
+  );
+  assert.doesNotThrow(() => assertMakerChecker("user_maker_1", "user_checker_2"));
+  assert.equal(typeof postJournalVoucherInTx, "function");
+  assert.equal(typeof reverseJournalVoucherInTx, "function");
+  assert.equal(typeof transitionVoucherStatusInTx, "function");
+  assert.equal(typeof assertPeriodOpenInTx, "function");
+  count += 1;
+  console.log("  PASS  Phase 2 Double-Entry Decimal Dr=Cr, Maker!=Checker & Reversal engine");
 
   return count;
 }

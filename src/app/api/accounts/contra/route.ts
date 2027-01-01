@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { LedgerDirection, VoucherType } from "@prisma/client";
+import { LedgerDirection } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { generateVoucherNo, postBalancedJournal } from "@/lib/finance-helpers";
+import { generateVoucherNo } from "@/lib/finance-helpers";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -69,18 +70,35 @@ export async function POST(req: NextRequest) {
           createdById: ctx.userId,
         },
       });
-      await postBalancedJournal(tx, {
+      const [fromCoa, toCoa] = await Promise.all([
+        tx.chartOfAccount.findFirst({ where: { accountBookId: fromBook.id }, select: { id: true } }),
+        tx.chartOfAccount.findFirst({ where: { accountBookId: toBook.id }, select: { id: true } }),
+      ]);
+      await postJournalVoucherInTx(tx, {
         collegeId: fromBook.collegeId,
-        voucherType: VoucherType.CONTRA,
+        voucherTypeCode: "CONTRA",
         voucherDate: dbDate,
         narration: `Contra Transfer: ${fromBook.name} → ${toBook.name}`,
         referenceType: "CONTRA",
         referenceId: voucherNo,
+        isInterEntity: fromBook.collegeId !== toBook.collegeId || fromBook.isTrustHq !== toBook.isTrustHq,
+        isSystemAutoPost: true,
         createdById: ctx.userId,
-        verifiedById: ctx.userId,
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
         lines: [
-          { accountCode: toBook.bookType === "BANK" ? "1010" : "1001", debit: parsed.amount, credit: 0, note: toBook.name },
-          { accountCode: fromBook.bookType === "BANK" ? "1010" : "1001", debit: 0, credit: parsed.amount, note: fromBook.name },
+          {
+            ...(toCoa ? { accountId: toCoa.id } : { accountCode: toBook.bookType === "BANK" ? "1010" : "1001" }),
+            debit: parsed.amount,
+            credit: 0,
+            lineNote: toBook.name,
+          },
+          {
+            ...(fromCoa ? { accountId: fromCoa.id } : { accountCode: fromBook.bookType === "BANK" ? "1010" : "1001" }),
+            debit: 0,
+            credit: parsed.amount,
+            lineNote: fromBook.name,
+          },
         ],
       });
     });

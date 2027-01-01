@@ -25,6 +25,22 @@ export async function DELETE(
       return NextResponse.json({ error: "Ledger entry not found." }, { status: 404 });
     }
 
+    const linkedVoucher = await db.journalVoucher.findFirst({
+      where: { referenceType: "LEDGER_TXN", referenceId: id },
+      select: { id: true, voucherNo: true },
+    });
+    if (linkedVoucher || existing.isLocked) {
+      return NextResponse.json(
+        {
+          error:
+            "Posted accounting entries are immutable and cannot be deleted. Use Reversal Voucher (/api/v1/vouchers/[id]/reverse) instead.",
+          voucherId: linkedVoucher?.id ?? null,
+          voucherNo: linkedVoucher?.voucherNo ?? existing.voucherNo,
+        },
+        { status: 400 }
+      );
+    }
+
     let reason = "";
     try {
       const b = await req.json();

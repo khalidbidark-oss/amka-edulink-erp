@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { LedgerDirection, VoucherType } from "@prisma/client";
+import { LedgerDirection } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getRequestIp, requirePermission } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import { generateVoucherNo, postBalancedJournal } from "@/lib/finance-helpers";
+import { generateVoucherNo } from "@/lib/finance-helpers";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 import { getIstDateKey } from "@/lib/ist-date";
 
 export const dynamic = "force-dynamic";
@@ -95,18 +96,29 @@ export async function POST(req: NextRequest) {
           createdById: ctx.userId,
         },
       });
-      await postBalancedJournal(tx, {
+      const bookCoa = await tx.chartOfAccount.findFirst({
+        where: { accountBookId: book.id },
+        select: { id: true },
+      });
+      await postJournalVoucherInTx(tx, {
         collegeId: staff.collegeId,
-        voucherType: VoucherType.PAYMENT,
+        voucherTypeCode: "PAYMENT",
         voucherDate: issueDate,
         narration: `Staff Advance issued to ${staff.fullName}`,
-        referenceType: "StaffAdvance",
+        referenceType: "STAFF_ADVANCE",
         referenceId: adv.id,
+        isSystemAutoPost: true,
         createdById: ctx.userId,
-        verifiedById: ctx.userId,
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
         lines: [
-          { accountCode: "1020", debit: parsed.amount, credit: 0, note: staff.fullName },
-          { accountCode: book.bookType === "BANK" ? "1010" : "1001", debit: 0, credit: parsed.amount, note: book.name },
+          { accountCode: "1020", debit: parsed.amount, credit: 0, staffId: staff.id, lineNote: staff.fullName },
+          {
+            ...(bookCoa ? { accountId: bookCoa.id } : { accountCode: book.bookType === "BANK" ? "1010" : "1001" }),
+            debit: 0,
+            credit: parsed.amount,
+            lineNote: book.name,
+          },
         ],
       });
       return adv;

@@ -5,17 +5,14 @@ import {
   LedgerDirection,
   PettyCashMode,
   PettyCashTxnType,
-  VoucherType,
 } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getRequestIp, requireAuth } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/api-response";
-import {
-  generateSequentialPettyVoucherNo,
-  postBalancedJournal,
-} from "@/lib/finance-helpers";
+import { generateSequentialPettyVoucherNo } from "@/lib/finance-helpers";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 import { getIstDateKey } from "@/lib/ist-date";
 
 export const dynamic = "force-dynamic";
@@ -98,22 +95,28 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      await postBalancedJournal(tx, {
+      const sourceCoa = await tx.chartOfAccount.findFirst({
+        where: { accountBookId: sourceBook.id },
+        select: { id: true },
+      });
+      await postJournalVoucherInTx(tx, {
         collegeId: wallet.collegeId,
-        voucherType: VoucherType.FLOAT_ISSUE,
+        voucherTypeCode: "CONTRA",
         voucherDate: dbDate,
         narration: `Petty Cash Float issued from ${sourceBook.name} to ${wallet.name}`,
-        referenceType: "PettyCashTransaction",
+        referenceType: "PETTY_CASH_FLOAT",
         referenceId: petty.id,
+        isSystemAutoPost: true,
         createdById: ctx.userId,
-        verifiedById: ctx.userId,
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
         lines: [
-          { accountCode: "1002", debit: parsed.amount, credit: 0, note: wallet.name },
+          { accountCode: "1002", debit: parsed.amount, credit: 0, lineNote: wallet.name },
           {
-            accountCode: sourceBook.bookType === "BANK" ? "1010" : "1001",
+            ...(sourceCoa ? { accountId: sourceCoa.id } : { accountCode: sourceBook.bookType === "BANK" ? "1010" : "1001" }),
             debit: 0,
             credit: parsed.amount,
-            note: sourceBook.name,
+            lineNote: sourceBook.name,
           },
         ],
       });

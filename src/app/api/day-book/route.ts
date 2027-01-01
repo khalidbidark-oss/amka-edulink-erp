@@ -10,6 +10,7 @@ import {
   generateSequentialPettyVoucherNo,
   PETTY_CASH_CATEGORIES,
 } from "@/lib/finance-helpers";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 import { getIstDateKey, isValidDateKey } from "@/lib/ist-date";
 
 export const dynamic = "force-dynamic";
@@ -322,6 +323,27 @@ export async function POST(req: NextRequest) {
           data: { currentBalance: { decrement: amount } },
         });
       }
+      await postJournalVoucherInTx(tx, {
+        collegeId: wallet.collegeId,
+        voucherTypeCode: "PAYMENT",
+        voucherDate: dbDate,
+        narration: `Petty Cash Expense: ${category} — ${partyName}${remarks ? ` (${remarks})` : ""}`,
+        referenceType: "PETTY_CASH_TXN",
+        referenceId: txn.id,
+        isSystemAutoPost: true,
+        createdById: ctx.userId,
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
+        lines: [
+          { accountCode: "4003", debit: amount, credit: 0, lineNote: `${category}: ${partyName}` },
+          {
+            accountCode: mode === PettyCashMode.OFFICE_UPI ? "1010" : "1002",
+            debit: 0,
+            credit: amount,
+            lineNote: wallet.name,
+          },
+        ],
+      });
       return txn;
     });
 

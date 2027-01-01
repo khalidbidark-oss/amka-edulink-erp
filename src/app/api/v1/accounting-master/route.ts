@@ -9,12 +9,23 @@ import { ensureAccountingMaster2026Schema } from "@/lib/accounting-master-bootst
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED_ROLES = new Set(["SUPER_ADMIN", "ORG_ADMIN", "ACCOUNTANT"]);
+const READ_ROLES = new Set(["SUPER_ADMIN", "ORG_ADMIN", "ACCOUNTANT"]);
+const WRITE_ROLES = new Set(["SUPER_ADMIN", "ORG_ADMIN"]);
 
-function assertMasterAccountingAccess(role: string) {
-  if (!ALLOWED_ROLES.has(String(role).toUpperCase())) {
+function assertMasterReadAccess(role: string) {
+  if (!READ_ROLES.has(String(role).toUpperCase())) {
     return NextResponse.json(
       { error: "Forbidden: Accounting Master access is restricted to Super Admin, Org Admin, and Accountant." },
+      { status: 403 }
+    );
+  }
+  return null;
+}
+
+function assertMasterWriteAccess(role: string) {
+  if (!WRITE_ROLES.has(String(role).toUpperCase())) {
+    return NextResponse.json(
+      { error: "Forbidden: Mutating Accounting Master (COA, Voucher Types, Period Locks, Settings) is restricted to Super Admin and Org Admin." },
       { status: 403 }
     );
   }
@@ -88,7 +99,7 @@ const actionSchema = z.discriminatedUnion("action", [
 export async function GET() {
   try {
     const ctx = await requireAuth();
-    const denied = assertMasterAccountingAccess(ctx.role);
+    const denied = assertMasterReadAccess(ctx.role);
     if (denied) return denied;
 
     await ensureAccountingMaster2026Schema();
@@ -171,7 +182,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await requireAuth();
-    const denied = assertMasterAccountingAccess(ctx.role);
+    const denied = assertMasterWriteAccess(ctx.role);
     if (denied) return denied;
 
     await ensureAccountingMaster2026Schema();

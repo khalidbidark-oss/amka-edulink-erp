@@ -7,6 +7,7 @@ import { handleApiError, parsePagination } from "@/lib/api-response";
 import { buildCollegeWhere } from "@/lib/tenant";
 import { putPrivateObject, validateUploadedFile } from "@/lib/storage";
 import { generateVoucherNo } from "@/lib/finance-helpers";
+import { postJournalVoucherInTx } from "@/lib/accounting-engine";
 import { parseFinancialYear } from "@/lib/accounts-2026";
 import { getIstDateKey } from "@/lib/ist-date";
 
@@ -157,29 +158,66 @@ export async function POST(req: NextRequest) {
 
     const prefix = direction === "INCOME" ? "RCT" : direction === "PAYOUT" ? "PYT" : "EXP";
     const voucherNo = generateVoucherNo(prefix);
+    const dbDate = new Date(`${txnDate.slice(0, 10)}T00:00:00.000Z`);
 
-    const created = await db.ledgerTransaction.create({
-      data: {
+    const created = await db.$transaction(async (tx) => {
+      const txn = await tx.ledgerTransaction.create({
+        data: {
+          collegeId: book.collegeId,
+          accountBookId: book.id,
+          categoryId,
+          direction,
+          amount,
+          voucherNo,
+          voucherType: direction,
+          partyName: partyName || null,
+          referenceType: "MANUAL",
+          description,
+          txnDate: dbDate,
+          billStorageKey,
+          billStorageDriver,
+          billMimeType,
+          isLocked: true,
+          createdById: ctx.userId,
+        },
+        include: {
+          accountBook: { select: { name: true, bookType: true } },
+          category: { select: { name: true } },
+        },
+      });
+
+      const bookCoa = await tx.chartOfAccount.findFirst({
+        where: { accountBookId: book.id },
+        select: { id: true },
+      });
+      const bookAcct = bookCoa
+        ? { accountId: bookCoa.id }
+        : { accountCode: book.bookType === "BANK" ? "1010" : "1001" };
+
+      await postJournalVoucherInTx(tx, {
         collegeId: book.collegeId,
-        accountBookId: book.id,
-        categoryId,
-        direction,
-        amount,
-        voucherNo,
-        voucherType: direction,
-        partyName: partyName || null,
-        referenceType: "MANUAL",
-        description,
-        txnDate: new Date(`${txnDate.slice(0, 10)}T00:00:00.000Z`),
-        billStorageKey,
-        billStorageDriver,
-        billMimeType,
+        voucherTypeCode: direction === "INCOME" ? "RECEIPT" : "PAYMENT",
+        voucherDate: dbDate,
+        narration: `${description}${partyName ? ` (${partyName})` : ""}`,
+        referenceType: "LEDGER_TXN",
+        referenceId: txn.id,
+        isSystemAutoPost: true,
         createdById: ctx.userId,
-      },
-      include: {
-        accountBook: { select: { name: true, bookType: true } },
-        category: { select: { name: true } },
-      },
+        actorEmail: ctx.email,
+        actorRole: ctx.role,
+        lines:
+          direction === "INCOME"
+            ? [
+                { ...bookAcct, debit: amount, credit: 0, lineNote: book.name },
+                { accountCode: "3002", debit: 0, credit: amount, lineNote: description },
+              ]
+            : [
+                { accountCode: "4005", debit: amount, credit: 0, lineNote: description },
+                { ...bookAcct, debit: 0, credit: amount, lineNote: book.name },
+              ],
+      });
+
+      return txn;
     });
 
     await writeAuditLog({
